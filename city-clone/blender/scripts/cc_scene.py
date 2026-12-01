@@ -128,8 +128,34 @@ for d in LP["roads"]:
     for k_ in ("rank", "mh", "flare"):
         if k_ in d: kw[k_] = d[k_]                                                              # round 57: per-road overrides from the layout
     NET.append(rd.Road(d["name"], pts, **kw))
-for i, r_ in enumerate(LP["roundabouts"]): NET.append(rd.ring_road(f"rbt_{i}", r_["x"], r_["y"], r_["r"], 4.5, rank=6))
+for i, r_ in enumerate(LP["roundabouts"]): NET.append(rd.ring_road(f"rbt_{i}", r_["x"], r_["y"], r_["r"], 4.5, rank=r_.get("rank", 6)))
+rd.TAIL = ARC; rd.GEPS = .002 if ARC else 0.0
 net = rd.build_network(NET); tick_("network")
+CAPS = []
+if ARC:                                                                                        # round 58: junctions built whole (six-way crossings, angled joins, L corners), the roundabout, cul-de-sac mouths, dead-end caps
+    for P_ in LP.get("patches", []):
+        j_ = rd.junction_patch(RB, m, net, tuple(P_)); print("patch", P_, j_ and j_["arms"])
+    for r in net:
+        if r.island is not None: print("roundabout", rd.roundabout_patch(RB, m, net, r)); r.pieces = []
+    for c in LP["culs"]:                                                                       # the street stops where its edges meet the turning circle (the circle gets its own curb + sidewalk ring below)
+        for r in net:
+            if not r.closed and math.dist(r.d[-1], (c["x"], c["y"])) < 4: c["road"] = r; rd.clip_pieces(r, r.L - math.sqrt((c["r"] + 1.5) ** 2 - r.hw ** 2) + math.dist(r.d[-1], (c["x"], c["y"])), r.L + 1)
+    for r in net:                                                                              # a street that just stops (at a canal bank): curb + sidewalk round its end
+        if r.closed or r.island is not None or not r.curbs or r.sw == (0, 0): continue
+        for s_end, sg in ((0.0, -1), (r.L, 1)):
+            if not any(abs(p[0] - s_end) < .01 or abs(p[1] - s_end) < .01 for p in r.pieces): continue                      # that end was taken by a patch
+            x, y, tx, ty = r.at(s_end)
+            if any(o is not r and o.bb[0] - 30 < x < o.bb[2] + 30 and o.bb[1] - 30 < y < o.bb[3] + 30 and o.nearest(x, y)[0] < o.hw + 3 for o in net): continue
+            if any(math.hypot(q[0] - x, q[1] - y) < 16 for q in LP.get("ramps", [])) or any(math.hypot(c["x"] - x, c["y"] - y) < 20 for c in LP["culs"]): continue
+            if math.hypot(LP["mountain"]["road2"][0][0] - x, LP["mountain"]["road2"][0][1] - y) < 12: continue
+            CAPS.append((x, y, sg * tx, sg * ty, r.hw))
+if os.environ.get("DBGROAD"):
+    for r in net:
+        if r.name == os.environ["DBGROAD"]:
+            for (s0, s1, f0, f1, e0, e1) in r.pieces:
+                for sd in "LR":
+                    xs = rd._samples(r, s0, s1, [g for gg in r.gaps[sd] for g in gg]); print("DBGS", sd, [round(v, 1) for v in xs], [(round(a, 1), round(c, 1)) for a, c in zip(xs[:-1], xs[1:]) if not rd._in(r.gaps[sd], a, c)])
+            print("DBG", r.name, r.L, [tuple(round(v, 1) for v in p) for p in r.pieces], {k: [(round(a, 1), round(b, 1)) for a, b in v] for k, v in r.gaps.items()})
 for r in net: rd.draw_road(RB, r, m)
 for r in net:
     if r.island: rd.island_disc(RB, None, m, *r.island)
@@ -138,6 +164,22 @@ for c in LP["culs"]:                                                            
     for k in range(n):
         a0, a1 = 2 * math.pi * k / n, 2 * math.pi * (k + 1) / n; R0 = c["r"] + 1.5
         RB.poly(m["asphalt"], [(c["x"], c["y"], .032), (c["x"] + R0 * math.cos(a0), c["y"] + R0 * math.sin(a0), .032), (c["x"] + R0 * math.cos(a1), c["y"] + R0 * math.sin(a1), .032)])
+    if ARC and c.get("road"):                                                                  # round 58: curb + sidewalk ring round the circle, open at the street's mouth and at the driveways (c["drives"] = points the gaps face)
+        r = c["road"]; ux, uy = -r.at(r.L)[2], -r.at(r.L)[3]; a_m = math.atan2(uy, ux); half = math.asin(min(.99, r.hw / R0)); n = 56
+        gaps = [(math.atan2(q[1] - c["y"], q[0] - c["x"]), 2.7 / R0) for q in c.get("drives", [])]
+        for k in range(n):
+            a0 = a_m + half + (2 * math.pi - 2 * half) * k / n; a1 = a_m + half + (2 * math.pi - 2 * half) * (k + 1) / n; am = (a0 + a1) / 2
+            ring_ = lambda ra, rb, z: [(c["x"] + ra * math.cos(a0), c["y"] + ra * math.sin(a0), z), (c["x"] + rb * math.cos(a0), c["y"] + rb * math.sin(a0), z), (c["x"] + rb * math.cos(a1), c["y"] + rb * math.sin(a1), z), (c["x"] + ra * math.cos(a1), c["y"] + ra * math.sin(a1), z)]
+            if not any(abs((am - g + math.pi) % (2 * math.pi) - math.pi) < w for g, w in gaps):
+                RB.poly(m["curb"], ring_(R0, R0 + rd.CURB, rd.Z_CURB)); q_ = ring_(R0, R0, 0)
+                RB.poly(m["curb"], [(q_[3][0], q_[3][1], 0.0), (q_[0][0], q_[0][1], 0.0), (q_[0][0], q_[0][1], rd.Z_CURB), (q_[3][0], q_[3][1], rd.Z_CURB)])
+            RB.poly(m["walk"], ring_(R0 + rd.CURB, R0 + rd.CURB + rd.SWK, rd.Z_WALK))
+for (x, y, tx, ty, hw) in CAPS:
+    nx, ny = -ty, tx; P_ = lambda a, l, z: (x + tx * a + nx * l, y + ty * a + ny * l, z); w_ = hw + rd.CURB
+    RB.poly(m["curb"], [P_(0, -w_, rd.Z_CURB), P_(rd.CURB, -w_, rd.Z_CURB), P_(rd.CURB, w_, rd.Z_CURB), P_(0, w_, rd.Z_CURB)]); RB.poly(m["curb"], [P_(0, w_, 0), P_(0, -w_, 0), P_(0, -w_, rd.Z_CURB), P_(0, w_, rd.Z_CURB)])
+    w2 = w_ + rd.SWK; RB.poly(m["walk"], [P_(rd.CURB, -w2, rd.Z_WALK), P_(rd.CURB + rd.SWK, -w2, rd.Z_WALK), P_(rd.CURB + rd.SWK, w2, rd.Z_WALK), P_(rd.CURB, w2, rd.Z_WALK)])
+    for sd in (-1, 1): RB.poly(m["walk"], [P_(0, sd * w_, rd.Z_WALK), P_(rd.CURB, sd * w_, rd.Z_WALK), P_(rd.CURB, sd * w2, rd.Z_WALK), P_(0, sd * w2, rd.Z_WALK)][::sd])
+print("dead-end caps", len(CAPS))
 for name, pts, hw in TRAILS:
     pts = [q for i, q in enumerate(pts) if i == 0 or math.dist(q, pts[i - 1]) > .3]                                                                   # dirt / paver trails: no curbs, not in the network
     tr = rd.Road(name, pts, hw=hw, rank=0, sw=(0, 0), mark=False); rd.strip(RB, m["dirt"], tr, 0, tr.L, -hw, hw, .026)
