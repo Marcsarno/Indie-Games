@@ -91,7 +91,7 @@ Cc.L("WALMART", 420, 150, 110, 54); Cc.L("DEALERS", 600, 160, 100, 40); Cc.L("Mc
 Cc.jumps = [(645, 340, "roof"), (465, 730, "fountain"), (778, 380, "river"), (770, 640, "river"), (900, 300, "summit"), (150, 612, "lake hop")]
 
 def draw(c, path):
-    S = 1.25; im = Image.new("RGB", (int(W * S) + 40, int(H * S) + 250), "#1b2619"); d = ImageDraw.Draw(im)
+    S = 1.25; im = Image.new("RGB", (int(W * S) + 40, int(H * S) + 290), "#1b2619"); d = ImageDraw.Draw(im)
     try: F = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 13); FS = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 14); FB = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 26)
     except Exception: F = FS = FB = ImageFont.load_default()
     OY = 96; P = lambda x, y: (20 + x * S, OY + (H - y) * S)
@@ -104,7 +104,7 @@ def draw(c, path):
     for (x, y, rx, ry) in c.hills:
         for k, col in ((1, "#7d7448"), (.72, "#867d4e"), (.45, "#93895a"), (.2, "#a39a6a")): d.ellipse([P(x - rx * k, y + ry * k), P(x + rx * k, y - ry * k)], fill=col)
     for n, x0, y0, x1, y1 in c.lmk: d.rectangle([P(x0, y1), P(x1, y0)], fill=COL[n], outline="#101410")
-    order = ["local", "tight", "dirt", "twisty", "chic", "fast", "straight", "bridge"]
+    order = ["local", "alley", "tight", "dirt", "twisty", "chic", "avenue", "fast", "straight", "bridge"]
     for r in sorted(c.roads, key=lambda r: order.index(r["kind"])):
         col, wdt, _ = KIND[r["kind"]]; pts = [P(*p) for p in r["pts"]] + ([P(*r["pts"][0])] if r["closed"] else [])
         d.line(pts, fill="#2b2e34", width=int((wdt + 5) * S), joint="curve"); d.line(pts, fill=col, width=max(3, int(wdt * S * .5)), joint="curve")
