@@ -239,6 +239,15 @@ def in_bld(x, y, blds, pad=1.0): return any(b_["x0"] - pad < x < b_["x1"] + pad 
 _pb = [b_ for l_ in LP["lots"] for b_ in l_["buildings"] if b_["label"] == "PUBLIX"][0]
 PUB_DOOR = (_pb["x1"] - 46 * 1.45 / 2 - 2, (_pb["y0"] + _pb["y1"]) / 2 - 28 * 1.45 / 2); DRV_RECTS.append((PUB_DOOR[0] - 9, PUB_DOOR[1] - 19, PUB_DOOR[0] + 9, PUB_DOOR[1] + .5))
 PUB_STALL = (PUB_DOOR[0] + 25.85, PUB_DOOR[1] - 6.3); DRV_RECTS.append((PUB_STALL[0] - 2.5, PUB_STALL[1] - 3.5, PUB_STALL[0] + 2.5, PUB_STALL[1] + 3.5))   # round 50: curbside = a drive-up stall right of the door
+NOPARK = None; PUB_STALL_TH = 0.0
+if ARC:      # phase 1b (user: the pick-up pad "isn't facing the same way as the parking spots ... put the two parked cars a little further away"): the pad IS a painted stall now, the one of the
+    DRV_RECTS.pop()                          # last row nearest the store front (nose east, like its neighbours); the stalls beside it keep their lines but get no parked cars
+    _pl = [l_ for l_ in LP["lots"] if l_["buildings"] and l_["buildings"][0]["label"] == "PUBLIX"][0]; _x0, _x1 = min(p[0] for p in _pl["poly"]), max(p[0] for p in _pl["poly"]); _y0, _y1 = min(p[1] for p in _pl["poly"]), max(p[1] for p in _pl["poly"])
+    _rows = []; _a = _x0 + 3.0; _r = 0
+    while _a + 5.2 < _x1 - 2: _rows.append(_a); _a += 5.2 if _r % 2 == 0 else 5.2 + 7.0; _r += 1
+    _s = max(s_ for s_ in range(int(_y0 + 2), int(_y1 - 3), 3) if not in_bld(_rows[-1] + 2.6, s_ + 1.5, _pl["buildings"], 2.0))
+    _s -= 3                                  # (the stall right against the store sits half under its sidewalk: take the next one)
+    PUB_STALL = (_rows[-1] + 2.6, _s + 1.5); PUB_STALL_TH = -math.pi / 2; NOPARK = (PUB_STALL[0] - 4, PUB_STALL[1] - 11.5, PUB_STALL[0] + 4, PUB_STALL[1] + 3)
 _dc = min(LP["culs"], key=lambda c: math.hypot(c["x"] - LP["dave"][0], c["y"] - LP["dave"][1])); DAVE_HX, DAVE_HY = _dc["x"], _dc["y"] - _dc["r"] - 1.5 - 6.0 - 4.5
 for lot in LP["lots"]:
     xs = [p[0] for p in lot["poly"]]; ys_ = [p[1] for p in lot["poly"]]; x0, x1, y0, y1 = min(xs), max(xs), min(ys_), max(ys_)
@@ -264,6 +273,7 @@ for lot in LP["lots"]:
             if in_bld(cxs, cys, blds, 2.0) or in_drive(cxs, cys, 1.0): continue
             if vert: RB.box(m["white"], s - .05, s + .05, a, a + 5.2, .028, .034)
             else: RB.box(m["white"], a, a + 5.2, s - .05, s + .05, .028, .034)
+            if NOPARK and NOPARK[0] < cxs < NOPARK[2] and NOPARK[1] < cys < NOPARK[3]: continue
             if math.hypot(cxs - PUBLIX[0], cys - PUBLIX[1]) > 25 and R_.random() < .025 and ncar < 200: addcar(R_.choice(PASSENGER), cxs, cys, (0 if row % 2 else 180) + (0 if vert else 90))
             elif math.hypot(cxs - PUBLIX[0], cys - PUBLIX[1]) > 25 and not on_cut(cxs, cys, 4) and R_.random() < lot_fill(cxs, cys, x0, x1, y0, y1, blds):          # round 40: static parked cars, denser near the doors
                 c_ = CARCOL[R_.randrange(len(CARCOL))]; o_ = linked(f"dcar_{c_[1:]}", lambda nm, c_=c_: display_car(nm, c_)); rz_ = (0 if row % 2 else 180) + (0 if vert else 90)
@@ -408,9 +418,9 @@ WORLD = {"name": WN, "title": "Coconut Creek", "glb": "scene.glb", "mapbg": "#4d
                   "blocks": [{"road": "Banks Rd", "end": [round(SHK.fx(-450), 2), 0.0], "at": 14, "gap": 0}],
                   "blocksFar": [{"road": "Coconut Creek Pkwy", "end": [round(SHK.fx(-450), 2), 0.0], "at": 10, "gap": 0, "other": [round(SHK.fx(-380), 2), 0.0]}],
                   "chrisFrom": [-131.0, -510.0], "starts": [[-6.0, -400.0], [300.0, -236.0], [-430.0, -286.0]],
-                  "stall": [round(PUB_STALL[0], 2), round(-PUB_STALL[1], 2), 0.0], "copStart": 2, "copEvery": 6, "dynBlocks": 2, "dynFirst": 7, "dynEvery": 14}}
+                  "stall": [round(PUB_STALL[0], 2), round(-PUB_STALL[1], 2), round(PUB_STALL_TH, 4)], "copStart": 2, "copEvery": 6, "dynBlocks": 2, "dynFirst": 7, "dynEvery": 14}}
 if ARC:                                                                                        # the Dave mission on the arcade map: Publix north-west, Dave south-east; the police throw up their own roadblocks
-    WORLD["dave"].update({"fair": True, "blocks": [], "blocksFar": [], "chrisFrom": [380.0, -430.0], "starts": [[620.0, -346.0], [740.0, -150.0], [430.0, -100.0]]})
+    WORLD["dave"].update({"fair": True, "clerkFrom": [round(PUB_STALL[0] - 6.5, 2), round(-(_pb["y0"] - .7), 2)], "cityShot": [430.0, -430.0], "blocks": [], "blocksFar": [], "chrisFrom": [380.0, -430.0], "starts": [[620.0, -346.0], [740.0, -150.0], [430.0, -100.0]]})
     WORLD["views"]["over"] = {"label": "Overview", "tx": 500, "ty": 450, "pitch": 55, "dist": 900}; WORLD["layout"] = "plan/v10/layout.json"; WORLD["extent"] = 1100
 WORLD["breakables"] = BRK; WORLD["ramps"] = RAMPS                                                                    # round 51: knock-over props drawn + simulated by the page (breakables.js)
 OUTD = OUT

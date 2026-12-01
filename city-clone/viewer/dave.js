@@ -102,11 +102,11 @@ export function createDave(D) {
   // ---------- intro: the group text ----------
   // the camera while Dave texts: over the city, a slow pan across the front of Publix, then his house and driveway (index.html's cine(): look point a -> b, yaw y0 -> y1)
   const SHOTS = {
-    city: { a: [10, -30], b: [45, -52], y0: .3, y1: .1, pitch: 38, d0: 110, d1: 95, dur: 4 },
+    city: DAVE.cityShot ? { a: DAVE.cityShot, b: [DAVE.cityShot[0] + 30, DAVE.cityShot[1] - 20], y0: .3, y1: .1, pitch: 38, d0: 120, d1: 100, dur: 4 } : { a: [10, -30], b: [45, -52], y0: .3, y1: .1, pitch: 38, d0: 110, d1: 95, dur: 4 },
     publix: { a: [DAVE.door[0] - 16, DAVE.door[1] - 7], b: [DAVE.door[0] + 12, DAVE.door[1] - 8], y0: -.45, y1: .35, pitch: 24, d0: 42, d1: 34, dur: 7 },
     house: { a: [DAVE.house[0] + 5, DAVE.house[1] + 3], b: [DAVE.house[0] + 2, DAVE.house[1] + 3], y0: DAVE.houseYaw - .3, y1: DAVE.houseYaw + .1, pitch: 34, d0: 27, d1: 23, dur: 6 },
   };
-  const INTRO = [['Dave', 'Hey guys.. still having some issues and can\'t make it to the store.'], ['Dave', 'Can you pick me up some groceries from Publix? 🙏'], ['Dave', 'I\'m home on Banks Rd. Pull right into the driveway 🏠']];
+  const INTRO = [['Dave', 'Hey guys.. still having some issues and can\'t make it to the store.'], ['Dave', 'Can you pick me up some groceries from Publix? 🙏'], ['Dave', DAVE.fair ? 'I\'m home. Pull right into the driveway 🏠' : 'I\'m home on Banks Rd. Pull right into the driveway 🏠']];
   const skipBtn = phone.querySelector('.skip');
   function showPick() {
     skipBtn.hidden = true; const row = pick.querySelector('div'); row.innerHTML = ''; pick.hidden = false; const shownAt = performance.now();
@@ -144,7 +144,6 @@ export function createDave(D) {
   }
   async function start() {
     if (S.stage !== 'off' && S.stage !== 'done') return;
-    if (FAIR) { fairStart(); return; }
     if (env.coldOpen && !S.coldDone) { S.cswat = false; S.crock = false; S.cth = null; coldOpen(); return; } S.stage = 'intro'; msgs.innerHTML = ''; pick.hidden = true; const tok = ++S.run, gone = () => tok !== S.run;
     if (DAVE.starts) for (let ci = 0; ci < 3; ci++) { const f = DAVE.starts[ci], sp = stopSpot(f[0], f[1], DAVE.curb[0], DAVE.curb[1]); if (ci === env.cur) env.resetCar(sp.x, sp.z, sp.th); else env.placeRide(ci, sp.x, sp.z, sp.th); }   // round 49: all three wait at a junction, pointed toward Publix
     env.cine([SHOTS.city]); await wait(.8); if (gone()) return; phone.hidden = false; skipBtn.hidden = false; await wait(.05); phone.classList.add('show');
@@ -156,21 +155,10 @@ export function createDave(D) {
   // ---------- phase 1 opening (FAIR): no cold open, no drive to the store. You are already parked in the Curbside stall, nose out; the clerk loads the bags while Dave texts;
   // then you have the wheel and nobody is after you for LAD.t[0] seconds. The police then work up a ladder (police.js `ladder`): follow + "pull over" -> alongside, last warning
   // -> PIT -> box-in -> all units. Each failed try stretches the ladder 12 % (up to 3) and softens the hits.
-  const LAD = Object.assign({ t: [6, 18, 30, 44, 70], cops: [0, 1, 1, 2, 3, 4], near: [0, 0, 0, 420, 200, 0], breath: 4 }, DAVE.ladder || {});      // t: seconds at the wheel when stages 1..5 start; cops per stage; near: within this many metres of Dave's the stage is at least this
+  const LAD = Object.assign({ t: [6, 13, 21, 31, 48], cops: [0, 2, 2, 3, 3, 4], near: [0, 0, 0, 480, 240, 0], breath: 4 }, DAVE.ladder || {});      // t: seconds at the wheel when stages 1..5 start; cops per stage; near: within this many metres of Dave's the stage is at least this
   const LADTXT = ['', 'POLICE BEHIND YOU', 'LAST WARNING', 'THEY ARE DONE ASKING', 'BOX-IN', 'ALL UNITS'];
-  async function fairStart() {
-    S.stage = 'intro'; msgs.innerHTML = ''; pick.hidden = true; skipBtn.hidden = true; const tok = ++S.run, gone = () => tok !== S.run; S.ch = 0; const th = STALL.th, bx = -Math.sin(th), bz = -Math.cos(th);      // nose in, like you just pulled up
-    if (DAVE.starts) for (const ci of [1, 2]) { const f = DAVE.starts[ci], sp = stopSpot(f[0], f[1], DAVE.house[0], DAVE.house[1]); env.placeRide(ci, sp.x, sp.z, sp.th); }
-    env.resetCar(STALL.x, STALL.z, th); S.cpNear = null; S.cpMid = S.cpLate = false;
-    S.cpStart = { x: STALL.x - bx * 9 - bz * 3, z: STALL.z - bz * 9 + bx * 3, th: th + Math.PI / 2 };      // where the car ends up after it backs out by itself: in the aisle, clear of the store roof, the camera behind it S.mt = 0; S.w0 = env.wrecks; S.checkpoint = 'chase';
-    S.park = { t: 1, dur: 1, x0: STALL.x, z0: STALL.z, th0: th, x: STALL.x, z: STALL.z, th, v0x: 0, v0z: 0 }; CB.t = 0; S.fairIntro = true; S.stage = 'curbside';
-    env.cine([{ a: [STALL.x, STALL.z], b: [STALL.x, STALL.z + 1], y0: STALL.th + .75, y1: STALL.th - .35, pitch: 25, d0: 24, d1: 15, dur: 8 }]);      // from the lot side, looking at the car and the store front banner('GROCERIES FOR DAVE');
-    phone.hidden = false; await wait(.05); phone.classList.add('show'); await typing('Dave', .7); if (gone()) return; say('Dave', 'still stuck at home 😩 did you get my Publix order?'); await wait(1.3); if (gone()) return;
-    await typing(env.CHARS[0].name, .6); if (gone()) return; say(env.CHARS[0].name, 'Loading it now. Be there in 5 👍', true); await wait(1.4); if (gone() || S.stage !== 'curbside') return;
-    phone.classList.remove('show'); await wait(.3); if (S.stage === 'curbside') phone.hidden = true;
-  }
   function fairChase() {                                   // called at the end of startChase()
-    S.cops = 0; cops.force(0); cops.clear(); cops.lock(true); cops.ladder(0); S.lad = 0; S.fairIntro = false; env.hurtK = Math.max(.7, 1 - .08 * tries);      /* a police hit costs 3-14 health, a little less after each failed try */ objective(GOAL[0]); banner('GET IT TO DAVE');
+    S.cops = 0; cops.force(0); cops.clear(); cops.lock(true); cops.ladder(0); S.lad = 0; env.hurtK = Math.max(.4, .55 - .05 * tries);      /* a police hit costs 2-8 health (user: "the damage piled up too quick"), a little less after each failed try */ objective(GOAL[0]); banner('GET IT TO DAVE');
   }
   function fairStep(P, dh) {
     const k = 1 + .12 * Math.min(3, tries); let st = 0; for (let i = 0; i < LAD.t.length; i++) if (S.t >= LAD.t[i] * k) st = i + 1;
@@ -224,7 +212,7 @@ export function createDave(D) {
       CB.bags = new THREE.Mesh(new THREE.BoxGeometry(.5, .45, .3), new THREE.MeshLambertMaterial({ color: 0xd9c49a })); CB.bags.position.set(.32, .8, -.1); CB.clerk.root.add(CB.bags); }
     return CB.clerk;
   }
-  const HOLD = () => S.fairIntro ? 5.5 : DAVE.curbHold;
+  const HOLD = () => FAIR ? 4.5 : DAVE.curbHold, CFROM = DAVE.clerkFrom || [DAVE.door[0], DAVE.door[1] + .5];      // where the clerk comes out (the arcade map: the store front beside the stall)
   function curbStep(dt, P) {                               // drive onto the spot: the car parks itself, the clerk walks out with the bags, loads them, walks back, the chase starts
     const w = clerk(), r = w.root;
     if (!S.park) {
@@ -232,15 +220,15 @@ export function createDave(D) {
       autoPark(P, STALL.x, STALL.z, STALL.th, HOLD() + 2.2, !DAVE.stall); CB.t = 0; objective('Curbside pickup', 'loading the groceries'); if (env.sound) env.sound('scratch');
     }
     if (!parkStep(dt)) return;
-    if (CB.t === 0) { r.position.set(DAVE.door[0], 0, DAVE.door[1] + .5); r.visible = true; CB.bags.visible = true; play(w, 'walk'); }
+    if (CB.t === 0) { r.position.set(CFROM[0], 0, CFROM[1]); r.visible = true; CB.bags.visible = true; play(w, 'walk'); }
     CB.t += dt; const k = Math.min(1, CB.t / HOLD()), K = S.park, sd = [Math.cos(K.th), -Math.sin(K.th)];      // the car's side nearer the store door
-    const sgn = (DAVE.door[0] - K.x) * sd[0] + (DAVE.door[1] - K.z) * sd[1] > 0 ? 1 : -1, car = [K.x + sd[0] * 1.6 * sgn, K.z + sd[1] * 1.6 * sgn];
+    const sgn = (CFROM[0] - K.x) * sd[0] + (CFROM[1] - K.z) * sd[1] > 0 ? 1 : -1, car = [K.x + sd[0] * 1.6 * sgn, K.z + sd[1] * 1.6 * sgn];
     const out = Math.min(1, CB.t / (HOLD() * .45)), back = Math.max(0, (CB.t - HOLD() * .6) / (HOLD() * .4)), f = back > 0 ? 1 - back : out;
-    const tx = DAVE.door[0] + (car[0] - DAVE.door[0]) * f, tz = DAVE.door[1] + .5 + (car[1] - DAVE.door[1] - .5) * f, ox = r.position.x, oz = r.position.z; r.position.set(tx, 0, tz);
+    const tx = CFROM[0] + (car[0] - CFROM[0]) * f, tz = CFROM[1] + (car[1] - CFROM[1]) * f, ox = r.position.x, oz = r.position.z; r.position.set(tx, 0, tz);
     if (Math.hypot(tx - ox, tz - oz) > 1e-3) r.rotation.y = Math.atan2(-(tx - ox), -(tz - oz));
     if (out >= 1 && back === 0) { CB.bags.visible = false; if (w.cur !== w.act.idle) play(w, 'idle'); } else if (w.cur !== w.act.walk) play(w, 'walk');
     objective('Curbside pickup', `loading the groceries ${Math.round(k * 100)}%`);
-    if (k >= 1 && S.fairIntro) { r.visible = false; CB.t = 0; const c = S.cpStart; S.park = { t: 0, dur: 2.1, x0: K.x, z0: K.z, th0: K.th, x: c.x, z: c.z, th: c.th, v0x: 0, v0z: 0 }; S.stage = 'backout'; objective('Groceries on board'); }      // the car backs out of the stall by itself
+    if (k >= 1 && FAIR) { r.visible = false; CB.t = 0; const bx = -Math.sin(K.th), bz = -Math.cos(K.th), c = S.cpStart = { x: K.x - bx * 8.5 - bz * 15, z: K.z - bz * 8.5 + bx * 15, th: K.th - Math.PI / 2 };      /* backs out of the stall and swings to its right: in the aisle, clear of the store roof */ S.cpNear = null; S.cpMid = S.cpLate = false; S.park = { t: 0, dur: 2.1, x0: K.x, z0: K.z, th0: K.th, x: c.x, z: c.z, th: c.th, v0x: 0, v0z: 0 }; S.stage = 'backout'; objective('Groceries on board'); }      // the car backs out of the stall by itself
     else if (k >= 1) { r.visible = false; CB.t = 0; S.park = null; S.cpNear = null; env.cineStop(); startChase(); twist(); }
   }
   async function twist() {                                 // Dave reads the receipt

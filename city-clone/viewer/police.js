@@ -152,7 +152,8 @@ export function createPolice(G, deps) {
     for (const c of cops) { if (!c.on || c.state !== 'CHASE' || c.blocking) { c.role = null; continue; } const ox = c.x - P.x, oz = c.z - P.z, d = Math.hypot(ox, oz); c.lon = ox * fx + oz * fz; (d < 42 ? near : far).push([d, c]); }
     near.sort((a, b) => a[0] - b[0]); far.sort((a, b) => a[0] - b[0]);
     if (W.stage != null && W.stage <= 3) {          // the pull-over ladder (phase 1): 1 = follow you, lights on; 2 = the nearest pulls alongside for a last warning; 3 = that one goes for the PIT, the rest still hold back
-      near.forEach(([, c], k) => { const r = k === 0 && W.stage === 2 ? 'escort' : k === 0 && W.stage === 3 ? 'pit' : 'tail'; if (r !== c.role) { c.role = r; c.side = 0; } c.cut = false; });
+      // phase 1b (user: "cops getting very close without ramming for the first pull over"): 1 = one on your bumper, one right beside your door; 2 = one each side, squeezing; 3 = the nearest PITs
+      near.forEach(([, c], k) => { const r = W.stage === 3 ? (k === 0 ? 'pit' : k === 1 ? 'escort' : 'tail') : W.stage === 2 ? (k < 2 ? 'escort' : 'tail') : (k === 1 ? 'escort' : 'tail'); if (r !== c.role) { c.role = r; c.side = 0; } c.cut = false; });
       for (const [, c] of far) { c.role = null; c.cut = false; } return;
     }
     const free = new Set(['ram', 'pit', 'front']);
@@ -171,16 +172,16 @@ export function createPolice(G, deps) {
   function pack(c, P, d) {                        // close in (< 34 m), by role
     const role = c.role, th = P.th || 0, fx = -Math.sin(th), fz = -Math.cos(th), rx = Math.cos(th), rz = -Math.sin(th), sp = Math.hypot(P.vx, P.vz);
     const ox = c.x - P.x, oz = c.z - P.z, lon = ox * fx + oz * fz, lat = ox * rx + oz * rz, go = token(c, d);
-    if (role === 'tail') return [P.x - fx * 9 + P.vx * .3, P.z - fz * 9 + P.vz * .3, sp + Math.max(-7, Math.min(8, (-9 - lon) * 1.1))];      // "pull over": sits behind you, lights and siren, no contact
+    if (role === 'tail') return [P.x - fx * 5.6 + P.vx * .3, P.z - fz * 5.6 + P.vz * .3, sp + Math.max(-8, Math.min(9, (-5.6 - lon) * 1.6))];      // "pull over": sits behind you, lights and siren, no contact
     if (role === 'ram') {
       if (go) return [P.x - fx * 1.5 + P.vx * .25, P.z - fz * 1.5 + P.vz * .25, null];
       return [P.x - fx * 8 + P.vx * .3, P.z - fz * 8 + P.vz * .3, sp + Math.max(-7, Math.min(7, (-8 - lon) * 1.1))];        // waiting its turn: sits on your tail
     }
     if (role === 'pit' || role === 'flank' || role === 'escort') {
       if (!c.side) c.side = lat >= 0 ? 1 : -1;
-      if (role === 'flank') { for (const o of cops) if (o !== c && o.on && o.role === 'pit' && o.side === c.side) c.side = -c.side; }       // the boxer takes the side the PIT car is not on
+      if (role !== 'pit') { for (const o of cops) if (o !== c && o.on && o.side === c.side && (o.role === 'pit' || (o.role === role && o.id < c.id))) { c.side = -c.side; break; } }       // one each side: not where the PIT car is, not where the other escort is
       if (c.pit > 0) return [P.x + P.vx * .12, P.z + P.vz * .12, sp + 6];                               // steer into you
-      const back = role === 'pit' ? 1.4 : role === 'escort' ? .2 : -.6, out = role === 'pit' ? 2.9 : role === 'escort' ? 3.9 : 3.6;
+      const back = role === 'pit' ? 1.4 : role === 'escort' ? .2 : -.6, out = role === 'pit' ? 2.9 : role === 'escort' ? (W.stage === 1 ? 2.75 : 2.5) : 3.6;      // escorts: door to door
       const gx = P.x + rx * c.side * out - fx * back + P.vx * .3, gz = P.z + rz * c.side * out - fz * back + P.vz * .3, gd = Math.hypot(gx - c.x, gz - c.z);
       if (role === 'pit' && go && Math.abs(lat) > 1.6 && Math.abs(lat) < 4.2 && lon > -3.8 && lon < .8 && sp > 6) { c.pit = .7; say('pit', .9); }        // alongside your back corner: go
       return [gx, gz, sp + Math.max(-6, Math.min(9, gd * 1.4))];
