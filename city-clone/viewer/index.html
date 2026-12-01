@@ -68,6 +68,10 @@ canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 #stars i.on { color: #ffd23f; } #stars.flash i.on { animation: starflash .5s steps(2) infinite; } @keyframes starflash { 50% { color: rgba(255, 255, 255, .25); } }
 #banner { position: fixed; left: 0; right: 0; top: 38%; text-align: center; font: 700 52px/1 var(--display); letter-spacing: .08em; color: #fff; text-shadow: 0 3px 10px rgba(0, 0, 0, .8); pointer-events: none; opacity: 0; transition: opacity .3s; z-index: 30; }
 #banner.show { opacity: 1; }
+#copline { position: fixed; left: 12px; right: 12px; top: 27%; text-align: center; font: 600 17px/1.25 var(--display); letter-spacing: .04em; color: #fff; text-shadow: 0 2px 6px rgba(0, 0, 0, .9); pointer-events: none; opacity: 0; transition: opacity .25s; z-index: 29; }
+#copline.show { opacity: 1; }
+#copline b { display: inline-block; margin-right: 6px; padding: 2px 6px 1px; border-radius: 4px; font-size: 12px; letter-spacing: .1em; background: #1d3f8a; }
+#copline.radio b { background: #3a3f48; }
 @font-face { font-family: "Anton"; src: url(fonts/anton.woff2) format("woff2"); font-display: swap; }
 @font-face { font-family: "Mr Dafoe"; src: url(fonts/mrdafoe.woff2) format("woff2"); font-display: swap; }
 #title { position: fixed; inset: 0; z-index: 22; display: grid; grid-template-rows: 1fr auto; justify-items: center; padding: calc(10vh + env(safe-area-inset-top, 0px)) 16px calc(9vh + env(safe-area-inset-bottom, 0px)); background: linear-gradient(rgba(20, 6, 30, .55), rgba(20, 6, 30, 0) 42%, rgba(20, 6, 30, 0) 70%, rgba(10, 4, 16, .6)); }
@@ -176,6 +180,7 @@ body.cine #b-fire, body.cine #reticle, body.cine #b-jump { visibility: hidden; }
 </div>
 <div id="chars" aria-label="Switch character"></div>
 <div id="banner"></div>
+<div id="copline" aria-live="polite"></div>
 <button id="b-fire" hidden aria-label="Fire rocket"><span>FIRE</span></button><button id="b-jump" hidden aria-label="Jump"><span>JUMP</span></button><div id="reticle"></div>
 <div id="title" hidden><div class="logo"><div class="gt">Grand Theft</div><div class="cc">Coconut Creek</div><div class="fl">Florida</div></div><div><button id="t-play">Start</button><button id="t-cold" aria-pressed="true">Cold open: on</button><p id="t-cont"></p></div></div>
 <div id="bigmap" hidden><canvas id="bigc"></canvas><button class="btn" id="bm-close">Close map</button><button id="bm-x" aria-label="Close map">&#10005;</button></div>
@@ -564,7 +569,8 @@ const CC_TOP = CCW ? 1.15 : 1;     // round 47 (user: "the car's a little bit sl
 const ARC = WN !== 'coconut' && WN !== 'chinatown';
 // The drift itself: the nose swings in at driftYaw rad/s, the car's travel direction follows it (slip angle eases back at `drift` per s, never past maxSlip),
 // and the speed is kept (sideways speed is turned into forward speed, not thrown away). Letting go straightens it at `recover` per s.
-const ARCADE = { acc: 1.2, handGas: 1.6, drift: 2.3, recover: 5, maxSlip: .68, driftYaw: 1.75, chargeMin: .55, chargeMax: 1.6, boostT: [.9, 2.0], boostTop: 1.32, boostAcc: 2.4, kick: 3.5, over: 7 };
+const ARCADE = { steerIn: 7.5, steerFlip: 15, lift: .3, liftBrake: .5, yawEase: 13, roll: .0042, rollMax: .085, pitch: .0035,      // round 59: wheel turns in faster (and much faster when you flick it the other way), lifting off / braking tightens the turn, the body rolls and dips
+  acc: 1.2, handGas: 1.6, drift: 2.3, recover: 5, maxSlip: .68, driftYaw: 1.75, chargeMin: .55, chargeMax: 1.6, boostT: [.9, 2.0], boostTop: 1.32, boostAcc: 2.4, kick: 3.5, over: 7 };
 function makeVeh(name, car) { const g = car.group; const D_ = car.dims, M_ = 320 * D_[0] * D_[1]; return vehs[name] = { st: VSTAT[car.kind] || VDEF, car, name, mass: M_, perf: ({ coupe: 1.15, police: 1.1, hatchback: .95, suv: .95, minivan: .9, pickup: .95, van: .85, tow: .8, ambulance: .85, boxtruck: .72, flatbed: .75, garbage: .65, bus: .62 })[car.kind] || 1, I: M_ * (D_[0] * D_[0] + D_[1] * D_[1]) / 12, x: g.position.x, z: g.position.z, th: g.rotation.y, vx: 0, vz: 0, w: 0, steer: 0, slide: false, damage: 0, mode: 'parked', hardest: 0, hits: 0 }; }
 for (const [name, car] of Object.entries(allCars)) makeVeh(name, car);
 let ride = 'player';                              // the hero vehicle's name in vehs ('player' = Marc's Jeep, 'hero_tesla', 'hero_moto')
@@ -618,7 +624,7 @@ const ai = graph ? createTraffic(graph, { THREE, makeCar, carPoly: (x, z, th, d)
 if (ai) for (const c of ai.cars) c.col.ai = true;
 const cops = graph ? createPolice(graph, { speedK: CC_TOP, inWater: (x, z) => inWater(x, z), THREE, makeCar, carPoly: (x, z, th, d) => carPoly(x, z, th, d), colliders, placeOnGround, scene, camera, pushCircle: (x, z, r, sk) => pushCircle(x, z, r, sk), audio: () => (muted ? null : audio),
   ram: (vx, vz, w, hurt) => { DENV.kick(vx, vz, w); if (hurt > 0 && missions && missions.active) DENV.hurt(hurt, vx, vz); crashSound(4 + Math.hypot(vx, vz) * 1.5); }, playerMass: () => DENV.carMass,
-  onStars: W => showStars(W), onBusted: () => busted(), onWreck: c => { DENV.wrecks++; crashSound(12); burst(c.x, .8, c.z, 0, 0, 14); game.money += 50; } }) : null;
+  onLine: (kind, n, text, radio) => copLine(text, radio), onStars: W => showStars(W), onBusted: () => busted(), onWreck: c => { DENV.wrecks++; crashSound(12); burst(c.x, .8, c.z, 0, 0, 14); game.money += 50; } }) : null;
 const DEV = /[?&]dev=1/.test(location.search);       // round 29: the showcase is the Dave mission; the old test missions and the tuning extras only with ?dev=1
 const DENV = {                                     // what the Dave mission reads from the game (getters, so it always sees the current values)
   get foot() { return foot; }, get hmode() { return hmode; }, get cur() { return cur; }, get CHARS() { return CHARS; }, get respawning() { return respawning; }, lastDeath: '',
@@ -688,7 +694,7 @@ function splash(c, sp) {                            // driving into a pond: a bu
   for (let i = 0; i < 6; i++) puff(c.x + (Math.random() - .5) * 3, .3 + Math.random(), c.z + (Math.random() - .5) * 3, 1.6 + sp * .08, 0xeef8ff, .7, 1.4, 1.1);
   debris(c.x, .5, c.z, c.vx * .2, c.vz * .2, 10, '#cfe9ff', 6, 4, .9); crashSound(Math.min(10, 3 + sp * .25)); rig.shake = Math.min(1, rig.shake + .2);
 }
-function land(c) {
+function land(c) { c.landT = .32;
   c.air = 0; c.airT0 = 0; c.airH = 0; if (timeK === JUMP.slow || timeK === RAMP.slow) timeK = 1; crashSound(7); rig.shake = Math.min(1, rig.shake + .35);
   for (let i = 0; i < 3; i++) puff(c.x + (Math.random() - .5) * 2, .25, c.z + (Math.random() - .5) * 2, 1.8 + Math.random(), 0xcbbfa8, .9, .5, 1.6);
 }
@@ -1040,7 +1046,7 @@ function physicsStep(dt) {
     if (c.bkT > 0) { c.bkT -= dt; rev = true; gasK = 0; slow = 0; tgt = c.bkS; }
   }
   gasOn = gasK > .1; c.tgt = tgt;      // input.gas stays the real Gas key (the joystick used to overwrite it, and it leaked into walking as auto-run)
-  c.steer += (tgt - c.steer) * (1 - Math.exp(-(tgt === 0 ? TUNE.steerOut : TUNE.steerIn) * dt));
+  c.steer += (tgt - c.steer) * (1 - Math.exp(-(tgt === 0 ? TUNE.steerOut : ARC && driving ? (tgt * c.steer < 0 ? ARCADE.steerFlip : ARCADE.steerIn) : TUNE.steerIn) * dt));
   let a = 0;
   const boosting = ARC && c.boostT > 0, TOPB = TOP * (boosting ? ARCADE.boostTop : 1);
   if (gasK > 0) { const u = Math.max(0, vf) / TOPB; a += TUNE.accel * pf * st.acc * gasK * (ARC ? ARCADE.acc * Math.max(0, 1 - u * u) * (boosting ? ARCADE.boostAcc : 1) : Math.max(0, 1 - u)); }
@@ -1055,9 +1061,9 @@ function physicsStep(dt) {
   const adrift = ARC && driving && c.slide && vf > 5;
   if (adrift) { let s_ = Math.hypot(vf, vl); if (s_ > TOPB) s_ = Math.max(TOPB, s_ - ARCADE.over * dt); const sl = clamp(Math.atan2(vl, vf) * Math.exp(-(input.hand ? ARCADE.drift : ARCADE.recover) * dt), -ARCADE.maxSlip, ARCADE.maxSlip); vf = s_ * Math.cos(sl); vl = s_ * Math.sin(sl); }
   else vl *= Math.exp(-(c.slide ? TUNE.drift : TUNE.grip) * (c.st ? c.st.grip : 1) * dt); c.slip = Math.atan2(Math.abs(vl), Math.max(1, Math.abs(vf))) * 180 / Math.PI;
-  const sp = Math.abs(vf), maxSteer = (rad(TUNE.lockLow) + (rad(TUNE.lockHigh) - rad(TUNE.lockLow)) * Math.min(1, sp / TUNE.top) ** TUNE.lockCurve) * TUNE.steer * (c.st ? c.st.steer : 1);     // lockCurve < 1: the wheel angle falls off sooner, so mid-speed steering is calmer while parking stays sharp
+  const sp = Math.abs(vf), maxSteer = (rad(TUNE.lockLow) + (rad(TUNE.lockHigh) - rad(TUNE.lockLow)) * Math.min(1, sp / TUNE.top) ** TUNE.lockCurve) * TUNE.steer * (c.st ? c.st.steer : 1) * (ARC && driving && !air && !input.hand && sp > 6 && gasK < 1 ? 1 + (brk ? ARCADE.liftBrake : ARCADE.lift) * (1 - gasK) : 1);     // arcade: off the gas the nose tucks in (more with the brake on), so 'lift to turn' works. lockCurve < 1: the wheel angle falls off sooner, so mid-speed steering is calmer while parking stays sharp
   let wT = -Math.tan(c.steer * maxSteer) * vf / (c.car.dims[2] || CAR.wb); if (adrift && input.hand) wT = -c.steer * ARCADE.driftYaw * (c.st ? Math.min(1.15, c.st.steer + .1) : 1); else { if (c.slide) wT *= 1.2; if (driving && input.hand) wT += -c.steer * TUNE.handYaw * Math.min(1, Math.hypot(vf, vl) / 5); }     // handbrake + steer swings the car round (the GTA U-turn); total speed, so it keeps turning once the car is sliding sideways
-  c.w += (wT - c.w) * (1 - Math.exp(-TUNE.yawEase * dt));
+  c.w += (wT - c.w) * (1 - Math.exp(-(ARC && driving ? ARCADE.yawEase : TUNE.yawEase) * dt));
   if (ARC && c === drive && driving) {                                                          // drift charge -> boost
     const drifting = c.slide && input.hand && !air && Math.hypot(vf, vl) > 9 && Math.abs(vl) > 2.2 && !c.inContact;      // only while DRIFT is held and the car is really sideways
     if (drifting) { c.dcharge = Math.min(ARCADE.chargeMax, (c.dcharge || 0) + dt); c.dgrace = .22; }
@@ -1112,6 +1118,8 @@ function removeCarCollider(v) { const col = carCols.get(v.name); if (col) { cons
 function parkVehicle(v) { v.vx = v.vz = v.w = 0; v.mode = 'parked'; setCarCollider(v); }
 for (const v of Object.values(vehs)) if (!trafficNames.has(v.name) && v !== drive) setCarCollider(v);
 let bannerT = 0;
+let copLineT = 0;
+function copLine(text, radio) { const b = $('copline'); if (!b || !text) return; b.innerHTML = '<b>' + (radio ? 'RADIO' : 'POLICE') + '</b>'; b.appendChild(document.createTextNode(text)); b.classList.toggle('radio', !!radio); b.classList.add('show'); clearTimeout(copLineT); copLineT = setTimeout(() => b.classList.remove('show'), 2600); }      // round 59: what the cop just shouted, as a caption
 function banner(txt) { const b = $('banner'); b.textContent = txt; b.classList.add('show'); clearTimeout(bannerT); bannerT = setTimeout(() => b.classList.remove('show'), 1800); }
 function showStars(W) { const st = $('stars'); st.querySelectorAll('i').forEach((el, k) => el.classList.toggle('on', k < W.stars)); st.classList.toggle('flash', W.probation > 0); }
 function busted() { if (missions && missions.intercept && missions.intercept('busted')) return; game.money = Math.max(0, Math.round(game.money * .9)); respawn('busted'); }
@@ -1656,6 +1664,12 @@ function update(dt, draw = true) {
     let x = drive.x, z = drive.z, th = drive.th; const al = Math.min(1, acc / FIXED);
     if (drive.px !== undefined && Math.abs(drive.px - x) + Math.abs(drive.pz - z) < 3) { x = drive.px + (x - drive.px) * al; z = drive.pz + (z - drive.pz) * al; th = drive.pth + wrapA(th - drive.pth) * al; }
     drive.rx = x; drive.rz = z; placeOnGround(drive.car.group, x, z, th);
+    if (ARC && drive.car.kind !== 'moto' && dt > 0) {                             // round 59: the body shows the forces: rolls away from the turn, squats on the gas, dives on the brakes, drops on its springs after a jump
+      const g_ = drive.car.group, sp_ = Math.hypot(drive.vx, drive.vz), ac_ = clamp((sp_ - (drive.sp0 === undefined ? sp_ : drive.sp0)) / dt, -30, 20) * (drive.vx * -Math.sin(th) + drive.vz * -Math.cos(th) < -1 ? -1 : 1); drive.sp0 = sp_;
+      drive.rollV = (drive.rollV || 0) + (clamp(-drive.w * sp_ * ARCADE.roll, -ARCADE.rollMax, ARCADE.rollMax) - (drive.rollV || 0)) * (1 - Math.exp(-8 * dt)); drive.pitchV = (drive.pitchV || 0) + (clamp(ac_ * ARCADE.pitch, -.06, .04) - (drive.pitchV || 0)) * (1 - Math.exp(-7 * dt));
+      if (!(drive.air > 0)) { g_.rotation.z += drive.rollV; g_.rotation.x += drive.pitchV; }
+      if (drive.landT > 0) { drive.landT -= dt; const k_ = Math.max(0, drive.landT / .32); g_.position.y -= .13 * Math.sin(Math.PI * k_) ; g_.rotation.x -= .05 * Math.sin(Math.PI * k_); }
+    }
     if (drive.car.kind === 'moto') { const tl = clamp(drive.w * Math.hypot(drive.vx, drive.vz) * TUNE.motoLean, -.6, .6); drive.lean = (drive.lean || 0) + (tl - (drive.lean || 0)) * (1 - Math.exp(-8 * dt)); drive.car.group.rotation.z += drive.lean; }     // the bike leans into the turn
     drive.sink = (drive.sink || 0) + ((drive.wetT > 0 ? WATER.sink : 0) - (drive.sink || 0)) * (1 - Math.exp(-6 * dt)); if (drive.sink > .005) drive.car.group.position.y -= drive.sink;
     if (drive.air > 0) { const T0 = drive.airT0 || JUMP.T, k = 1 - drive.air / T0; drive.car.group.position.y += 4 * (drive.airH || JUMP.H) * k * (1 - k); drive.car.group.rotation.x += (.5 - k) * .55; }     // the jump arc, nose up then down

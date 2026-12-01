@@ -1,0 +1,82 @@
+{
+ "pull1": {
+  "voice": "joe",
+  "text": "Police! Pull over!"
+ },
+ "pull2": {
+  "voice": "bryce",
+  "text": "Pull over! Now!"
+ },
+ "pull3": {
+  "voice": "joe",
+  "text": "Driver! Stop the vehicle!"
+ },
+ "pull4": {
+  "voice": "bryce",
+  "text": "This is the police! Pull over to the side of the road!"
+ },
+ "pull5": {
+  "voice": "joe",
+  "text": "Last warning! Pull over!"
+ },
+ "pull6": {
+  "voice": "bryce",
+  "text": "Stop the car! Right now!"
+ },
+ "taunt1": {
+  "voice": "joe",
+  "text": "You are not getting away!"
+ },
+ "taunt2": {
+  "voice": "bryce",
+  "text": "Give it up!"
+ },
+ "taunt3": {
+  "voice": "joe",
+  "text": "Pull over and surrender the groceries!"
+ },
+ "taunt4": {
+  "voice": "bryce",
+  "text": "Step away from the rotisserie chicken!"
+ },
+ "pit1": {
+  "voice": "bryce",
+  "text": "Going for the pit!"
+ },
+ "pit2": {
+  "voice": "joe",
+  "text": "Box him in!"
+ },
+ "block1": {
+  "voice": "joe",
+  "text": "Road block ahead! Stop the car!"
+ },
+ "bust1": {
+  "voice": "joe",
+  "text": "Hands where I can see them!"
+ },
+ "bust2": {
+  "voice": "bryce",
+  "text": "Get out of the car! You are under arrest!"
+ },
+ "radio1": {
+  "voice": "bryce",
+  "text": "All units. Suspect is heading for Dave's house."
+ },
+ "radio2": {
+  "voice": "joe",
+  "text": "Unit down! We need backup!"
+ },
+ "radio3": {
+  "voice": "bryce",
+  "text": "We lost him. All units, fall back."
+ },
+ "radio4": {
+  "voice": "joe",
+  "text": "Suspect in sight. Moving in."
+ },
+ "radio5": {
+  "voice": "bryce",
+  "text": "Dispatch, he just jumped the canal!"
+ }
+}
