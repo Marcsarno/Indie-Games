@@ -410,7 +410,7 @@ WORLD = {"name": WN, "title": "Coconut Creek", "glb": "scene.glb", "mapbg": "#4d
                   "chrisFrom": [-131.0, -510.0], "starts": [[-6.0, -400.0], [300.0, -236.0], [-430.0, -286.0]],
                   "stall": [round(PUB_STALL[0], 2), round(-PUB_STALL[1], 2), 0.0], "copStart": 2, "copEvery": 6, "dynBlocks": 2, "dynFirst": 7, "dynEvery": 14}}
 if ARC:                                                                                        # the Dave mission on the arcade map: Publix north-west, Dave south-east; the police throw up their own roadblocks
-    WORLD["dave"].update({"blocks": [], "blocksFar": [], "chrisFrom": [380.0, -430.0], "starts": [[620.0, -346.0], [740.0, -150.0], [430.0, -100.0]]})
+    WORLD["dave"].update({"fair": True, "blocks": [], "blocksFar": [], "chrisFrom": [380.0, -430.0], "starts": [[620.0, -346.0], [740.0, -150.0], [430.0, -100.0]]})
     WORLD["views"]["over"] = {"label": "Overview", "tx": 500, "ty": 450, "pitch": 55, "dist": 900}; WORLD["layout"] = "plan/v10/layout.json"; WORLD["extent"] = 1100
 WORLD["breakables"] = BRK; WORLD["ramps"] = RAMPS                                                                    # round 51: knock-over props drawn + simulated by the page (breakables.js)
 OUTD = OUT

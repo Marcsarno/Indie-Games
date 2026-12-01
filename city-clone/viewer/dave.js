@@ -29,6 +29,7 @@ export const CHAPTERS = [{ ci: 0, up: 'rockets', label: 'MARC — GROCERIES' }, 
 
 export function createDave(D) {
   const { THREE, scene, makePerson, makeCar, play, walkers, colliders, carPoly, placeOnGround, banner, cops, graph, env, pushCircle, burst } = D;
+  const FAIR = !!DAVE.fair;       // phase 1 (user: "I no longer want the opening mission to be impossible"): one run from the Publix stall to Dave's, the police escalate step by step, no rockets / SWAT / forced fails
   // ---------- UI: phone chat, objective chip, retry card ----------
   const css = document.createElement('style'); css.textContent = `
 #phone{position:fixed;left:10px;top:calc(96px + env(safe-area-inset-top,0px));z-index:30;pointer-events:none}
@@ -143,6 +144,7 @@ export function createDave(D) {
   }
   async function start() {
     if (S.stage !== 'off' && S.stage !== 'done') return;
+    if (FAIR) { fairStart(); return; }
     if (env.coldOpen && !S.coldDone) { S.cswat = false; S.crock = false; S.cth = null; coldOpen(); return; } S.stage = 'intro'; msgs.innerHTML = ''; pick.hidden = true; const tok = ++S.run, gone = () => tok !== S.run;
     if (DAVE.starts) for (let ci = 0; ci < 3; ci++) { const f = DAVE.starts[ci], sp = stopSpot(f[0], f[1], DAVE.curb[0], DAVE.curb[1]); if (ci === env.cur) env.resetCar(sp.x, sp.z, sp.th); else env.placeRide(ci, sp.x, sp.z, sp.th); }   // round 49: all three wait at a junction, pointed toward Publix
     env.cine([SHOTS.city]); await wait(.8); if (gone()) return; phone.hidden = false; skipBtn.hidden = false; await wait(.05); phone.classList.add('show');
@@ -150,6 +152,32 @@ export function createDave(D) {
     env.cine([SHOTS.publix]); await typing('Dave', 1.2); if (gone()) return; say(...INTRO[1]); await wait(3.6); if (gone()) return;
     env.cine([SHOTS.house]); await typing('Dave', .8); if (gone()) return; say(...INTRO[2]); await wait(1.6); if (gone()) return;
     showPick();
+  }
+  // ---------- phase 1 opening (FAIR): no cold open, no drive to the store. You are already parked in the Curbside stall, nose out; the clerk loads the bags while Dave texts;
+  // then you have the wheel and nobody is after you for LAD.t[0] seconds. The police then work up a ladder (police.js `ladder`): follow + "pull over" -> alongside, last warning
+  // -> PIT -> box-in -> all units. Each failed try stretches the ladder 12 % (up to 3) and softens the hits.
+  const LAD = Object.assign({ t: [6, 18, 30, 44, 70], cops: [0, 1, 1, 2, 3, 4], near: [0, 0, 0, 420, 200, 0], breath: 4 }, DAVE.ladder || {});      // t: seconds at the wheel when stages 1..5 start; cops per stage; near: within this many metres of Dave's the stage is at least this
+  const LADTXT = ['', 'POLICE BEHIND YOU', 'LAST WARNING', 'THEY ARE DONE ASKING', 'BOX-IN', 'ALL UNITS'];
+  async function fairStart() {
+    S.stage = 'intro'; msgs.innerHTML = ''; pick.hidden = true; skipBtn.hidden = true; const tok = ++S.run, gone = () => tok !== S.run; S.ch = 0; const th = STALL.th, bx = -Math.sin(th), bz = -Math.cos(th);      // nose in, like you just pulled up
+    if (DAVE.starts) for (const ci of [1, 2]) { const f = DAVE.starts[ci], sp = stopSpot(f[0], f[1], DAVE.house[0], DAVE.house[1]); env.placeRide(ci, sp.x, sp.z, sp.th); }
+    env.resetCar(STALL.x, STALL.z, th); S.cpNear = null; S.cpMid = S.cpLate = false;
+    S.cpStart = { x: STALL.x - bx * 9 - bz * 3, z: STALL.z - bz * 9 + bx * 3, th: th + Math.PI / 2 };      // where the car ends up after it backs out by itself: in the aisle, clear of the store roof, the camera behind it S.mt = 0; S.w0 = env.wrecks; S.checkpoint = 'chase';
+    S.park = { t: 1, dur: 1, x0: STALL.x, z0: STALL.z, th0: th, x: STALL.x, z: STALL.z, th, v0x: 0, v0z: 0 }; CB.t = 0; S.fairIntro = true; S.stage = 'curbside';
+    env.cine([{ a: [STALL.x, STALL.z], b: [STALL.x, STALL.z + 1], y0: STALL.th + .75, y1: STALL.th - .35, pitch: 25, d0: 24, d1: 15, dur: 8 }]);      // from the lot side, looking at the car and the store front banner('GROCERIES FOR DAVE');
+    phone.hidden = false; await wait(.05); phone.classList.add('show'); await typing('Dave', .7); if (gone()) return; say('Dave', 'still stuck at home 😩 did you get my Publix order?'); await wait(1.3); if (gone()) return;
+    await typing(env.CHARS[0].name, .6); if (gone()) return; say(env.CHARS[0].name, 'Loading it now. Be there in 5 👍', true); await wait(1.4); if (gone() || S.stage !== 'curbside') return;
+    phone.classList.remove('show'); await wait(.3); if (S.stage === 'curbside') phone.hidden = true;
+  }
+  function fairChase() {                                   // called at the end of startChase()
+    S.cops = 0; cops.force(0); cops.clear(); cops.lock(true); cops.ladder(0); S.lad = 0; S.fairIntro = false; env.hurtK = Math.max(.7, 1 - .08 * tries);      /* a police hit costs 3-14 health, a little less after each failed try */ objective(GOAL[0]); banner('GET IT TO DAVE');
+  }
+  function fairStep(P, dh) {
+    const k = 1 + .12 * Math.min(3, tries); let st = 0; for (let i = 0; i < LAD.t.length; i++) if (S.t >= LAD.t[i] * k) st = i + 1;
+    for (let i = 3; i < 6; i++) if (LAD.near[i] && dh < LAD.near[i]) st = Math.max(st, i); if (cops.W.stage != null && cops.W.stage > st) st = cops.W.stage; if (S.t < (S.breath || 0)) st = 0;
+    for (const [key, at] of [['cpMid', S.d0 * .55], ['cpLate', 80]]) if (!S[key] && dh < at && P.driving && Math.hypot(P.vx, P.vz) > 4) { S[key] = true; S.cpNear = { x: P.x, z: P.z, th: P.th, cops: S.cops, t: S.t }; banner('CHECKPOINT'); }      // two checkpoints: past half way, and 80 m out
+    if (st === S.lad) return; const up = st > S.lad; S.lad = st; cops.ladder(st); const n = Math.max(st ? 1 : 0, LAD.cops[st] - (tries >= 4 && st >= 4 ? 1 : 0));
+    if (n !== S.cops) { S.cops = n; cops.force(n); } if (up && LADTXT[st]) banner(LADTXT[st]);
   }
   async function choose(i) {
     const C = env.CHARS[i]; pick.hidden = true; phone.classList.remove('show'); env.cineStop(); await wait(.3); phone.hidden = true;
@@ -196,22 +224,24 @@ export function createDave(D) {
       CB.bags = new THREE.Mesh(new THREE.BoxGeometry(.5, .45, .3), new THREE.MeshLambertMaterial({ color: 0xd9c49a })); CB.bags.position.set(.32, .8, -.1); CB.clerk.root.add(CB.bags); }
     return CB.clerk;
   }
+  const HOLD = () => S.fairIntro ? 5.5 : DAVE.curbHold;
   function curbStep(dt, P) {                               // drive onto the spot: the car parks itself, the clerk walks out with the bags, loads them, walks back, the chase starts
     const w = clerk(), r = w.root;
     if (!S.park) {
       if (!P.driving || !inRect(P, STALL.x, STALL.z, STALL.th, STALL.w / 2 + .6, STALL.l / 2 + .4)) { if (r.visible) r.visible = false; CB.t = 0; return; }
-      autoPark(P, STALL.x, STALL.z, STALL.th, DAVE.curbHold + 2.2, !DAVE.stall); CB.t = 0; objective('Curbside pickup', 'loading the groceries'); if (env.sound) env.sound('scratch');
+      autoPark(P, STALL.x, STALL.z, STALL.th, HOLD() + 2.2, !DAVE.stall); CB.t = 0; objective('Curbside pickup', 'loading the groceries'); if (env.sound) env.sound('scratch');
     }
     if (!parkStep(dt)) return;
     if (CB.t === 0) { r.position.set(DAVE.door[0], 0, DAVE.door[1] + .5); r.visible = true; CB.bags.visible = true; play(w, 'walk'); }
-    CB.t += dt; const k = Math.min(1, CB.t / DAVE.curbHold), K = S.park, sd = [Math.cos(K.th), -Math.sin(K.th)];      // the car's side nearer the store door
+    CB.t += dt; const k = Math.min(1, CB.t / HOLD()), K = S.park, sd = [Math.cos(K.th), -Math.sin(K.th)];      // the car's side nearer the store door
     const sgn = (DAVE.door[0] - K.x) * sd[0] + (DAVE.door[1] - K.z) * sd[1] > 0 ? 1 : -1, car = [K.x + sd[0] * 1.6 * sgn, K.z + sd[1] * 1.6 * sgn];
-    const out = Math.min(1, CB.t / (DAVE.curbHold * .45)), back = Math.max(0, (CB.t - DAVE.curbHold * .6) / (DAVE.curbHold * .4)), f = back > 0 ? 1 - back : out;
+    const out = Math.min(1, CB.t / (HOLD() * .45)), back = Math.max(0, (CB.t - HOLD() * .6) / (HOLD() * .4)), f = back > 0 ? 1 - back : out;
     const tx = DAVE.door[0] + (car[0] - DAVE.door[0]) * f, tz = DAVE.door[1] + .5 + (car[1] - DAVE.door[1] - .5) * f, ox = r.position.x, oz = r.position.z; r.position.set(tx, 0, tz);
     if (Math.hypot(tx - ox, tz - oz) > 1e-3) r.rotation.y = Math.atan2(-(tx - ox), -(tz - oz));
     if (out >= 1 && back === 0) { CB.bags.visible = false; if (w.cur !== w.act.idle) play(w, 'idle'); } else if (w.cur !== w.act.walk) play(w, 'walk');
     objective('Curbside pickup', `loading the groceries ${Math.round(k * 100)}%`);
-    if (k >= 1) { r.visible = false; CB.t = 0; S.park = null; S.cpNear = null; env.cineStop(); startChase(); twist(); }
+    if (k >= 1 && S.fairIntro) { r.visible = false; CB.t = 0; const c = S.cpStart; S.park = { t: 0, dur: 2.1, x0: K.x, z0: K.z, th0: K.th, x: c.x, z: c.z, th: c.th, v0x: 0, v0z: 0 }; S.stage = 'backout'; objective('Groceries on board'); }      // the car backs out of the stall by itself
+    else if (k >= 1) { r.visible = false; CB.t = 0; S.park = null; S.cpNear = null; env.cineStop(); startChase(); twist(); }
   }
   async function twist() {                                 // Dave reads the receipt
     msgs.innerHTML = ''; pick.hidden = true; skipBtn.hidden = true; phone.hidden = false; await wait(.05); phone.classList.add('show');
@@ -559,24 +589,24 @@ export function createDave(D) {
     if (S.stage === 'cold') { coldStep(dt, P); return; }
     if (S.stage === 'off' || S.stage === 'intro' || S.stage === 'done' || S.failed) return;
     if (S.stage === 'arrive') { if (S.park && parkStep(dt)) { S.park = null; win(); } return; }
-    if (env.respawning && performance.now() > (S.grace || 0)) { failMission(env.lastDeath === 'busted' ? 'Busted.' : 'Wasted.'); return; }
+    if (S.stage === 'backout') { if (S.park && parkStep(dt)) { S.park = null; S.cpNear = null; env.cineStop(); startChase(); twist(); } return; }
+    if (env.respawning && performance.now() > (S.grace || 0)) { failMission(env.lastDeath === 'busted' ? 'Busted.' : FAIR ? 'Car wrecked.' : 'Wasted.'); return; }
     const me = [P.x, P.z]; S.mt = (S.mt || 0) + dt; S.lastP = [P.x, P.z];
     if (S.stage === 'toPublix' && P.driving && dist(me, [STALL.x, STALL.z]) < 40) { S.stage = 'curbside'; S.checkpoint = 'publix'; objective('Pull into Curbside Pickup', 'drive onto the green spot'); }
     else if (S.stage === 'curbside') curbStep(dt, P);
     else if (S.stage === 'chase') {
-      const armed = UP.rockets && S.ch === 0, cmax = DAVE.copMax + (armed ? DAVE.rocketsCopsExtra : 0), cevery = armed ? DAVE.rocketsCopEvery : DAVE.copEvery;
-      S.copT += dt; if (S.cops < cmax && S.copT >= cevery) { S.copT = 0; S.cops++; cops.force(S.cops); banner(`${S.cops} COPS`); }
-      pm.multiplyMatrices(D.camera.projectionMatrix, D.camera.matrixWorldInverse); frustum.setFromProjectionMatrix(pm); dynBlocks(dt, P);
-      const dh = dist(me, DAVE.house);
+      const armed = UP.rockets && S.ch === 0, cmax = DAVE.copMax + (armed ? DAVE.rocketsCopsExtra : 0), cevery = armed ? DAVE.rocketsCopEvery : DAVE.copEvery, dh = dist(me, DAVE.house);
+      if (FAIR) fairStep(P, dh); else { S.copT += dt; if (S.cops < cmax && S.copT >= cevery) { S.copT = 0; S.cops++; cops.force(S.cops); banner(`${S.cops} COPS`); } }
+      pm.multiplyMatrices(D.camera.projectionMatrix, D.camera.matrixWorldInverse); frustum.setFromProjectionMatrix(pm); if (!FAIR || S.lad >= 4) dynBlocks(dt, P);
       if (dh < 35) { objective('STOP IN THE DRIVEWAY', `${Math.round(dh)} m`); if (!S.stopSaid) { S.stopSaid = true; banner('STOP IN THE DRIVEWAY!'); } }
-      else objective(GOAL[S.ch], `${Math.round(dh)} m${S.t < 12 ? ' · roads closed' : ''}`);
+      else objective(GOAL[S.ch], `${Math.round(dh)} m${S.t < 12 && !FAIR ? ' · roads closed' : ''}`);
       if (!S.cpNear && dh < 70 && P.driving) { S.cpNear = { x: P.x, z: P.z, th: P.th, cops: S.cops, t: S.t }; banner('CHECKPOINT'); }
       S.t += dt; const pk = clamp(1 - (dh - 20) / Math.max(1, S.d0 - 20), 0, 1); S.heat = Math.min(1, pk * .7 + S.t / DAVE.rampTime * .4);
-      if (S.heat > DAVE.rocketFrom && P.driving) {
+      if (!FAIR && S.heat > DAVE.rocketFrom && P.driving) {
         const k = (S.heat - DAVE.rocketFrom) / (1 - DAVE.rocketFrom); let on = 0; for (const r of RK) if (r.on) on++;
         S.missT -= dt; if (S.missT <= 0 && on < Math.round(lerp(DAVE.rocketMax, k))) { pm.multiplyMatrices(D.camera.projectionMatrix, D.camera.matrixWorldInverse); frustum.setFromProjectionMatrix(pm); launch(P, k, onScreen); S.missT = lerp(DAVE.rocketEvery, k) * (.8 + Math.random() * .4); }
       }
-      if (S.heat > DAVE.swatFrom && P.driving) {
+      if (!FAIR && S.heat > DAVE.swatFrom && P.driving) {
         const k2 = (S.heat - DAVE.swatFrom) / (1 - DAVE.swatFrom); let sw = 0; for (const r of RK) if (r.on && r.swat) sw++;
         S.swatT = (S.swatT ?? 1) - dt; if (S.swatT <= 0 && sw < DAVE.swatMax) { pm.multiplyMatrices(D.camera.projectionMatrix, D.camera.matrixWorldInverse); frustum.setFromProjectionMatrix(pm); if (launchSwat(P, onScreen)) { if (!S.swatSaid) { S.swatSaid = true; banner('SWAT!'); } } S.swatT = lerp(DAVE.swatEvery, k2); }
       }
@@ -594,10 +624,10 @@ export function createDave(D) {
     const tg = target(); beacon.visible = !!tg; if (tg) { const k = 1 + Math.sin(performance.now() / 300) * .06; beacon.position.set(tg[0], 0, -tg[1]); beacon.scale.set(S.stage === 'curbside' ? .75 : k, 1, S.stage === 'curbside' ? .75 : k); }
   }
   function restart() { if (env.launcher) env.launcher.reset(); S.ch = 0; S.cpStart = null; UP.rockets = UP.emp = UP.jump = false; env.jump = false; S.relay = 0; S.cpRelay = null; env.hurtK = 1; env.invuln = false; BAG.visible = false; env.camHold(null); if (env.cur !== 0) { env.relayTo(0, false); for (const ci of [1, 2]) env.placeRide(ci, 5000 + ci * 10, 40, 0); } if (env.music) env.music.level(0); endFinish(false); S.cpNear = null; clearRoadblocks(); if (cops.goal) cops.goal(null); clearThugs(); clearMissiles(); cops.force(0); cops.lock(false); cops.clear(); fail.hidden = true; phone.hidden = true; S.failed = false; S.stage = 'off'; S.checkpoint = null; objective(''); env.heal(); env.resetCar(); start(); }
-  function startChase() { if (env.launcher) { if (UP.rockets && env.cur === 0) env.launcher.deploy(true); else env.launcher.reset(); } roadblocks(); S.stage = 'chase'; S.cops = DAVE.copStart || 1; S.copT = 0; env.invuln = false; S.missT = 2; S.t = 0; S.heat = 0; S.d0 = Math.max(60, dist(S.cpStart ? [S.cpStart.x, S.cpStart.z] : [DAVE.lot[0], DAVE.lot[1]], DAVE.house)); S.checkpoint = 'chase'; env.hurtK = [1, UP.emp ? DAVE.aaronHurtEmp : DAVE.aaronHurt, DAVE.chrisHurt][S.ch]; env.jump = S.ch === 2 && UP.jump; cops.lock(true); cops.force(S.cops); if (cops.goal) { cops.goal(DAVE.house[0], DAVE.house[1]); cops.shut(SHUT, CLOSED); } S.stopSaid = false; S.swatSaid = false; S.swatT = 1; objective(GOAL[S.ch], 'roads closed'); banner('COPS!'); setTimeout(() => { if (S.stage === 'chase' && S.t < 6) banner('ROADS CLOSED'); }, 2000); }
+  function startChase() { if (env.launcher) { if (UP.rockets && env.cur === 0) env.launcher.deploy(true); else env.launcher.reset(); } roadblocks(); S.stage = 'chase'; S.cops = DAVE.copStart || 1; S.copT = 0; env.invuln = false; S.missT = 2; S.t = 0; S.heat = 0; S.d0 = Math.max(60, dist(S.cpStart ? [S.cpStart.x, S.cpStart.z] : [DAVE.lot[0], DAVE.lot[1]], DAVE.house)); S.checkpoint = 'chase'; env.hurtK = [1, UP.emp ? DAVE.aaronHurtEmp : DAVE.aaronHurt, DAVE.chrisHurt][S.ch]; env.jump = S.ch === 2 && UP.jump; cops.lock(true); cops.force(S.cops); if (cops.goal) { cops.goal(DAVE.house[0], DAVE.house[1]); cops.shut(SHUT, CLOSED); } S.stopSaid = false; S.swatSaid = false; S.swatT = 1; objective(GOAL[S.ch], 'roads closed'); if (FAIR) fairChase(); else { banner('COPS!'); setTimeout(() => { if (S.stage === 'chase' && S.t < 6) banner('ROADS CLOSED'); }, 2000); } }
   const GOAL = ['Get the groceries to Dave', 'Get the ketchup to Dave', 'Get the AC part to Dave'];
   function win() {
-    if (S.ch < 2) { nextChapter(); return; }           // round 34: Marc and Aaron make it, and Dave finds a new problem
+    if (S.ch < 2 && !FAIR) { nextChapter(); return; }           // round 34: Marc and Aaron make it, and Dave finds a new problem
     if (env.launcher) env.launcher.deploy(false); env.hurtK = 1; env.jump = false; clearRoadblocks(); if (cops.goal) cops.goal(null); S.stage = 'done'; cops.force(0); cops.lock(false); cops.clear(); clearMissiles(); clearThugs(); objective(''); env.addMoney(DAVE.reward);
     const n = tries + 1; tries = 0; saveTries(); try { localStorage.removeItem('gtcc-dave-best'); } catch (e) { /* ok */ } best = 1e9;
     const stats = { time: S.mt || 0, n, wrecks: Math.max(0, env.wrecks - (S.w0 || 0)), hp: Math.round(env.hp) };
@@ -608,7 +638,7 @@ export function createDave(D) {
       const dv = S.daveP || (S.daveP = makePerson({ jacket: '#8a3b3b' })); const door = [DAVE.house[0] - 3.8, DAVE.house[1] + 2.3];
       dv.root.position.set(door[0], 0, door[1]); dv.root.visible = true; dv.on = true; play(dv, 'walk'); S.dave = { t: 0, from: door, to: [DAVE.house[0] - 1.6, DAVE.house[1] - .4] };
       env.cine([{ a: [DAVE.house[0] - 1, DAVE.house[1] + .5], b: [DAVE.house[0] - 2, DAVE.house[1] + .5], y0: DAVE.houseYaw - .55, y1: DAVE.houseYaw + .25, pitch: 24, d0: 17, d1: 12, dur: 6 }]);
-      msgs.innerHTML = ''; pick.hidden = true; skipBtn.hidden = true; phone.hidden = false; await wait(.05); phone.classList.add('show'); await typing('Dave', .8); say('Dave', 'CHRIS 😭 the AC is BACK 🥶'); await wait(.9); say('Dave', 'you guys are the best. for real'); await wait(.8);
+      msgs.innerHTML = ''; pick.hidden = true; skipBtn.hidden = true; phone.hidden = false; await wait(.05); phone.classList.add('show'); await typing('Dave', .8); if (FAIR) { say('Dave', 'YOU MADE IT 😭 thank you thank you'); await wait(.9); say('Dave', 'why is there a police car upside down on my lawn'); await wait(.9); } else { say('Dave', 'CHRIS 😭 the AC is BACK 🥶'); await wait(.9); say('Dave', 'you guys are the best. for real'); await wait(.8); }
       if (n > 3) { say('Dave', `${n} tries tho 😂`); await wait(.8); }
       say(env.CHARS[env.cur].name, 'never again.', true); await wait(1.2);
       const mm = Math.floor(stats.time / 60), ss = String(Math.floor(stats.time % 60)).padStart(2, '0');
@@ -685,7 +715,7 @@ export function createDave(D) {
     }
   }
   fail.querySelector('#mf-retry').onclick = () => {
-    const k = CHAPTERS[S.ch].up; if (!UP[k] && (k !== 'rockets' || env.launcher)) { offer(k); return; }      // each chapter's first failure: its upgrade comes before the retry
+    const k = CHAPTERS[S.ch].up; if (!FAIR && !UP[k] && (k !== 'rockets' || env.launcher)) { offer(k); return; }      // each chapter's first failure: its upgrade comes before the retry
     retry();
   };
   let offering = '';
@@ -704,7 +734,7 @@ export function createDave(D) {
     if (S.checkpoint === 'relay' && S.cpRelay) {                            // back to the hand-off: Aaron in his Tesla, the groceries on board
       const c = S.cpRelay; env.resetCar(c.x, c.z, c.th); startChase(); S.checkpoint = 'relay'; S.relay = 1; S.cops = c.cops; S.t = c.t; cops.force(S.cops); env.hurtK = UP.emp ? DAVE.aaronHurtEmp : DAVE.aaronHurt; banner(UP.emp ? 'AARON + EMP' : 'AARON');
     }
-    else if (S.checkpoint === 'chase' && S.cpNear) { const c = S.cpNear; clearThugs(); env.resetCar(c.x, c.z, c.th); startChase(); S.cops = c.cops; S.t = c.t; cops.force(S.cops); banner('CHECKPOINT'); }
+    else if (S.checkpoint === 'chase' && S.cpNear) { const c = S.cpNear; clearThugs(); env.resetCar(c.x, c.z, c.th); startChase(); if (FAIR) { S.t = c.t; S.breath = c.t + LAD.breath; S.lad = 0; S.cpNear = c; } else { S.cops = c.cops; S.t = c.t; cops.force(S.cops); } banner('CHECKPOINT'); }
     else if (S.checkpoint === 'chase') { clearThugs(); const c = S.cpStart || { x: DAVE.lot[0], z: DAVE.lot[1], th: DAVE.lot[2] }; env.resetCar(c.x, c.z, c.th); startChase(); }
     else if (S.checkpoint === 'publix') { clearThugs(); env.resetCar(DAVE.lot[0], DAVE.lot[1], DAVE.lot[2]); S.stage = 'curbside'; objective('Pull into Curbside Pickup', 'drive onto the green spot'); }
     else { env.resetCar(); S.stage = 'toPublix'; objective('Drive to Publix'); }

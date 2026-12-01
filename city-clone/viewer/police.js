@@ -54,7 +54,7 @@ export function createPolice(G, deps) {
     cops.push(c);
   }
   // ---------- wanted state ----------
-  const W = { stars: 0, heat: 0, wrecked: 0, probation: 0, unseen: 0, bust: 0, flash: 0, lock: false, force: 0, goal: null };     // lock/force: a scripted chase (the Dave mission) sets the cop count and stars, nothing the player does changes them
+  const W = { stars: 0, heat: 0, wrecked: 0, probation: 0, unseen: 0, bust: 0, flash: 0, lock: false, force: 0, goal: null, stage: null };     // lock/force: a scripted chase (the Dave mission) sets the cop count and stars, nothing the player does changes them
   function setStars(s) { s = Math.max(0, Math.min(4, s)); if (s !== W.stars) { W.stars = s; W.wrecked = 0; if (onStars) onStars(W); } }
   function crime(kind, amt = 1) {                   // called by the game: 'assault', 'knockdown', 'runover', 'carcrash'
     if (W.lock) return; if (W.probation > 0) W.probation = 0;
@@ -64,17 +64,17 @@ export function createPolice(G, deps) {
     c.state = 'WRECKED'; c.v = 0; c.atk = false; c.role = null; c.car.setDamage(1); c.bar.show(false); if (onWreck) onWreck(c); say('down');
     if (W.stars > 0 && !W.lock) { W.wrecked++; if (W.wrecked >= POL.wreckNeed[W.stars]) { setStars(W.stars - 1); W.heat = POL.heatFor[W.stars]; W.probation = POL.probation; } if (onStars) onStars(W); }
   }
-  function clear() { setStars(0); W.heat = 0; W.probation = 0; W.unseen = 0; W.bust = 0; for (const c of cops) if (c.on) despawn(c); if (onStars) onStars(W); }
+  function clear() { W.stage = null; setStars(0); W.heat = 0; W.probation = 0; W.unseen = 0; W.bust = 0; for (const c of cops) if (c.on) despawn(c); if (onStars) onStars(W); }
   // ---------- spawn ----------
   const frustum = new THREE.Frustum(), pm = new THREE.Matrix4(), sph = new THREE.Sphere(new THREE.Vector3(), 5);
   const onScreen = (x, z) => { sph.center.set(x, 1, z); return frustum.intersectsSphere(sph); };
   function spawn(c, P, block) {                    // on a road node 45-85 m away, off-screen, preferably ahead of the player's travel
     const sp = Math.hypot(P.vx, P.vz), ux = sp > 2 ? P.vx / sp : 0, uz = sp > 2 ? P.vz / sp : 0; let best = -1, bs = -1e9;
     for (let i = 0; i < SPTS.length; i++) { const dx = SPTS[i].x - P.x, dz = SPTS[i].z - P.z, d = Math.hypot(dx, dz); if (d < 45 || d > 85 || onScreen(SPTS[i].x, SPTS[i].z)) continue;
-      let sc = (dx * ux + dz * uz) / d * (block ? 3 : 1) + Math.random() * .6; if (W.force > 0 && W.goal) { const gx = W.goal[0] - P.x, gz = W.goal[1] - P.z, gl = Math.hypot(gx, gz) || 1; sc += (dx * gx + dz * gz) / (d * gl) * 1.2; } if (sc > bs) { bs = sc; best = i; } }
+      let sc = (dx * ux + dz * uz) / d * (block ? 3 : 1) * (W.stage != null && W.stage <= 2 && !block ? -2 : 1) + Math.random() * .6; if (W.force > 0 && W.goal && !(W.stage != null && W.stage <= 2)) { const gx = W.goal[0] - P.x, gz = W.goal[1] - P.z, gl = Math.hypot(gx, gz) || 1; sc += (dx * gx + dz * gz) / (d * gl) * 1.2; } if (sc > bs) { bs = sc; best = i; } }
     if (best < 0) return false;
     const n = SPTS[best]; c.x = n.x; c.z = n.z; c.th = Math.atan2(-(P.x - n.x), -(P.z - n.z)); c.v = block ? 0 : 6; c.dmg = 0; c.on = true; c.g.visible = true; c.car.setDamage(0); c.bar.show(true);
-    c.state = block ? 'BLOCK' : 'CHASE'; c.blocking = false; c.path = null; c.repath = 0; c.off = 0; c.stuck = 0; c.role = null; c.cut = false; c.atk = false; c.cool = 0; c.pit = 0; c.brakeT = 0; c.th0 = c.v0 = undefined; c.slipV = c.rollV = c.dipV = 0;
+    c.state = block ? 'BLOCK' : 'CHASE'; c.blocking = false; c.path = null; c.repath = 0; c.off = 0; c.stuck = 0; c.role = null; c.cut = false; c.atk = false; c.cool = 0; c.pit = 0; c.brakeT = 0; c.th0 = c.v0 = undefined; c.slipV = c.rollV = c.dipV = 0; c.fly = null; c.rollEnd = 0; c.rollNow = 0;
     if (block) c.th = Math.atan2(-n.dx, -n.dz) + Math.PI / 2;    // parked across the road
     return true;
   }
@@ -82,7 +82,7 @@ export function createPolice(G, deps) {
   // ---------- sound (round 59): a real siren (wail far off, yelp close in), megaphone lines from the nearest cop, radio chatter ----------
   // sfx/siren_*.wav: loops cut from "Whelen.ogg" (Wikimedia Commons, CC0). sfx/cop_*.mp3: lines made with the open-source Piper speech engine (voices "joe" = CC0 data,
   // "bryce" = public-domain data), megaphone / radio effect baked in. See sfx/CREDITS.md. Until the files are decoded (or if they fail) the old two-tone beep plays.
-  const VO = { pull: ['pull1', 'pull2', 'pull3', 'pull4', 'pull5', 'pull6'], taunt: ['taunt1', 'taunt2'], goods: ['taunt3', 'taunt4'], pit: ['pit1', 'pit2'], block: ['block1'], bust: ['bust1', 'bust2'],
+  const VO = { pull: ['pull1', 'pull2', 'pull3', 'pull4', 'pull6'], warn: ['pull5'], taunt: ['taunt1', 'taunt2'], goods: ['taunt3', 'taunt4'], pit: ['pit1'], box: ['pit2'], block: ['block1'], bust: ['bust1', 'bust2'],
     spot: ['radio4'], down: ['radio2'], lost: ['radio3'], goal: ['radio1'], jump: ['radio5'] };
   const TXT = { pull1: 'Police! Pull over!', pull2: 'Pull over! Now!', pull3: 'Driver! Stop the vehicle!', pull4: 'This is the police! Pull over to the side of the road!', pull5: 'Last warning! Pull over!', pull6: 'Stop the car! Right now!',
     taunt1: 'You are not getting away!', taunt2: 'Give it up!', taunt3: 'Pull over and surrender the groceries!', taunt4: 'Step away from the rotisserie chicken!', pit1: 'Going for the PIT!', pit2: 'Box him in!', block1: 'Roadblock ahead! Stop the car!',
@@ -150,7 +150,12 @@ export function createPolice(G, deps) {
   function assign(P) {
     const th = P.th || 0, fx = -Math.sin(th), fz = -Math.cos(th), near = [], far = [];
     for (const c of cops) { if (!c.on || c.state !== 'CHASE' || c.blocking) { c.role = null; continue; } const ox = c.x - P.x, oz = c.z - P.z, d = Math.hypot(ox, oz); c.lon = ox * fx + oz * fz; (d < 42 ? near : far).push([d, c]); }
-    near.sort((a, b) => a[0] - b[0]); far.sort((a, b) => a[0] - b[0]); const free = new Set(['ram', 'pit', 'front']);
+    near.sort((a, b) => a[0] - b[0]); far.sort((a, b) => a[0] - b[0]);
+    if (W.stage != null && W.stage <= 3) {          // the pull-over ladder (phase 1): 1 = follow you, lights on; 2 = the nearest pulls alongside for a last warning; 3 = that one goes for the PIT, the rest still hold back
+      near.forEach(([, c], k) => { const r = k === 0 && W.stage === 2 ? 'escort' : k === 0 && W.stage === 3 ? 'pit' : 'tail'; if (r !== c.role) { c.role = r; c.side = 0; } c.cut = false; });
+      for (const [, c] of far) { c.role = null; c.cut = false; } return;
+    }
+    const free = new Set(['ram', 'pit', 'front']);
     for (const [, c] of near) if ((c.pit > 0 && c.role === 'pit') || (c.brakeT > 0 && c.role === 'front')) free.delete(c.role);       // mid-move: keeps its job
     for (const [, c] of near) {
       if ((c.pit > 0 && c.role === 'pit') || (c.brakeT > 0 && c.role === 'front')) continue; c.cut = false;
@@ -160,21 +165,22 @@ export function createPolice(G, deps) {
     far.forEach(([, c], k) => { c.role = null; c.cut = k % 2 === 1; });        // the nearest of the far ones keeps chasing from behind, the next one goes round to cut you off, and so on
   }
   function token(c, d) {                          // may this cop strike now?
-    if (c.cool > 0 || W.grace > 0 || d > 40) { c.atk = false; return false; } if (c.atk) return true;
+    if (c.cool > 0 || W.grace > 0 || d > 40 || (W.stage != null && W.stage < 3)) { c.atk = false; return false; } if (c.atk) return true;
     let n = 0; for (const o of cops) if (o.on && o.atk && o.state === 'CHASE') n++; if (n < (W.stars >= 3 || W.force >= 3 ? 2 : 1)) c.atk = true; return c.atk;
   }
   function pack(c, P, d) {                        // close in (< 34 m), by role
     const role = c.role, th = P.th || 0, fx = -Math.sin(th), fz = -Math.cos(th), rx = Math.cos(th), rz = -Math.sin(th), sp = Math.hypot(P.vx, P.vz);
     const ox = c.x - P.x, oz = c.z - P.z, lon = ox * fx + oz * fz, lat = ox * rx + oz * rz, go = token(c, d);
+    if (role === 'tail') return [P.x - fx * 9 + P.vx * .3, P.z - fz * 9 + P.vz * .3, sp + Math.max(-7, Math.min(8, (-9 - lon) * 1.1))];      // "pull over": sits behind you, lights and siren, no contact
     if (role === 'ram') {
       if (go) return [P.x - fx * 1.5 + P.vx * .25, P.z - fz * 1.5 + P.vz * .25, null];
       return [P.x - fx * 8 + P.vx * .3, P.z - fz * 8 + P.vz * .3, sp + Math.max(-7, Math.min(7, (-8 - lon) * 1.1))];        // waiting its turn: sits on your tail
     }
-    if (role === 'pit' || role === 'flank') {
+    if (role === 'pit' || role === 'flank' || role === 'escort') {
       if (!c.side) c.side = lat >= 0 ? 1 : -1;
       if (role === 'flank') { for (const o of cops) if (o !== c && o.on && o.role === 'pit' && o.side === c.side) c.side = -c.side; }       // the boxer takes the side the PIT car is not on
       if (c.pit > 0) return [P.x + P.vx * .12, P.z + P.vz * .12, sp + 6];                               // steer into you
-      const back = role === 'pit' ? 1.4 : -.6, out = role === 'pit' ? 2.9 : 3.6;
+      const back = role === 'pit' ? 1.4 : role === 'escort' ? .2 : -.6, out = role === 'pit' ? 2.9 : role === 'escort' ? 3.9 : 3.6;
       const gx = P.x + rx * c.side * out - fx * back + P.vx * .3, gz = P.z + rz * c.side * out - fz * back + P.vz * .3, gd = Math.hypot(gx - c.x, gz - c.z);
       if (role === 'pit' && go && Math.abs(lat) > 1.6 && Math.abs(lat) < 4.2 && lon > -3.8 && lon < .8 && sp > 6) { c.pit = .7; say('pit', .9); }        // alongside your back corner: go
       return [gx, gz, sp + Math.max(-6, Math.min(9, gd * 1.4))];
@@ -199,7 +205,7 @@ export function createPolice(G, deps) {
     return false;
   }
   function hitYou(c, P, d, fx, fz) {             // a cop running into your car: momentum into you (and spin from where it lands: a hit on your back corner spins you, a PIT)
-    const now = performance.now(); if (P.air || (c.ramT || 0) > now || d > (c.dims[0] + P.L) / 2 + .5) return;
+    const now = performance.now(); if (P.air || (c.ramT || 0) > now || d > (c.dims[0] + P.L) / 2 + .5 || (W.stage != null && W.stage < 3)) return;
     const nx = (P.x - c.x) / (d || 1), nz = (P.z - c.z) / (d || 1), vc = (fx * c.v - P.vx) * nx + (fz * c.v - P.vz) * nz; if (vc < 2.5) return;
     const mc = c.col.mass || 2500, mp = playerMass ? playerMass() : 2500, J = vc * 1.25 * mc * mp / (mc + mp), dvp = J / mp;
     const rx = (c.x - P.x) * .5, rz = (c.z - P.z) * .5, I = mp * ((P.L || 4.5) ** 2 + (P.W || 1.9) ** 2) / 12;
@@ -234,7 +240,7 @@ export function createPolice(G, deps) {
     if (spawnT <= 0) {
       spawnT = 1.2;
       if (active < want) { const c = cops.find(c => !c.on); if (c) spawn(c, P, false); }
-      if (W.stars >= 3 && blockT <= 0 && W.probation <= 0) { blockT = 22; let k = 0; for (const c of cops) if (!c.on && k < 2 && spawn(c, P, true)) { k++; if (k === 2) { const a = cops.find(o => o.on && o.state === 'BLOCK' && o !== c); if (a) { c.x = a.x + Math.cos(a.th) * 4.6; c.z = a.z - Math.sin(a.th) * 4.6; c.th = a.th; } } } }
+      if (W.stars >= 3 && blockT <= 0 && W.probation <= 0 && (W.stage == null || W.stage >= 4)) { blockT = 22; let k = 0; for (const c of cops) if (!c.on && k < 2 && spawn(c, P, true)) { k++; if (k === 2) { const a = cops.find(o => o.on && o.state === 'BLOCK' && o !== c); if (a) { c.x = a.x + Math.cos(a.th) * 4.6; c.z = a.z - Math.sin(a.th) * 4.6; c.th = a.th; } } } }
       for (const c of cops) {
         if (!c.on) continue; const d = Math.hypot(c.x - P.x, c.z - P.z), vis = onScreen(c.x, c.z); c.off = vis ? 0 : c.off + 1.2;
         if ((c.state === 'WRECKED' || c.state === 'LEAVE' || c.state === 'BLOCK' || W.stars === 0) && !vis && c.off > 2 && d > 40) despawn(c);
@@ -246,7 +252,12 @@ export function createPolice(G, deps) {
     for (const c of cops) {
       if (!c.on) continue;
       const dx = P.x - c.x, dz = P.z - c.z, d = Math.hypot(dx, dz); if (c.state !== 'WRECKED') { nearest = Math.min(nearest, d); if (d < 50) seen = true; }
-      if (c.state === 'WRECKED' || c.state === 'BLOCK') { c.v = 0; }
+      if (c.state === 'WRECKED' && c.fly) {            // slammed (phase 1): thrown sideways, spinning, rolls onto its roof
+        const F = c.fly; F.t += dt; const k = Math.exp(-2.2 * dt); F.vx *= k; F.vz *= k; const q = pushCircle(c.x + F.vx * dt, c.z + F.vz * dt, 1.5, B => B === c.col || B.water || B.ai); if (Math.abs(q[0] - c.x - F.vx * dt) + Math.abs(q[1] - c.z - F.vz * dt) > .05) { F.vx *= -.3; F.vz *= -.3; }
+        c.x = q[0]; c.z = q[1]; c.th += F.w * dt; F.w *= Math.exp(-1.6 * dt); F.roll = Math.min(Math.PI, F.roll + F.rw * dt); if (F.t > 2.2 && F.roll >= Math.PI) { c.rollEnd = Math.PI * F.side; c.fly = null; } else c.rollNow = F.roll * F.side;
+        c.v = 0;
+      }
+      else if (c.state === 'WRECKED' || c.state === 'BLOCK') { c.v = 0; }
       else {
         // target: the player directly when close, else the next point on a road route
         let pk = null, vto = null; c.pit = Math.max(0, (c.pit || 0) - dt); c.brakeT = Math.max(0, (c.brakeT || 0) - dt); c.cool = Math.max(0, (c.cool || 0) - dt); if (c.atk && (d > 44 || !c.role || c.state !== 'CHASE')) c.atk = false;
@@ -285,12 +296,14 @@ export function createPolice(G, deps) {
         if (c.stuck > (plough ? .6 : 1.5)) { if (plough) c.rev = 1.1; else c.th += Math.PI * .6; c.stuck = 0; c.path = null; }     // wedged on a wall: back off (scripted chase: reverse out), else turn away
         c.x = q[0]; c.z = q[1];
         if (d < (c.dims[0] + P.L) / 2 + .6) { if (!W.force && W.stars < 2) c.v = Math.min(c.v, 2); if (Math.hypot(P.vx, P.vz) < 1 && d < (c.dims[0] + P.L) / 2 + .3) pinning = true; }
+        if (W.stage != null && W.stage >= 1 && W.stage <= 2 && psp < 1.5 && d < 16 && c.state === 'CHASE') pinning = true;       // you pulled over: that is an arrest
       }
       // round 59: the car body shows what it is doing: the tail steps out in hard turns, it leans away from the turn and dips under braking (the collider keeps the true heading)
       { const wv = c.state === 'WRECKED' || c.state === 'BLOCK' ? 0 : ((c.th - (c.th0 === undefined ? c.th : c.th0) + Math.PI) % (2 * Math.PI) - Math.PI) / dt, lat = wv * c.v; c.th0 = c.th;
         c.slipV = (c.slipV || 0) + (Math.max(-.3, Math.min(.3, lat * .011)) - (c.slipV || 0)) * (1 - Math.exp(-5 * dt)); c.rollV = (c.rollV || 0) + (Math.max(-.07, Math.min(.07, -lat * .0035)) - (c.rollV || 0)) * (1 - Math.exp(-7 * dt));
         const acc = (c.v - (c.v0 === undefined ? c.v : c.v0)) / dt; c.v0 = c.v; c.dipV = (c.dipV || 0) + (Math.max(-.045, Math.min(.03, acc * .003)) - (c.dipV || 0)) * (1 - Math.exp(-6 * dt)); }
       placeOnGround(c.g, c.x, c.z, c.th + (c.slipV || 0)); c.g.rotation.z += c.rollV || 0; c.g.rotation.x += c.dipV || 0;
+      if (c.state === 'WRECKED' && (c.fly || c.rollEnd)) { const r = c.fly ? c.rollNow : c.rollEnd, H = 1.45; c.g.rotation.z += r; c.g.position.y += Math.abs(Math.sin(r)) * c.dims[1] * .5 + (1 - Math.cos(r)) * H * .5 + (c.fly ? Math.max(0, Math.sin(Math.min(1, c.fly.t / .7) * Math.PI)) * 1.1 : 0); }
       const Q = carPoly(c.x, c.z, c.th, c.dims); for (let k = 0; k < 4; k++) { c.col.poly[k][0] = Q[k][0]; c.col.poly[k][1] = Q[k][1]; }
       c.col.cx = c.x; c.col.cz = c.z; c.col.r = Math.hypot(c.dims[0], c.dims[1]) / 2 + .2; c.col.vx = -Math.sin(c.th) * c.v; c.col.vz = -Math.cos(c.th) * c.v;
     }
@@ -302,7 +315,20 @@ export function createPolice(G, deps) {
     { let nc = null; for (const c of cops) if (c.on && c.state !== 'WRECKED' && (!nc || Math.hypot(c.x - P.x, c.z - P.z) < Math.hypot(nc.x - P.x, nc.z - P.z))) nc = c;
       let pan = 0, closing = 0; if (nc) { const ox = nc.x - P.x, oz = nc.z - P.z, d = Math.hypot(ox, oz) || 1; pan = (ox * camR[0] + oz * camR[1]) / Math.max(d, 12); closing = -((-Math.sin(nc.th) * nc.v - P.vx) * ox + (-Math.cos(nc.th) * nc.v - P.vz) * oz) / d; }
       sirenOn(W.stars > 0 && nearest < 120, Math.max(.15, 1 - nearest / 120), pan, closing);
-      if (W.stars > 0 && nc && nc.state === 'CHASE' && nearest < 48 && SFX.sayT <= 0) say(W.goal && SFX.chase > 20 && Math.random() < .3 ? 'goods' : SFX.chase > 14 && Math.random() < .4 ? 'taunt' : 'pull', Math.max(.35, 1 - nearest / 60), pan); }
+      if (W.stars > 0 && nc && nc.state === 'CHASE' && nearest < 48 && SFX.sayT <= 0) say(W.stage === 2 ? 'warn' : W.stage === 1 ? 'pull' : W.goal && SFX.chase > 20 && Math.random() < .3 ? 'goods' : SFX.chase > 14 && Math.random() < .4 ? 'taunt' : 'pull', Math.max(.35, 1 - nearest / 60), pan); }
+  }
+  function ladder(n) { if (n === W.stage) return; const up = n != null && (W.stage == null || n > W.stage); W.stage = n; assignT = 0; if (up && n === 2) say('warn', 1, 0, true); else if (up && n === 4) say('box', 1, 0, true); }
+  // SLAM (phase 1): the cop beside you. Returns the cop a slam would hit (within `reach` m to the side and `lon` m fore / aft), nearest first, with which side it is on
+  function beside(P, reach = 5.2, lonMax = 4.4) {
+    const th = P.th || 0, fx = -Math.sin(th), fz = -Math.cos(th), rx = Math.cos(th), rz = -Math.sin(th); let best = null;
+    for (const c of cops) { if (!c.on || c.state === 'WRECKED') continue; const ox = c.x - P.x, oz = c.z - P.z, lon = ox * fx + oz * fz, lat = ox * rx + oz * rz; if (Math.abs(lon) > lonMax || Math.abs(lat) < 1.0 || Math.abs(lat) > reach) continue; if (!best || Math.abs(lat) < Math.abs(best.lat)) best = { c, lat, side: lat > 0 ? 1 : -1 }; }
+    return best;
+  }
+  function slam(c, P, side) {                     // totalled: wrecked on the spot and thrown off to that side, spinning, onto its roof
+    if (!c.on || c.state === 'WRECKED') return false; const th = P.th || 0, rx = Math.cos(th), rz = -Math.sin(th), sp = Math.hypot(P.vx, P.vz);
+    wreck(c); c.fly = { t: 0, vx: rx * side * (11 + sp * .15) + P.vx * .75, vz: rz * side * (11 + sp * .15) + P.vz * .75, w: side * (5 + Math.random() * 3), roll: 0, rw: 4.6, side }; c.rollEnd = 0; W.grace = 1.5;
+    if (W.stage != null && W.stage < 3) ladder(3);      // you just wrecked a police car: the polite part is over
+    return true;
   }
   function force(n) { W.force = n; if (n > 0) setStars(Math.min(4, Math.max(2, n))); spawnT = Math.min(spawnT, .2); if (onStars) onStars(W); }
   function lock(on) { W.lock = on; }
@@ -312,5 +338,5 @@ export function createPolice(G, deps) {
     let n = 0; for (const c of cops) { if (!c.on || c.state === 'WRECKED') continue; const d = Math.hypot(c.x - x, c.z - z); if (d > r) continue; const k = (r - d) / r; c.x += (c.x - x) / (d || 1) * k * 2.5; c.z += (c.z - z) / (d || 1) * k * 2.5; c.th += (Math.random() - .5) * 2 * k; wreck(c); n++; }
     return n;
   }
-  return { cops, step, crime, clear, force, lock, goal, shut, blowUp, W, POL, say, SFX };
+  return { cops, step, crime, clear, force, lock, goal, shut, blowUp, W, POL, say, SFX, ladder, beside, slam };
 }
