@@ -178,17 +178,23 @@ RAMPS = []
 def ramps():
     """Round 52 (user: shortcuts): concrete kicker ramps any car can launch off (page: world.ramps). (x, y) = the ramp's foot, heading = the way you jump."""
     b = TB(T43); CON = flat("#b8b2a6"); YEL = flat("#e8b21c"); DK_ = flat("#2a2c30"); DIRT = flat("#9a7a52")
-    for (x, y, h, L, Wd, H, mat) in ((-233.0, 467.75, 0.0, 7.0, 5.0, 1.3, CON),          # dead end on the canal: over the canal onto the trail / the office lot
-                                     (-229.0, 979.75, 180.0, 7.0, 4.6, 1.2, CON),        # the Promenade plaza: over the fountain (C1)
-                                     (322.0, -246.0, 0.0, 6.0, 4.6, 1.2, CON),           # skate park, both ends
-                                     (452.0, -246.0, 180.0, 6.0, 4.6, 1.2, CON),
-                                     (562.0, 1322.0, 180.0, 9.0, 6.0, 1.6, DIRT)):       # construction site: a dirt ramp toward the slab
+    CC_RAMPS = ((-233.0, 467.75, 0.0, 7.0, 5.0, 1.3, CON),          # dead end on the canal: over the canal onto the trail / the office lot
+                (-229.0, 979.75, 180.0, 7.0, 4.6, 1.2, CON),        # the Promenade plaza: over the fountain (C1)
+                (322.0, -246.0, 0.0, 6.0, 4.6, 1.2, CON),           # skate park, both ends
+                (452.0, -246.0, 180.0, 6.0, 4.6, 1.2, CON),
+                (562.0, 1322.0, 180.0, 9.0, 6.0, 1.6, DIRT))        # construction site: a dirt ramp toward the slab
+    for (x, y, h, L, Wd, H, mat, far_) in ([(r[0], r[1], r[2], r[3], r[4], 1.3, CON, r[5:6]) for r in LP["ramps"] + ARC_RAMPS] if ARC else [(*r, []) for r in CC_RAMPS]):      # round 57: the arcade map lists its ramps in the layout
+        z0 = mt_h(x, y) if ARC else 0.0                                                    # a ramp on the mountain sits on the slope
         a = math.radians(h); ux, uy = math.cos(a), math.sin(a); vx, vy = -uy, ux; P = lambda u, v, z: (x + ux * u + vx * v, y + uy * u + vy * v, z)
         hw = Wd / 2
+        if z0 > .05: P = (lambda P0: lambda u, v, z: (*P0(u, v, 0)[:2], z + z0 + .05))(P)
         b.poly(mat, [P(0, -hw, .02), P(L, -hw, H), P(L, hw, H), P(0, hw, .02)])           # the slope
         b.poly(DK_, [P(L, -hw, 0), P(L, hw, 0), P(L, hw, H), P(L, -hw, H)])               # the drop at the back
         b.poly(mat, [P(0, -hw, 0), P(L, -hw, 0), P(L, -hw, H)]); b.poly(mat, [P(0, hw, 0), P(L, hw, H), P(L, hw, 0)])
         if mat is CON:
             for k in range(3): u0 = L - 1.2 + k * .0; b.poly(YEL, [P(L - .5, -hw + k * hw * .66, H * (L - .5) / L + .01), P(L, -hw + k * hw * .66 + hw * .33, H + .01), P(L, -hw + k * hw * .66 + hw * .66, H + .01), P(L - .5, -hw + k * hw * .66 + hw * .33, H * (L - .5) / L + .01)])
-        RAMPS.append([round(x, 2), round(y, 2), h, L, Wd]); FOOT.append((min(P(0, -hw, 0)[0], P(L, hw, 0)[0]) - 1, min(P(0, -hw, 0)[1], P(L, hw, 0)[1]) - 1, max(P(0, -hw, 0)[0], P(L, hw, 0)[0]) + 1, max(P(0, -hw, 0)[1], P(L, hw, 0)[1]) + 1))
+        RAMPS.append([round(x, 2), round(y, 2), h, L, Wd, *far_]); FOOT.append((min(P(0, -hw, 0)[0], P(L, hw, 0)[0]) - 1, min(P(0, -hw, 0)[1], P(L, hw, 0)[1]) - 1, max(P(0, -hw, 0)[0], P(L, hw, 0)[0]) + 1, max(P(0, -hw, 0)[1], P(L, hw, 0)[1]) + 1))
     print("ramps", len(RAMPS))
+
+ARC_RAMPS = []
+if ARC: exec(open(os.path.join(HERE, "cc_arc.py")).read())                                         # round 57: the arcade map's sites

@@ -149,7 +149,7 @@ def local_hydrants():
             if near_road(h_[0], h_[1], -.5) in (None, r) and not hnear(h_[0], h_[1], 3) and not in_drive(h_[0], h_[1], 1): HYDRANTS.append((h_[0], h_[1]))
             s += 110.0
 def believability():
-    local_hydrants(); driveways(); brk_houses(); tick_("driveways"); street_furniture(); power_line(); verge_trees(); tree_clusters(); tick_("furniture")
+    local_hydrants(); driveways(); brk_houses(); tick_("driveways"); street_furniture(); (None if ARC else power_line()); verge_trees(); tree_clusters(); tick_("furniture")
     for (cx, cy, ww, dd, face) in APRONS: apron(cx, cy, ww, dd, face=face)
     for rect in CORRALS: cart_corrals(*rect)
     STATIC.extend(DRV.build(vc=True, recalc=False)); STATIC.extend(FUR.build(vc=True, recalc=False))

@@ -325,6 +325,7 @@ def dealer_cars(lot, blds):
             if RF.random() < .3: c = CARCOL[RF.randrange(len(CARCOL))]; o = linked(f"dcar_{c[1:]}", lambda nm, c=c: display_car(nm, c)); place(o, xx + 1.5, yy + 2.6, rz=0 if yy > y0 + 50 else 180); cbox(xx + 1.5, yy + 2.6, 1.9, 4.5)
     def bays(b, hx_, hy_, h):
         for i in range(3): x = -hx_ + 4 + i * 7; b.box(flat("#8d9096"), x - 2.6, x + 2.6, -hy_ - .08, -hy_, .1, 4.4)
+    if ARC and y1 - y0 < 96: return                                                                    # round 57: a short lot (arcade map) has no room for the service building and car wash behind
     sx, sy = x0 + 8.5, y0 + 84; place(bldg(f"svc_{key}", 22, 14, 6.5, wall="#d6d2c8", key="service", accent=acc(key), canopy=False, sign_h=1.4, extra=bays), sx, sy, "e"); cbox(sx, sy, 14, 22)
     wx, wy = x1 - 6, y0 + 80; place(carwash(f"cw_{key}", "carwash"), wx, wy, "w"); cbox(wx, wy, 9, 30)
     BB.box(flat("#cfcac0"), sx + 7, sx + 16, sy - 11, sy + 11, 0, .05)                                # service apron
@@ -335,7 +336,10 @@ def dealer_cars(lot, blds):
 def in_water(x, y, m=6):
     for lk in LP["lakes"]:
         if ((x - lk["x"]) / (lk["rx"] + m)) ** 2 + ((y - lk["y"]) / (lk["ry"] + m)) ** 2 < 1: return True
-    return abs(x - LP["canal"]["x"]) < LP["canal"]["w"] / 2 + m and LP["canal"]["y0"] - m < y < LP["canal"]["y1"] + m
+    for c in LP.get("canals") or [dict(x0=LP["canal"]["x"], x1=LP["canal"]["x"], y0=LP["canal"]["y0"], y1=LP["canal"]["y1"], w=LP["canal"]["w"])]:      # round 57: any number of straight canals
+        h = c["w"] / 2 + m
+        if min(c["x0"], c["x1"]) - h < x < max(c["x0"], c["x1"]) + h and min(c["y0"], c["y1"]) - h < y < max(c["y0"], c["y1"]) + h: return True
+    return False
 @wq("rect")
 def rect_clear(x0, y0, x1, y1, pad=1.5, foot=True):
     for xx in [x0 + (x1 - x0) * i / 6 for i in range(7)]:
@@ -445,14 +449,14 @@ def extra_houses(placed_xy):
     for (x, y) in placed_xy: hadd(x, y)
     X441, XP = LP["arterials"]["x441"], LP["arterials"]["xpower"]; n = 0; added = []
     for r in net:
-        if r.rank not in (4, 5) or r.hw < 3.5: continue
-        if r.name.startswith(("ramp", "alley", "rbt", "Promenade")) or r.name in ("Aruba Way", "Cougar Way", "NW 15th St"): continue
+        if r.rank not in ((4, 5, 3.6) if ARC else (4, 5)) or r.hw < 3.5: continue      # (arcade: Dave's Ct gets neighbours too)
+        if r.name.startswith(("ramp", "alley", "rbt", "Promenade")) or r.name in ("Aruba Way", "Cougar Way", "NW 15th St") or r.name in LP.get("no_houses", ()): continue
         s = 9.0
         while s < r.L - 9:
             for side in (1, -1):
                 off = side * (r.hw + 12.5); hx, hy = r.off(s, off)
                 if hx < X441 - 12 or hx > XP + 12: continue
-                if 35 < hx < 790 and 250 < hy < 465 or 8 < hx < 640 and 240 < hy < 372: continue   # Wynmoor gets condos (round 51: its new-map box too)
+                if not ARC and (35 < hx < 790 and 250 < hy < 465 or 8 < hx < 640 and 240 < hy < 372): continue   # Wynmoor gets condos (round 51: its new-map box too)
                 if any(f[0] - 4 < hx < f[2] + 4 and f[1] - 4 < hy < f[3] + 4 for f in FOOT): continue
                 if in_water(hx, hy, 14) or hnear(hx, hy, 14.5) or on_cut(hx, hy, 9): continue
                 rr = near_road(hx, hy, 8.0)
@@ -596,9 +600,12 @@ def fill_after(placed_xy):
     wyn = WYN_PERIM()                                                                   # round 51: Wynmoor is built in gap_fill (cc_fill5.wynmoor2), its outline still gets the walls
     walls(placed_xy + added + wyn); tick_("walls")
     lights()
-    with warp(): parks(); offices_and_site()
+    if ARC: arc_sites(); STATIC.extend(T43.build(vc=True, recalc=False))                # round 57: the arcade map's own sites (cc_arc.py)
+    else:
+        with warp(): parks(); offices_and_site()
+        gap_fill()
     tick_("parks")
-    gap_fill(); back_of_house(); tick_("back of house")         # round 47: service lanes, docks, dumpsters, buffer walls
+    back_of_house(); tick_("back of house")         # round 47: service lanes, docks, dumpsters, buffer walls
     # round 43: stadium, ball fields, golf, construction site, offices, gardens/stables, lake parks, storage, townhomes, church
     believability()            # round 40: driveways, street furniture, power line, aprons, tree clusters
     grove_fill(); tick_("groves")   # round 43: tree islands in whatever grass is still bare

@@ -1,2 +1,4 @@
 out/*.png
 out/*.glb
+out/*_arcade.json
+out/*_cc.json

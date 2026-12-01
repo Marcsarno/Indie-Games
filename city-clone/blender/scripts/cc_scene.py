@@ -6,9 +6,11 @@ import sys, os, json, math, random; sys.stdout.reconfigure(line_buffering=True);
 from kit import *; from street_fl import *; from building_fl import make_house; import roads as rd; import mood; import time as _t
 T0 = _t.time()
 def tick_(n): print('T', n, round(_t.time() - T0, 1))
-HERE = os.path.dirname(os.path.abspath(__file__)); LP = json.load(open(os.path.join(HERE, "..", "..", "plan", "v7", "layout.json")))
+WN = os.environ.get("WORLD", "cc"); ARC = WN != "cc"                                             # round 57: WORLD=arcade builds plan/v10 (the invented grid + canals map) with this same builder
+HERE = os.path.dirname(os.path.abspath(__file__)); LP = json.load(open(os.path.join(HERE, "..", "..", "plan", "v10" if ARC else "v7", "layout.json")))
 B = LP["bounds"]; XW, XE, YS, YN = B["xw"], B["xe"], B["ys"], B["yn"]
 sys.path.insert(0, os.path.join(HERE, "..", "..", "plan", "v7")); import shrink as SHK      # round 46: the squeeze (plan/v7/shrink.py)
+if ARC: SHK.ON = False                                                                       # the arcade map is laid out at its real size: no squeeze
 WARP = [False]                                                                               # True while a HAND-PLACED site runs: its old-map coordinates are squeezed on the way in
 def W(x, y): return SHK.M(x, y) if WARP[0] else (x, y)
 def Wbox(x0, x1, y0, y1):
@@ -17,6 +19,13 @@ def Wbox(x0, x1, y0, y1):
 class warp:
     def __enter__(s): s.o = WARP[0]; WARP[0] = True
     def __exit__(s, *a): WARP[0] = s.o
+class shift:
+    """Run a hand-placed site (written in the cc map's coordinates) moved by (dx, dy): the squeeze functions become a plain translation while it runs."""
+    def __init__(s, dx, dy): s.dx, s.dy = dx, dy
+    def __enter__(s):
+        s.o = (WARP[0], SHK.fx, SHK.fy, SHK.ix, SHK.iy); dx, dy = s.dx, s.dy
+        SHK.fx = lambda v: v + dx; SHK.fy = lambda v: v + dy; SHK.ix = lambda v: v - dx; SHK.iy = lambda v: v - dy; WARP[0] = True
+    def __exit__(s, *a): WARP[0], SHK.fx, SHK.fy, SHK.ix, SHK.iy = s.o
 def wq(kind):
     """Query helpers (near_road, on_cut, ...) see squeezed coordinates: map the arguments once, then run with the squeeze off (no double mapping)."""
     def deco(fn):
@@ -91,6 +100,7 @@ for x0 in range(int(XW), int(XE), 128):                                         
 for z in LP["zones"]:
     pts = z["poly"]; col = z["color"]
     if z["label"] == "TRASH MOUNTAIN": col = "#7a8a4a"
+    if ARC and z["label"] == "TRASH MOUNTAIN": continue                                        # the drivable dome fades into the lawn by itself
     xs_, ys_ = [p[0] for p in pts], [p[1] for p in pts]
     tint = {"#6fa84e": "#64a345", "#6aa548": "#619f43", "#78ad5a": "#66a446", "#7cc05a": "#69a948", "#7cae5e": "#66a548", "#6a9a45": "#629c41"}.get(col)      # round 43: textured lawns, tints kept
     zm = M("zgrass_" + tint[1:], tint, tex="grass_" + tint[1:], tile=4.0) if tint and os.path.exists(os.path.join(OUT, "tex", "grass_" + tint[1:] + ".png")) else flat(col)  # near the base grass
@@ -115,6 +125,8 @@ for d in LP["roads"]:
     if k == "blvd": kw.update(mh=1.2)
     if k in ("alley", "ramp"): kw.update(sw=(0, 0), mark=k == "ramp")
     if closed: kw.update(rank=5, sw=(0, 1))                                                    # lake rings: CCW, sidewalk on the outside only
+    for k_ in ("rank", "mh", "flare"):
+        if k_ in d: kw[k_] = d[k_]                                                              # round 57: per-road overrides from the layout
     NET.append(rd.Road(d["name"], pts, **kw))
 for i, r_ in enumerate(LP["roundabouts"]): NET.append(rd.ring_road(f"rbt_{i}", r_["x"], r_["y"], r_["r"], 4.5, rank=6))
 net = rd.build_network(NET); tick_("network")
@@ -143,24 +155,29 @@ for lk in LP["lakes"]:
     ctrl = [(lk["x"] + lk["rx"] * math.cos(2 * math.pi * i / 16), lk["y"] + lk["ry"] * math.sin(2 * math.pi * i / 16)) for i in range(16)]
     ring, (cx, cy) = rd.lake(RB, m, ctrl, bank=1.6, step=4.0); WATER_RINGS.append(ring); COL.extend(rd.lake_colliders(ring, cx, cy))
     MAP.append([round(cx, 1), round(cy, 1), 0, 0, "#2d78b8", "poly", [[round(p[0], 1), round(p[1], 1)] for p in ring[::2]]])
-CN = LP["canal"]; cx0, cx1 = CN["x"] - CN["w"] / 2, CN["x"] + CN["w"] / 2
-ys = [CN["y0"]]
-for yy in range(int(CN["y0"]), int(CN["y1"]) + 1, 2):                                          # split the canal where a road crosses it (bridges)
-    over = near_road(CN["x"], yy, 2.5) is not None
-    ys.append((yy, over))
-segs, cur = [], None
-for yy, over in ys[1:]:
-    if not over and cur is None: cur = yy
-    if over and cur is not None: segs.append((cur, yy - 2)); cur = None
-if cur is not None: segs.append((cur, CN["y1"]))
-for (a, b_) in segs:
-    if b_ - a < 3: continue
-    RB.box(m["bank"], cx0 - 1.6, cx1 + 1.6, a, b_, 0, .035); RB.box(m["water"], cx0, cx1, a, b_, 0, .07)
-    ring = [(cx0, a), (cx1, a), (cx1, b_), (cx0, b_)]; WATER_RINGS.append(ring)
-    for (p, q, r__) in (((cx0, a), (cx1, a), (cx1, b_)), ((cx0, a), (cx1, b_), (cx0, b_))): COL.extend(rd.tri_colliders([(p, q, r__)]))
-    MAP.append([0, 0, 0, 0, "#2d78b8", "poly", [[round(p[0], 1), round(p[1], 1)] for p in ring]])
-for (a, b_) in zip([s[1] for s in segs], [s[0] for s in segs[1:]]):                           # bridge rails where the roads cross
-    for y_ in (a + .4, b_ - .8): RB.box(m["curb"], cx0 - 1.6, cx1 + 1.6, y_, y_ + .4, 0, .9)        # round 48 fix: rails run ALONG the road at its edges (they stood across the lanes)
+def canal(c):
+    """A straight canal along x or y: water + banks in pieces between the streets that cross it (those gaps are the bridges, with rails along the road edges)."""
+    vert = abs(c["x1"] - c["x0"]) < 1e-6; hw = c["w"] / 2
+    a0, a1 = sorted((c["y0"], c["y1"]) if vert else (c["x0"], c["x1"])); mid = c["x0"] if vert else c["y0"]
+    P = (lambda u, v: (v, u)) if vert else (lambda u, v: (u, v))                                 # (along, across) -> (x, y)
+    def bx(mt, u0, u1, v0, v1, z0, z1):
+        (xa, ya), (xb, yb) = P(u0, v0), P(u1, v1); RB.box(mt, min(xa, xb), max(xa, xb), min(ya, yb), max(ya, yb), z0, z1)
+    marks = []
+    for uu in range(int(a0), int(a1) + 1, 2): marks.append((uu, near_road(*P(uu, mid), 2.5) is not None))
+    segs, cur = [], None
+    for uu, over in marks:
+        if not over and cur is None: cur = uu
+        if over and cur is not None: segs.append((cur, uu - 2)); cur = None
+    if cur is not None: segs.append((cur, a1))
+    for (a, b_) in segs:
+        if b_ - a < 3: continue
+        bx(m["bank"], a, b_, mid - hw - 1.6, mid + hw + 1.6, 0, .035); bx(m["water"], a, b_, mid - hw, mid + hw, 0, .07)
+        ring = [P(a, mid - hw), P(a, mid + hw), P(b_, mid + hw), P(b_, mid - hw)]; WATER_RINGS.append(ring)
+        for (p, q, r__) in ((ring[0], ring[1], ring[2]), (ring[0], ring[2], ring[3])): COL.extend(rd.tri_colliders([(p, q, r__)]))
+        MAP.append([0, 0, 0, 0, "#2d78b8", "poly", [[round(p[0], 1), round(p[1], 1)] for p in ring]])
+    for (a, b_) in zip([s_[1] for s_ in segs], [s_[0] for s_ in segs[1:]]):                    # bridge rails where the roads cross
+        for u_ in (a + .4, b_ - .8): bx(m["curb"], u_, u_ + .4, mid - hw - 1.6, mid + hw + 1.6, 0, .9)
+for c_ in LP.get("canals") or [dict(x0=LP["canal"]["x"], x1=LP["canal"]["x"], y0=LP["canal"]["y0"], y1=LP["canal"]["y1"], w=LP["canal"]["w"])]: canal(c_)
 tick_("water")
 
 exec(open(os.path.join(HERE, "cc_fill.py")).read())                                            # round 39 (M2): real models, pads, walls, yards, parks (cc_fill.py)
@@ -216,19 +233,60 @@ for lot in LP["lots"]:
     for b_ in blds: SITE(b_, (x0, x1, y0, y1))                                                 # round 39: real models (cc_fill.py)
 tick_("lots")
 # Trash Mountain: a stepped grassy mound (not drivable); Wynmoore golf greens; the HS football field + track; rec courts (flat)
-TM = [z for z in LP["zones"] if z["label"] == "TRASH MOUNTAIN"][0]["poly"]; tx0, tx1 = min(p[0] for p in TM), max(p[0] for p in TM); ty0, ty1 = min(p[1] for p in TM), max(p[1] for p in TM)
-tcx, tcy, trx, try_ = (tx0 + tx1) / 2, (ty0 + ty1) / 2, (tx1 - tx0) / 2 - 10, (ty1 - ty0) / 2 - 8
-mound = Builder("trash_mountain")
-for i, (k, h0, h1, col) in enumerate(((1.0, 0, 7, "#6f6a45"), (.8, 7, 15, "#6d7c43"), (.6, 15, 22, "#7a8a4c"), (.38, 22, 28, "#8a9a58"))):
-    n = 40; rx, ry = trx * k, try_ * k; rx2, ry2 = trx * (k - .08), try_ * (k - .08)
-    for j in range(n):
-        a0, a1 = 2 * math.pi * j / n, 2 * math.pi * (j + 1) / n
-        p0, p1 = (tcx + rx * math.cos(a0), tcy + ry * math.sin(a0)), (tcx + rx * math.cos(a1), tcy + ry * math.sin(a1)); q0, q1 = (tcx + rx2 * math.cos(a0), tcy + ry2 * math.sin(a0)), (tcx + rx2 * math.cos(a1), tcy + ry2 * math.sin(a1))
-        mound.poly(flat(col), [(*p0, h0), (*p1, h0), (*q1, h1), (*q0, h1)])
-        if i == 3: mound.poly(flat(col), [(tcx, tcy, h1), (*q0, h1), (*q1, h1)])
-STATIC.append(mound.build(recalc=False))
-COL.append({"t": "poly", "pts": [[round(tcx + trx * math.cos(2 * math.pi * j / 24), 2), round(tcy + try_ * math.sin(2 * math.pi * j / 24), 2)] for j in range(24)]})
-FOOT.append((tx0, ty0, tx1, ty1))
+HEIGHTS = []
+if ARC:
+    # round 57: Trash Mountain you can drive over. A smooth dome on a 3 m grid (the page reads the same grid as world.heights and uses the same triangle split),
+    # grass with the dirt road painted where the plan's Mountain Rd runs; no collider
+    MT = LP["mountain"]; tcx, tcy, trx, try_ = MT["x"], MT["y"], MT["rx"], MT["ry"]; DX = 3.0
+    def mt_h(x, y): r_ = math.hypot((x - tcx) / trx, (y - tcy) / try_); return 0.0 if r_ >= 1 else MT["h"] * (.5 + .5 * math.cos(math.pi * r_)) ** 1.15
+    gx0, gy0 = tcx - trx - DX, tcy - try_ - DX; nx_, ny_ = int((2 * trx + 2 * DX) / DX) + 2, int((2 * try_ + 2 * DX) / DX) + 2
+    Hg = [[mt_h(gx0 + i * DX, gy0 + j * DX) for i in range(nx_)] for j in range(ny_)]
+    RDP = [tuple(p) for p in MT["road"]] + [None] + [tuple(p) for p in MT["road2"]]
+    def on_dirt(x, y):
+        for p, q in zip(RDP, RDP[1:]):
+            if p is None or q is None: continue
+            dx_, dy_ = q[0] - p[0], q[1] - p[1]; L2 = dx_ * dx_ + dy_ * dy_ or 1; t = max(0, min(1, ((x - p[0]) * dx_ + (y - p[1]) * dy_) / L2))
+            if math.hypot(p[0] + dx_ * t - x, p[1] + dy_ * t - y) < 4.6: return True
+        return False
+    mound = Builder("trash_mountain"); _hx = lambda c: tuple(int(c[k:k + 2], 16) for k in (1, 3, 5)); G0, G1 = _hx("#5f9a40"), _hx("#7d8f4c")      # the lawn's green at the foot -> landfill olive higher up (no hard edge)
+    def mt_col(x, y, k):
+        t = min(1.0, mt_h(x, y) / (MT["h"] * .55)); v = (((int(x * 7.3) * 73856093) ^ (int(y * 5.1) * 19349663)) % 5 - 2) * 1; t = round(t * 12) / 12
+        return flat("#%02x%02x%02x" % tuple(max(0, min(255, int(G0[c] + (G1[c] - G0[c]) * t + v))) for c in range(3)))
+    for j in range(ny_ - 1):
+        for i in range(nx_ - 1):
+            x0, y0 = gx0 + i * DX, gy0 + j * DX; h00, h10, h01, h11 = Hg[j][i], Hg[j][i + 1], Hg[j + 1][i], Hg[j + 1][i + 1]
+            if h00 + h10 + h01 + h11 <= 0: continue
+            mt_ = mt_col(x0 + DX / 2, y0 + DX / 2, i + j); z = .04
+            mound.poly(mt_, [(x0, y0, h00 + z), (x0 + DX, y0, h10 + z), (x0 + DX, y0 + DX, h11 + z)]); mound.poly(mt_, [(x0, y0, h00 + z), (x0 + DX, y0 + DX, h11 + z), (x0, y0 + DX, h01 + z)])
+    DRT = [flat("#a98b5d"), flat("#bb9d6c"), flat("#bb9d6c"), flat("#a98b5d")]                # the dirt road: a ribbon laid on the dome (smooth edges, two darker shoulders)
+    for RD_ in (MT["road"], MT["road2"]):
+        P_ = [tuple(RD_[0])]
+        for q in RD_[1:]:
+            d_ = math.hypot(q[0] - P_[-1][0], q[1] - P_[-1][1]); n_ = max(1, int(d_ / 1.5)); p0_ = P_[-1]
+            for k in range(1, n_ + 1): P_.append((p0_[0] + (q[0] - p0_[0]) * k / n_, p0_[1] + (q[1] - p0_[1]) * k / n_))
+        rows_ = []
+        for k, (x, y) in enumerate(P_):
+            a_, b_ = P_[max(0, k - 2)], P_[min(len(P_) - 1, k + 2)]; tx_, ty_ = b_[0] - a_[0], b_[1] - a_[1]; L_ = math.hypot(tx_, ty_) or 1; nx2, ny2 = -ty_ / L_, tx_ / L_
+            rows_.append([(x + nx2 * o, y + ny2 * o, mt_h(x + nx2 * o, y + ny2 * o) + .13) for o in (-4.4, -2.6, 0, 2.6, 4.4)])
+        for r0, r1 in zip(rows_, rows_[1:]):
+            for c in range(4): mound.poly(DRT[c], [r0[c], r0[c + 1], r1[c + 1], r1[c]])
+    STATIC.append(mound.build(vc=True, recalc=False))
+    HEIGHTS.append({"x0": round(gx0, 2), "y0": round(gy0, 2), "dx": DX, "nx": nx_, "ny": ny_, "h": [round(Hg[j][i], 2) for j in range(ny_) for i in range(nx_)]})
+    tx0, tx1, ty0, ty1 = tcx - trx, tcx + trx, tcy - try_, tcy + try_
+else:
+    TM = [z for z in LP["zones"] if z["label"] == "TRASH MOUNTAIN"][0]["poly"]; tx0, tx1 = min(p[0] for p in TM), max(p[0] for p in TM); ty0, ty1 = min(p[1] for p in TM), max(p[1] for p in TM)
+    tcx, tcy, trx, try_ = (tx0 + tx1) / 2, (ty0 + ty1) / 2, (tx1 - tx0) / 2 - 10, (ty1 - ty0) / 2 - 8
+    mound = Builder("trash_mountain")
+    for i, (k, h0, h1, col) in enumerate(((1.0, 0, 7, "#6f6a45"), (.8, 7, 15, "#6d7c43"), (.6, 15, 22, "#7a8a4c"), (.38, 22, 28, "#8a9a58"))):
+        n = 40; rx, ry = trx * k, try_ * k; rx2, ry2 = trx * (k - .08), try_ * (k - .08)
+        for j in range(n):
+            a0, a1 = 2 * math.pi * j / n, 2 * math.pi * (j + 1) / n
+            p0, p1 = (tcx + rx * math.cos(a0), tcy + ry * math.sin(a0)), (tcx + rx * math.cos(a1), tcy + ry * math.sin(a1)); q0, q1 = (tcx + rx2 * math.cos(a0), tcy + ry2 * math.sin(a0)), (tcx + rx2 * math.cos(a1), tcy + ry2 * math.sin(a1))
+            mound.poly(flat(col), [(*p0, h0), (*p1, h0), (*q1, h1), (*q0, h1)])
+            if i == 3: mound.poly(flat(col), [(tcx, tcy, h1), (*q0, h1), (*q1, h1)])
+    STATIC.append(mound.build(recalc=False))
+    COL.append({"t": "poly", "pts": [[round(tcx + trx * math.cos(2 * math.pi * j / 24), 2), round(tcy + try_ * math.sin(2 * math.pi * j / 24), 2)] for j in range(24)]})
+    FOOT.append((tx0, ty0, tx1, ty1))
 for z in LP["zones"]:                                                                          # keep houses out of parks / schools / Wynmoore greens
     if z["label"] not in ("THE HAMMOCKS",) and "SHOPS" not in z["label"]:
         xs = [p[0] for p in z["poly"]]; ys_ = [p[1] for p in z["poly"]]
@@ -236,7 +294,8 @@ for z in LP["zones"]:                                                           
         FOOT.append((min(xs), min(ys_), max(xs), max(ys_)))
 tick_("landmarks")
 
-fill_pads(); tick_("pads")
+if not ARC: fill_pads()
+tick_("pads")
 # ================================================================  HOUSES (linked duplicates of 6 variants)  ================================================================
 WALLS = ["cream", "peach", "butter", "sand", "white"]
 VAR = [make_house(f"house_v{i}", 11 if i % 2 == 0 else 10, 8.5, 1 + (i % 3 == 0), WALLS[i % 5], 300 + i, garage=i % 2 == 0, balcony=False) for i in range(6)]
@@ -297,9 +356,9 @@ for lot in LP["lots"]:
     for b_ in lot["buildings"]:
         nm = {"SEMINOLE CASINO": ("Casino", "#c8901e", "$"), "CITY HALL": ("City Hall", "#2f6fb3", "H"), "POLICE": ("Police", "#1d3f8a", "*"), "WALMART": ("Walmart", "#2f64ad", "W"), "McD": ("McDonald's", "#d22d24", "M")}.get(b_["label"])
         if nm: LMK.append([nm[0], round((b_["x0"] + b_["x1"]) / 2, 1), round((b_["y0"] + b_["y1"]) / 2, 1), nm[1], nm[2]])
-LMK.append(["Trash Mountain", round(tcx, 1), round(tcy, 1), "#7a5a2a", "^"]); LMK.append(["Butterfly World", *[round(v, 1) for v in SHK.M(640, 640)], "#5a9d3a", "B"]); LMK.append(["Dave", LP["dave"][0], LP["dave"][1], "#e33b3b", "D"])
-WORLD = {"name": "cc", "title": "Coconut Creek", "glb": "scene.glb", "mapbg": "#4d7a34", "extent": 2000, "sky": "#8fc3f5", "fog": ["#c4dcf2", 70, 165], "hemi": ["#cfe4ff", "#6f8a4a", 1.55],
-         "sun": {"color": "#fff0d6", "intensity": 3.7, "dir": [-0.5, -0.74, 0.45]}, "heights": [], "exposure": 1.0, "tone": "AgX", "lamps": [], "ground": "#5d9a3a", "start": start, "money": 1250,
+LMK.append(["Trash Mountain", round(tcx, 1), round(tcy, 1), "#7a5a2a", "^"]); LMK.append(["Butterfly World", *([float(v) for v in LP["sites"]["butterfly"]] if ARC else [round(v, 1) for v in SHK.M(640, 640)]), "#5a9d3a", "B"]); LMK.append(["Dave", LP["dave"][0], LP["dave"][1], "#e33b3b", "D"])
+WORLD = {"name": WN, "title": "Coconut Creek", "glb": "scene.glb", "mapbg": "#4d7a34", "extent": 2000, "sky": "#8fc3f5", "fog": ["#c4dcf2", 70, 165], "hemi": ["#cfe4ff", "#6f8a4a", 1.55],
+         "sun": {"color": "#fff0d6", "intensity": 3.7, "dir": [-0.5, -0.74, 0.45]}, "heights": HEIGHTS, "exposure": 1.0, "tone": "AgX", "lamps": [], "ground": "#5d9a3a", "start": start, "money": 1250,
          "traffic": [], "walk": [], "walkers": 0, "fight": None, "demo": None, "landmarks": LMK,
          "views": {"drive": {"label": "Play", "mode": "drive", "pitch": 45, "dist": 38}, "over": {"label": "Overview", "tx": 0, "ty": 700, "pitch": 55, "dist": 1500}}, "map": MAP, "roads": ROADLINES, "layout": "plan/v7/layout.json", "hydrants": [[round(x, 1), round(y, 1)] for x, y in HYDRANTS],
          "dave": {"lot": [round(PUB_DOOR[0] - 10.8, 2), round(-(PUB_DOOR[1] - 15.6), 2), math.pi], "door": [round(PUB_DOOR[0], 2), round(-PUB_DOOR[1], 2)], "curb": [round(PUB_DOOR[0], 2), round(-(PUB_DOOR[1] - 8.6), 2)],
@@ -308,9 +367,12 @@ WORLD = {"name": "cc", "title": "Coconut Creek", "glb": "scene.glb", "mapbg": "#
                   "blocksFar": [{"road": "Coconut Creek Pkwy", "end": [round(SHK.fx(-450), 2), 0.0], "at": 10, "gap": 0, "other": [round(SHK.fx(-380), 2), 0.0]}],
                   "chrisFrom": [-131.0, -510.0], "starts": [[-6.0, -400.0], [300.0, -236.0], [-430.0, -286.0]],
                   "stall": [round(PUB_STALL[0], 2), round(-PUB_STALL[1], 2), 0.0], "copStart": 2, "copEvery": 6, "dynBlocks": 2, "dynFirst": 7, "dynEvery": 14}}
+if ARC:                                                                                        # the Dave mission on the arcade map: Publix north-west, Dave south-east; the police throw up their own roadblocks
+    WORLD["dave"].update({"blocks": [], "blocksFar": [], "chrisFrom": [380.0, -430.0], "starts": [[620.0, -346.0], [740.0, -150.0], [430.0, -100.0]]})
+    WORLD["views"]["over"] = {"label": "Overview", "tx": 500, "ty": 450, "pitch": 55, "dist": 900}; WORLD["layout"] = "plan/v10/layout.json"; WORLD["extent"] = 1100
 WORLD["breakables"] = BRK; WORLD["ramps"] = RAMPS                                                                    # round 51: knock-over props drawn + simulated by the page (breakables.js)
 OUTD = OUT
-json.dump(FOOT, open(os.path.join(OUTD, "foot_cc.json"), "w")); json.dump(COL, open(os.path.join(OUTD, "colliders_cc.json"), "w")); json.dump(PROPS, open(os.path.join(OUTD, "props_cc.json"), "w")); json.dump(CARS, open(os.path.join(OUTD, "cars_cc.json"), "w")); json.dump(WORLD, open(os.path.join(OUTD, "world_cc.json"), "w"))
+json.dump(FOOT, open(os.path.join(OUTD, f"foot_{WN}.json"), "w")); json.dump(COL, open(os.path.join(OUTD, f"colliders_{WN}.json"), "w")); json.dump(PROPS, open(os.path.join(OUTD, f"props_{WN}.json"), "w")); json.dump(CARS, open(os.path.join(OUTD, f"cars_{WN}.json"), "w")); json.dump(WORLD, open(os.path.join(OUTD, f"world_{WN}.json"), "w"))
 print("CC colliders", len(COL), "props", len(PROPS), "cars", len(CARS), "roads", len(net))
 STATIC.extend(GB.build(vc=True, recalc=False)); STATIC.extend(RB.build(vc=True, recalc=False)); STATIC.extend(BB.build(vc=True, recalc=False)); tick_("built")
 if not os.environ.get("NORENDER"):
@@ -321,5 +383,5 @@ if not os.environ.get("NORENDER"):
         for o in [x for x in bpy.context.scene.objects if x.type == "CAMERA"]: bpy.data.objects.remove(o)
         game_camera(tgt, pitch, dist); bpy.context.scene.camera.data.clip_end = 6000; render(os.path.join(OUTD, nm + ".png"), w, h, samples=8, keep_transform=True)
     tick_("rendered")
-export_glb("cc_scene", [o for o in STATIC if o.type in ("MESH", "EMPTY")])
+export_glb(f"{WN}_scene", [o for o in STATIC if o.type in ("MESH", "EMPTY")])
 print("EXPORTED"); tick_("done")

@@ -2,8 +2,9 @@
 (see plan/traffic_graph.py). Also the district outlines the HUD names as you drive in ("TRASH MOUNTAIN", "THE PROMENADE"...).
 Run: python3 plan/v7/cc_graph.py -> viewer/worlds/cc/graph.json"""
 import os, json, math
-HERE = os.path.dirname(os.path.abspath(__file__)); LP = json.load(open(os.path.join(HERE, "layout.json")))
-OUT = os.path.join(HERE, "..", "..", "viewer", "worlds", "cc", "graph.json")
+WN = os.environ.get("WORLD", "cc"); ARC = WN != "cc"                                             # round 57: WORLD=arcade reads plan/v10/layout.json
+HERE = os.path.dirname(os.path.abspath(__file__)); LP = json.load(open(os.path.join(HERE, "..", "v10", "layout.json") if ARC else os.path.join(HERE, "layout.json")))
+OUT = os.path.join(HERE, "..", "..", "viewer", "worlds", WN, "graph.json")
 DRIVE = {"hwy", "art", "col", "blvd", "loc", "ramp", "drive", "driven"}           # round 44: Promenade streets carry traffic                       # alleys and trails are for the player only
 def base_of(d):
     k = d["kind"]
@@ -119,8 +120,13 @@ def build():
                   "COCONUT CREEK ELEMENTARY": "Coconut Creek Elementary", "FIRE STATION": "Fire Station 50", "McD": "McDonald's", "REC CENTER": "Coconut Creek Rec Center", "WALGREENS": "Coconut Creek Pkwy Plaza", "FORD": "Sample Rd Auto Row"}.get(b["label"])
             if nm:
                 xs = [p[0] for p in lot["poly"]]; ys = [p[1] for p in lot["poly"]]; areas.append(dict(name=nm, poly=rect(min(xs), min(ys), max(xs), max(ys))))
-    areas.append(dict(name="The Promenade", poly=rect(-790, 1110, -35, 1430)))
-    areas.append(dict(name="Banks Rd", poly=rect(-790, -470, -230, -40)))
+    if ARC:
+        areas[:] = [dict(name=n, poly=rect(*r)) for n, r in (("Publix", (60, 520, 250, 710)), ("Butterfly World", (60, 710, 250, 790)), ("The Promenade", (430, 700, 620, 800)), ("Seminole Casino", (60, 250, 250, 430)),
+                    ("City Hall", (340, 400, 520, 520)), ("Coconut Creek High", (520, 150, 745, 346)), ("Cougar Stadium", (620, 346, 745, 430)), ("Trash Mountain", (785, 655, 975, 835)),
+                    ("Wynmoor", (752, 340, 1000, 560)), ("The Hammocks", (752, 40, 1000, 300)), ("Lakeshore", (752, 40, 1000, 900)), ("Downtown", (60, 60, 745, 840)))]
+    else:
+        areas.append(dict(name="The Promenade", poly=rect(-790, 1110, -35, 1430)))
+        areas.append(dict(name="Banks Rd", poly=rect(-790, -470, -230, -40)))
     out = dict(areas=areas, nodes=[dict(x=round(n["p"][0], 2), y=round(n["p"][1], 2), r=round(n["r"], 1), sig=n["sig"], dead=bool(n.get("dead")), roads=sorted(n["roads"]), riro=[]) for n in nodes], edges=edges)
     return out
 def near_pt(k, p, C):

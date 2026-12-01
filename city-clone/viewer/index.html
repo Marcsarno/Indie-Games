@@ -209,7 +209,7 @@ const $ = id => document.getElementById(id);
 for (const t of ['gesturestart', 'gesturechange', 'dblclick', 'contextmenu', 'selectstart']) document.addEventListener(t, e => { if (!(e.target.closest && e.target.closest('input, textarea'))) e.preventDefault(); }, { passive: false });   // iOS: no page zoom, no copy/paste popup while playing
 { let lastEnd = 0; document.addEventListener('touchend', e => { const t = performance.now(); if (t - lastEnd < 320 && !(e.target.closest && e.target.closest('input, textarea'))) e.preventDefault(); lastEnd = t; }, { passive: false }); }   // double-tap zoom
 for (const el of [$('view'), $('pad'), $('padf')]) for (const t of ['touchstart', 'touchmove']) el.addEventListener(t, e => e.preventDefault(), { passive: false });   // iOS: no long-press magnifier, no swipe-back while a thumb is on the game (the controls use pointer events, which still fire)
-const WN = (location.search.match(/[?&]world=(\w+)/) || [])[1] || (location.hash === '#chinatown' ? 'chinatown' : 'coconut'), WD = 'worlds/' + WN + '/';      // ?world=cc = the rebuilt city (round 38, in progress)      // which world to load (hash #chinatown or default)
+const WN = (location.search.match(/[?&]world=(\w+)/) || [])[1] || (location.hash === '#chinatown' ? 'chinatown' : 'coconut'), WD = 'worlds/' + WN + '/'; const CCW = WN !== 'coconut' && WN !== 'chinatown';   /* round 57: 'cc' and 'arcade' share the new-map settings */      // ?world=cc = the rebuilt city (round 38, in progress)      // which world to load (hash #chinatown or default)
 addEventListener('hashchange', () => location.reload());
 const MAN = JSON.parse('__MANIFEST__'.startsWith('__') ? '{}' : '__MANIFEST__');            // content hash per asset, written by build.sh on Vercel: unchanged files stay in the browser cache across deploys
 const A = u => MAN[u] ? u + '?v=' + MAN[u] : u;
@@ -261,7 +261,7 @@ function placeSun(x, y, z) {                                   // shadow box fol
 for (const [lx, ly, lz] of world.lamps) { const l = new THREE.PointLight(0xffc27a, 60, 16, 2); l.position.copy(b2t(lx, ly, lz)); scene.add(l); }
 
 const camera = new THREE.PerspectiveCamera(40, 1, 0.5, 300);
-const PLAYD = WN === 'cc' ? 38 : 44;      // round 47 (user: cars look small): new map's play camera 44 -> 38 m
+const PLAYD = CCW ? 38 : 44;      // round 47 (user: cars look small): new map's play camera 44 -> 38 m
 const rig = { tx: world.start.x, tz: -world.start.y, pitch: 45, dist: PLAYD, mode: 'drive', shake: 0, yaw: 0, ySnap: 0, snapT: 0 };      // yaw: camera turned with the car (0 = north up)      // user's chosen game camera: 45 deg tilt, 44 m
 const HFOV = 54.4 * Math.PI / 180;
 function resize() {
@@ -319,7 +319,7 @@ function deq(g) {                               // compressed (quantized int) at
   window.__merge = { groups: groups.size, merged: victims.length };
 })();
 /* Vegetation is instanced: one InstancedMesh per sub-mesh of each kit piece (palms, shrubs, hedges, oaks), placed from props.json. */
-const instances = []; const VEGLOD = []; if (WN !== 'cc') { const byKind = {};
+const instances = []; const VEGLOD = []; if (!CCW) { const byKind = {};
   for (const p of propList) (byKind[p.k] = byKind[p.k] || []).push(p);
   for (const [kind, all] of Object.entries(byKind)) {
     const node = vegG.scene.getObjectByName(kind); if (!node) continue; node.updateWorldMatrix(true, true); const dummy = new THREE.Object3D();
@@ -332,7 +332,7 @@ const instances = []; const VEGLOD = []; if (WN !== 'cc') { const byKind = {};
 /* Round 48 (phone pass, new map only): every tree kind becomes ONE merged mesh (its flat-coloured parts baked into vertex colours: 1 draw call per tile instead of
    4-6), and tiles past VEG_LOD m swap to a 20-40 triangle stand-in (canopy bicone + trunk prism, averaged colours) that the haze hides anyway. */
 const VEG_LOD = 85, VEG_TILE = 80;
-if (WN === 'cc') { const byKind = {}; const vmat = new THREE.MeshLambertMaterial({ vertexColors: true });
+if (CCW) { const byKind = {}; const vmat = new THREE.MeshLambertMaterial({ vertexColors: true });
   for (const p of propList) (byKind[p.k] = byKind[p.k] || []).push(p);
   const colGeo = (g, c) => { const n = g.attributes.position.count, a = new Float32Array(n * 3); for (let k = 0; k < n; k++) { a[k * 3] = c.r; a[k * 3 + 1] = c.g; a[k * 3 + 2] = c.b; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
   function kindGeos(node) {
@@ -557,7 +557,7 @@ const VSTAT = {                                  // per-vehicle handling (multip
   tesla: { acc: 1.75, top: 1.22, steer: 1.0, grip: 1.35, ram: .8 },    // Aaron: very fast acceleration, good turning, below-average ramming (round 31: calmer steering + more grip, user: "doesn't feel like it controls well")
   moto: { acc: 1.7, top: 1.12, steer: 1.4, grip: 1.5, ram: .2 } };     // Chris: very fast, tightest turns, most grip, no ramming (a car hit stops the bike)
 const VDEF = { acc: 1, top: 1, steer: 1, grip: 1, ram: 1 };
-const CC_TOP = WN === 'cc' ? 1.15 : 1;     // round 47 (user: "the car's a little bit slow"): +15 % top speed on the new map, acceleration unchanged
+const CC_TOP = CCW ? 1.15 : 1;     // round 47 (user: "the car's a little bit slow"): +15 % top speed on the new map, acceleration unchanged
 // round 54 (user: "I want the driving to feel Arcady"): the arcade layer on the new maps (the old small map keeps its handling).
 // Punchier pull (acc x, and it holds on longer toward top speed), a DRIFT button that slides the car without killing its speed, and a drift boost:
 // hold a drift for chargeMin s and letting it straighten fires a boost (longer drift = longer boost; sparks go blue, then orange when it is full).
@@ -614,7 +614,7 @@ function nearCols(x, z, rad) {                    // candidates within rad (plus
   return CAND;
 }
 const qsT = new URLSearchParams(location.search); if (qsT.get('cars')) TT.count = Math.max(0, Math.min(60, +qsT.get('cars')));
-const ai = graph ? createTraffic(graph, { THREE, makeCar, carPoly: (x, z, th, d) => carPoly(x, z, th, d), colliders, placeOnGround, scene, camera, signalPoles: WN === 'cc' }) : null;
+const ai = graph ? createTraffic(graph, { THREE, makeCar, carPoly: (x, z, th, d) => carPoly(x, z, th, d), colliders, placeOnGround, scene, camera, signalPoles: CCW }) : null;
 if (ai) for (const c of ai.cars) c.col.ai = true;
 const cops = graph ? createPolice(graph, { speedK: CC_TOP, inWater: (x, z) => inWater(x, z), THREE, makeCar, carPoly: (x, z, th, d) => carPoly(x, z, th, d), colliders, placeOnGround, scene, camera, pushCircle: (x, z, r, sk) => pushCircle(x, z, r, sk), audio: () => (muted ? null : audio),
   ram: (vx, vz, w, hurt) => { DENV.kick(vx, vz, w); if (hurt > 0 && missions && missions.active) DENV.hurt(hurt, vx, vz); crashSound(4 + Math.hypot(vx, vz) * 1.5); }, playerMass: () => DENV.carMass,
@@ -628,7 +628,7 @@ const DENV = {                                     // what the Dave mission read
   hurt: (amt, dx, dz) => { if (DENV.invuln) return; amt *= DENV.hurtK; game.hp = Math.max(0, game.hp - amt); rig.shake = Math.min(1, rig.shake + .35); if (hmode === 'foot') { foot.lx += dx * 6; foot.lz += dz * 6; } },
   sound: (k, pan) => { if (k === 'crash') crashSound(12); else if (k === 'whoosh') whooshSound(pan || 0); else if (k === 'scratch') scratchSound(); else if (k === 'zap') zapSound(); else if (k === 'boom') boomSound(); },
   get W() { return innerWidth; }, get H() { return innerHeight; },
-  get coldOpen() { return coldOpen && WN !== 'cc'; },          // round 49: the new map skips the cold open (user), straight to Dave's texts
+  get coldOpen() { return coldOpen && !CCW; },          // round 49: the new map skips the cold open (user), straight to Dave's texts
   placeRide: (ci, x, z, th) => { const C = CHARS[ci]; stopRoam(C); const v = vehs[C.ride]; if (!v) return; removeCarCollider(v); Object.assign(v, { x, z, th, vx: 0, vz: 0, w: 0, mode: 'parked' }); placeOnGround(v.car.group, x, z, th); v.car.group.visible = true; v.car.setDamage(0); clearMarks(v.car); setCarCollider(v); },
   relayTo: (ci, burnOld = true) => relayTo(ci, burnOld),
   camHold: h => { CAMHOLD.on = !!h; if (h) Object.assign(CAMHOLD, h); },
@@ -665,7 +665,7 @@ const JUMP = { T: .95, H: 3.6, cool: 2.0, slow: .35, minV: 4 };       // airborn
 // round 52 (user: shortcuts): ramps any car can launch off. world.ramps = [[x, y, headingDeg, length, width], ...] (Blender metres). Hit one going its way above minV:
 // airborne for a time that grows with speed (flies over cars, walls, the fountain, water), a short slow-mo and a dust puff on landing
 const RAMP = { minV: 9, kT: .055, T: [.7, 1.6], kH: .15, H: [1.8, 5.2], slow: .6 };
-const RAMPS = (world.ramps || []).map(([x, y, h, L, W]) => { const th = h * Math.PI / 180; return { x, z: -y, ux: Math.cos(th), uz: -Math.sin(th), L, W }; });
+const RAMPS = (world.ramps || []).map(([x, y, h, L, W, D]) => { const th = h * Math.PI / 180; return { x, z: -y, ux: Math.cos(th), uz: -Math.sin(th), L, W, D }; });     // D (optional, round 57) = longest flight in metres
 function rampStep() {
   if (!RAMPS.length || !drive || hmode !== 'driving' || drive.air > 0 || CINE.shots) return;
   const sp = Math.hypot(drive.vx, drive.vz); if (sp < RAMP.minV) return;
@@ -673,7 +673,7 @@ function rampStep() {
     const ox = drive.x - r.x, oz = drive.z - r.z, u = ox * r.ux + oz * r.uz, v = ox * r.uz - oz * r.ux;    // along / across the ramp (u = 0 at its foot)
     if (u < r.L * .35 || u > r.L + .5 || Math.abs(v) > r.W / 2 + .3) continue;
     if ((drive.vx * r.ux + drive.vz * r.uz) / sp < .6) continue;                                        // going up it, not across or down it
-    const T = clamp(sp * RAMP.kT, RAMP.T[0], RAMP.T[1]); drive.air = T; drive.airT0 = T; drive.airH = clamp(sp * RAMP.kH, RAMP.H[0], RAMP.H[1]);
+    let T = clamp(sp * RAMP.kT, RAMP.T[0], RAMP.T[1]); if (r.D) T = Math.max(.5, Math.min(T, r.D / sp)); drive.air = T; drive.airT0 = T; drive.airH = clamp(sp * RAMP.kH, RAMP.H[0], RAMP.H[1]);
     if (timeK === 1) timeK = RAMP.slow; ensureAudio(); whooshSound(0); rig.shake = Math.min(1, rig.shake + .15); return;
   }
 }
@@ -1733,7 +1733,7 @@ function update(dt, draw = true) {
   if (hmode === 'foot') { fx = foot.x; fz = foot.z; fvx = foot.vx; fvz = foot.vz; la = .3; } else if (drive) { fx = drive.rx ?? drive.x; fz = drive.rz ?? drive.z; fvx = drive.vx; fvz = drive.vz; } else { fx = pilot.root.position.x; fz = pilot.root.position.z; }
   placeStep(dt, fx, -fz);
   roamStep(dta); switchStep(dt); if (CINE.shots) cineStep(dt); else if (CAMHOLD.on) { rig.tx = CAMHOLD.x; rig.tz = CAMHOLD.z; rig.yaw = CAMHOLD.yaw; rig.pitch = CAMHOLD.pitch; rig.dist = CAMHOLD.dist; }
-  const CAM_AHEAD = WN === 'cc' && hmode === 'driving' && drive ? 16 : 0;         // round 44 (user: on the new map the camera doesn't show enough of where you're going): aim 16 m ahead of the car
+  const CAM_AHEAD = CCW && hmode === 'driving' && drive ? 16 : 0;         // round 44 (user: on the new map the camera doesn't show enough of where you're going): aim 16 m ahead of the car
   if (CAM_AHEAD) { fx += -Math.sin(drive.th) * CAM_AHEAD; fz += -Math.cos(drive.th) * CAM_AHEAD; }
   if (playView && !SW.on && !CINE.shots && !CAMHOLD.on) { const ck = 1 - Math.exp(-TUNE.camFollow * dt); rig.tx += (fx + fvx * la - rig.tx) * ck; rig.tz += (fz + fvz * la - rig.tz) * ck; }
   if (upd.bench) { rig.tx = upd.bench.x; rig.tz = upd.bench.z; }                 // ?bench=1 drives the camera on a fixed path
@@ -1752,7 +1752,7 @@ function update(dt, draw = true) {
       else if (speed > 1.5 && TUNE.camRev > 0 && !input.hand) { ty = th; upd.yawK = TUNE.camRev; }      // backing up: the camera stays behind the car too (slower), so the view never ends up sideways
     } else rig.ySnap = 0;
     const yk = upd.yawK || 1; upd.yawK = 1; const cap = rad(TUNE.yawCap) * yk * dt; rig.yaw = wrapA(rig.yaw + clamp(wrapA(ty - rig.yaw) * (1 - Math.exp(-TUNE.yawRate * yk * dt)), -cap, cap)); }
-  const p = (rig.pitch - (WN === 'cc' && rig.mode === 'drive' && playView && !CINE.shots && !SW.on ? 7 : 0)) * Math.PI / 180, dist = rig.dist * (1 + upd.speedZoom);   // new map: a little flatter so you see further up the road
+  const p = (rig.pitch - (CCW && rig.mode === 'drive' && playView && !CINE.shots && !SW.on ? 7 : 0)) * Math.PI / 180, dist = rig.dist * (1 + upd.speedZoom);   // new map: a little flatter so you see further up the road
   rig.shake = Math.max(0, rig.shake - dt * 2.2); const sh = rig.shake * rig.shake * 1.1;
   upd.gy = (upd.gy || 0) + (groundH(rig.tx, rig.tz) - (upd.gy || 0)) * Math.min(1, dt * 4);
   camera.position.set(rig.tx + Math.sin(rig.yaw) * Math.cos(p) * dist + (Math.random() - .5) * sh, upd.gy + Math.sin(p) * dist + (Math.random() - .5) * sh * .5, rig.tz + Math.cos(rig.yaw) * Math.cos(p) * dist + (Math.random() - .5) * sh); camera.lookAt(rig.tx, upd.gy, rig.tz);
