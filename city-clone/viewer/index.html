@@ -174,7 +174,7 @@ body.cine #b-fire, body.cine #reticle, body.cine #b-jump { visibility: hidden; }
 <div id="menu" hidden><div class="mcard" role="dialog" aria-label="Paused">
   <h1>Grand Theft<br>Coconut Creek</h1><p class="msub">Paused</p>
   <button class="btn mbig" id="m-resume">Resume</button>
-  <div class="mgrid"><button class="btn" id="snd" aria-pressed="true">Sound: on</button><button class="btn" id="m-ctrl">Controls: arrows</button><button class="btn" id="m-cam">Camera: follows car</button><button class="btn" id="m-tune">Tune the car</button><button class="btn" id="m-view">Camera</button><button class="btn" id="m-fps">Show FPS: off</button><button class="btn" id="m-track">Test track</button><button class="btn" id="m-mission">Restart mission</button><button class="btn" id="m-new">New game</button></div>
+  <div class="mgrid"><button class="btn" id="snd" aria-pressed="true">Sound: on</button><button class="btn" id="m-ctrl">Controls: arrows</button><button class="btn" id="m-cam">Camera: follows car</button><button class="btn" id="m-tune">Tune the car</button><button class="btn" id="m-view">Camera</button><button class="btn" id="m-radio">Radio: on</button><button class="btn" id="m-next">Next song</button><button class="btn" id="m-fps">Show FPS: off</button><button class="btn" id="m-track">Test track</button><button class="btn" id="m-mission">Restart mission</button><button class="btn" id="m-new">New game</button></div>
   <p class="msub">Test build</p>
   <p class="msub" style="font-size:11px;opacity:.75">Sound: car engine loop by qubodup (CC BY 3.0), racing engine loops by domasx2 (CC0), both from OpenGameArt.org; siren by Heggyhomolit (CC0). Details: sfx/CREDITS.md</p>
 </div></div>
@@ -437,9 +437,16 @@ const wait = async s => { let t = 0; while (t < s) t += await nextFrame(); };
 
 /* ---------- cars: body + 4 hinged doors, built from car_*.glb ---------- */
 const allCars = {};
+// round 69: a small sky-and-ground picture for cars to reflect, so glossy paint, glass and chrome read as shiny (the scene itself has no environment map)
+const CARENV = (() => { try {
+  const s = new THREE.Scene(), g = new THREE.SphereGeometry(50, 32, 20), P = g.attributes.position, col = [], top = new THREE.Color('#4f9be6'), hor = new THREE.Color('#f2f7fb'), gnd = new THREE.Color('#4a4d50'), c = new THREE.Color();
+  for (let i = 0; i < P.count; i++) { const y = P.getY(i) / 50; if (y >= 0) c.copy(hor).lerp(top, Math.min(1, y * 1.7)); else c.copy(hor).lerp(gnd, Math.min(1, -y * 7)); col.push(c.r, c.g, c.b); }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); s.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+  const sunb = new THREE.Mesh(new THREE.SphereGeometry(5, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff })); sunb.position.set(18, 36, 14); s.add(sunb);
+  const pm = new THREE.PMREMGenerator(renderer), tex = pm.fromScene(s, .03).texture; pm.dispose(); return tex; } catch (e) { return null; } })();
 function makeCar(kind, color) {
   const G = KG[kind] || KG.sedan, src = G.scene.clone(true); const mats = new Map(), paint = []; const dims = (G.scene.children[0] && G.scene.children[0].userData.dims) || [4.5, 1.8, 2.7];
-  function cm(m) { if (!mats.has(m)) { const c = m.clone(); if (m.name.startsWith('paint_')) { c.color.set(color); paint.push({ m: c, base: c.color.clone() }); } mats.set(m, c); } return mats.get(m); }
+  function cm(m) { if (!mats.has(m)) { const c = m.clone(); if (m.name.startsWith('paint_')) { c.color.set(color); paint.push({ m: c, base: c.color.clone() }); } if (CARENV && c.isMeshStandardMaterial) { c.envMap = CARENV; c.envMapIntensity = /^(gloss_|paint_|glass)/.test(m.name) ? 1.1 : .3; } mats.set(m, c); } return mats.get(m); }
   src.traverse(o => { if (!o.isMesh) return; o.castShadow = o.receiveShadow = true; o.material = Array.isArray(o.material) ? o.material.map(cm) : cm(o.material); });
   const group = new THREE.Group(); group.add(src);
   const car = { group, doors: {}, seat: {}, stand: {}, occupants: {}, paint, kind, dims };
@@ -1017,6 +1024,7 @@ function stamp(x, z, ang) { dummy.position.set(x, .03, z); dummy.rotation.set(-M
 
 let audio = null, muted = false;
 function ensureAudio() {
+  if (!muted) { try { radioInit(); } catch (e) { /* too early (still loading): the next tap tries again */ } }
   if (audio || muted) return; const A = window.AudioContext || window.webkitAudioContext; if (!A) return;
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* iOS 17+: play even with the ringer switch on silent */ }
   try {
@@ -1084,6 +1092,24 @@ const ENG = { def: { buf: 'car', lo: .55, hi: 1.55, vol: 1 }, jeep: { buf: 'car'
   vortex: { buf: 'race', lo: .7, hi: 1.9, vol: .95 }, stingray: { buf: 'race', lo: .65, hi: 1.8, vol: .95 }, muscle: { buf: 'car', lo: .42, hi: 1.25, vol: 1.3 }, coupe: { buf: 'car', lo: .6, hi: 1.7, vol: 1 }, convertible: { buf: 'car', lo: .6, hi: 1.65, vol: 1 },
   lifted: { buf: 'car', lo: .42, hi: 1.2, vol: 1.25 }, pickup: { buf: 'car', lo: .48, hi: 1.3, vol: 1.1 }, schoolbus: { buf: 'car', lo: .36, hi: .95, vol: 1.3 }, bus: { buf: 'car', lo: .36, hi: .95, vol: 1.3 }, firetruck: { buf: 'car', lo: .36, hi: 1, vol: 1.35 },
   boxtruck: { buf: 'car', lo: .4, hi: 1.05, vol: 1.2 }, garbage: { buf: 'car', lo: .36, hi: .95, vol: 1.3 }, mailtruck: { buf: 'car', lo: .5, hi: 1.25, vol: 1 }, icecream: { buf: 'car', lo: .46, hi: 1.15, vol: 1.1 }, limo: { buf: 'car', lo: .45, hi: 1.25, vol: .9 } };
+// ---------- round 69: the car radio. Three songs the user makes in Suno go in viewer/music/ as marc.mp3, aaron.mp3 and chris.mp3 (music/README.md). Each character's own song comes
+// on first when you drive as him, then the others in turn. It plays only while you are driving (not in the Dave mission, which has its own chase music). A missing file is skipped.
+const RADIO = { files: ['marc', 'aaron', 'chris'], el: null, i: -1, on: true, have: [null, null, null], vol: .45, tryAt: 0, lastCur: -1, want: false };
+try { RADIO.on = localStorage.getItem('gtcc-radio') !== 'off'; } catch (e) { /* ok */ }
+function radioLoad(i) { RADIO.i = i; RADIO.el.src = 'music/' + RADIO.files[i] + '.mp3'; RADIO.el.load(); }
+function radioNext() { if (!RADIO.el) return; for (let k = 1; k <= RADIO.files.length; k++) { const j = (RADIO.i + k) % RADIO.files.length; if (RADIO.have[j] !== false) { radioLoad(j); RADIO.tryAt = 0; return; } } RADIO.el.removeAttribute('src'); }
+function radioInit() {                            // called from the first tap (phones only let sound start from a tap)
+  if (RADIO.el) return; const el = RADIO.el = new Audio(); el.preload = 'auto'; el.volume = RADIO.vol;
+  el.addEventListener('ended', radioNext); el.addEventListener('error', () => { if (RADIO.i >= 0) RADIO.have[RADIO.i] = false; if (RADIO.have.some(h => h !== false)) radioNext(); });
+  el.addEventListener('playing', () => { RADIO.have[RADIO.i] = true; if (!RADIO.want) el.pause(); });
+  radioLoad(cur % RADIO.files.length); RADIO.lastCur = cur; const p = el.play(); if (p && p.catch) p.catch(() => {});
+}
+function radioStep() {
+  const el = RADIO.el; if (!el) return; RADIO.want = RADIO.on && !muted && !paused && hmode === 'driving' && !!drive && !(missions && missions.active) && !CINE.shots && !SW.on;
+  if (cur !== RADIO.lastCur) { RADIO.lastCur = cur; if (RADIO.have[cur % RADIO.files.length] !== false && RADIO.i !== cur % RADIO.files.length) radioLoad(cur % RADIO.files.length); }
+  if (RADIO.want) { if (el.paused && el.getAttribute('src') && RADIO.have[RADIO.i] !== false && performance.now() > RADIO.tryAt) { RADIO.tryAt = performance.now() + 2500; const p = el.play(); if (p && p.catch) p.catch(() => {}); } }
+  else if (!el.paused) el.pause();
+}
 function updateAudio(dt, speed, slip) {
   if (!audio) return; const A = audio, t = A.ctx.currentTime, k = .08, driving = hmode === 'driving';
   const E = (driving && drive && ENG[drive.car.kind]) || ENG.def, S = !E.ev && A.smp[E.buf] ? A.smp[E.buf] : null;      /* S: the recorded loop to use now (null = the synth: electric cars, or the file has not loaded) */
@@ -1601,6 +1627,7 @@ function releaseAll() {                           // a system gesture, app switc
   for (const id of ['knob', 'dknob']) $(id).style.transform = 'translate(0, 0)'; for (const b of document.querySelectorAll('.pb.on')) b.classList.remove('on');
 }
 for (const t of ['blur', 'pagehide', 'orientationchange']) addEventListener(t, releaseAll); document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
+{ const rb = $('m-radio'), lab = () => { rb.textContent = 'Radio: ' + (RADIO.on ? 'on' : 'off'); }; lab(); rb.addEventListener('click', () => { RADIO.on = !RADIO.on; try { localStorage.setItem('gtcc-radio', RADIO.on ? 'on' : 'off'); } catch (e) { /* ok */ } lab(); if (RADIO.on) radioInit(); }); $('m-next').addEventListener('click', () => { radioInit(); radioNext(); }); }
 $('snd').addEventListener('click', () => { muted = !muted; $('snd').setAttribute('aria-pressed', String(!muted)); $('snd').textContent = 'Sound: ' + (muted ? 'off' : 'on'); if (!muted) ensureAudio(); });
 
 /* ---------- panels, views, tuning ---------- */
@@ -1999,7 +2026,7 @@ function update(dt, draw = true) {
   for (let i = 0; i < SP; i++) if (spLife[i] > 0) { spLife[i] -= dt; spPos[i * 3] += spVel[i * 3] * dt; spPos[i * 3 + 1] += spVel[i * 3 + 1] * dt; spPos[i * 3 + 2] += spVel[i * 3 + 2] * dt; spVel[i * 3 + 1] -= 14 * dt; if (spLife[i] <= 0) spPos[i * 3 + 1] = -100; }
   spGeo.attributes.position.needsUpdate = true;
   const speed = drive ? Math.hypot(drive.vx, drive.vz) : 0;
-  updateAudio(dt, speed, drive && drive.slide ? clamp(speed / 14, 0, 1) : 0);
+  updateAudio(dt, speed, drive && drive.slide ? clamp(speed / 14, 0, 1) : 0); radioStep();
   const stat = hmode === 'driving' && drive ? `${Math.round(speed * 3.6)} km/h` : '', dmgK = hmode === 'driving' && drive && TUNE.damage ? Math.round(drive.damage * 50) / 50 : -1;
   if (stat !== lastStat) { $('spd').textContent = stat; lastStat = stat; }
   if (!DMG() && drive && drive.damage) { drive.damage = 0; drive.car.setDamage(0); }
@@ -2065,7 +2092,7 @@ let timeK = 1;                                                 // slow motion (t
 function frame(t) { const t0 = performance.now(); const dt_ = Math.min(clock.getDelta(), .05); if (!manual && !paused) { update(dt_ * timeK); if (!titleShown) showTitle(); } else if (paused) renderer.render(scene, camera); if (frameHook) frameHook(t, performance.now() - t0); requestAnimationFrame(frame); }
 syncSliders(); setView('drive'); requestAnimationFrame(frame);
 window.__DAVE = DAVE;
-window.__audio = () => audio;
+window.__audio = () => audio; window.__radio = RADIO;
 window.__city = { LOT, LOTCARS, hotwire, THREE_: THREE, makeCar: (k, c) => makeCar(k, c), get rob() { return rob; }, get crew() { return crew; }, get garage() { return garage; }, get jobs() { return jobs; }, spawnCar, vehs, GARX, doAction, actionPick, swapRide, get fcops() { return fcops; }, slam: () => doSlam(), slamPick: () => slamPick(), gps: routeTo, BRKS, missions, cops, DENV, CINE, cine, cineStop, titleShots, dstickIn, track, vehs, get ride() { return ride; }, CHARS, switchTo, SW, get cur() { return cur; }, get pilotP() { return pilot; }, world, game, rig, renderer, scene, camera, setView, demo, allCars, vehs, hero, victim, walkers, input, stickIn, foot, combat, TUNE, colliders, resetCar, interact, startPunch, nearestDoor, pilot, get drive() { return drive; }, get hmode() { return hmode; }, tick: update, step: physicsStep, polyOf: carPoly, sat, setManual: v => { manual = v; }, stats: () => ({ skCount, hits: drive ? drive.hits : 0, hardest: drive ? drive.hardest : 0 }), PF, q, resize, cityRoot: city.scene, instances, traffic, ai, ppl, cops, missions, sun, setFrameHook: f => { frameHook = f; }, upd };
 if (/[?&](hud|bench)=/.test(location.search)) import('./hud.js?v=' + (MAN['hud.js'] || '1')).then(m => m.start(window.__city, THREE)).catch(e => console.error('hud', e));
 </script>

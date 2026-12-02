@@ -21,7 +21,30 @@ Tune panel for the car handling. Controls are touch (stick/pads) with keyboard f
 5. Test in headless Chromium with Playwright (software GL): load `?`/`#chinatown`, `window.__city.setManual(true)`, `tick(dt, draw=false)` for logic tests (drawing each frame is ~1 s), `step(dt)` = physics only. Scripted tests live only in the session scratchpad; rewrite from the hooks.
 6. Show the user before/after or concept-vs-ours sheets and animated GIFs captured with the stepped sim; commit and push to `main` after each round.
 
-## ROUNDS 66-68 BUILT (audit steps B, C, D; user: "Fix that and move on to your other steps")  READ FIRST after a compact
+## ROUND 69 BUILT (user: three Suno songs, better open-source engine sounds, a visual upgrade of the three main cars, hot-wire with no challenge)  READ FIRST after a compact
+
+- **Hot-wire (hotwire.js rewritten):** user: "it shouldn't be any challenge or game to it ... put your fingers in a direction, you make it happen, you go". No target zones, nothing
+  drains, no clock, no alarm. A thumb on each half of the screen; each half fills with how far that thumb has slid in ANY direction (`HOT.px` 70 px); both full = engine on.
+  Arrows suggest left up / right down. Keys: W or S, and any arrow. Test `.work/hot65.js`.
+- **Engine sounds (index.html `ENG`, `updateAudio`; files in `viewer/sfx/`, credits in `sfx/CREDITS.md` and the pause menu):** `engine_car.wav` = a recorded car engine loop
+  (OpenGameArt "Car Engine Loop 96kHz, 4s", posted by qubodup, CC BY 3.0) and `engine_race.wav` = a racing loop (domasx2, CC0). Wikimedia Commons was rate-limiting, so nothing
+  came from there. The loop for the car you are in plays with `playbackRate` from `lo` to `hi` by the gearbox revs and a low-pass that opens with the throttle; per vehicle in
+  `ENG` (trucks low, bike and supercars use the racing loop). Tesla and golf cart are electric: the old synth as a clean rising whine. The synth is also the fallback until the
+  files load. Test `.work/eng69.js`. Nobody has listened to it: levels are guesses (the user plays on silent a lot).
+- **The three hero rides (blender/scripts/hero_cars.py, replaces hero_vehicles.py's output; `blender -b --python scripts/hero_cars.py [-- jeep tesla moto]`):** built from scratch,
+  same contract (root dims, door nodes with side / max_open_deg, seat and stand empties). Bodies = side-profile prisms, plan taper, wheel-arch booleans, bevel, smooth shading;
+  greenhouse = dark core + glass slabs on the leaning sides; doors = paint panels 3 cm proud over a dark opening (shut lines show) with their window; spoked or disc alloys,
+  lit lamps, grille, flares, roof rails (Jeep), black gloss with a glass roof (Tesla, colour kept from the user's original), a new sport bike on the old one's measurements
+  (wheel r .33, seat top .82, seat empty (0, -.36)). About 11 k / 10 k / 7 k triangles (were 1-2 k). The Jeep's paint is now a `paint_` material, so a garage respray finally
+  shows on it. The originals stay in `art/vehicles_in/`.
+- **Shiny cars (index.html `CARENV`):** a small generated sky-and-ground environment map is given to every car material (`envMapIntensity` 1.1 for names starting `gloss_`,
+  `paint_`, `glass`; .3 otherwise), so paint, glass and chrome reflect. Affects traffic and police cars a little too. Pictures `.work/r69/cars_before_after.jpg` (`hero69.js`).
+- **Songs:** three Suno prompts (style + lyrics), one per character, are in `city-clone/SONGS.md`. The user makes them in Suno; the MP3s go in `viewer/music/` as `marc.mp3`,
+  `aaron.mp3`, `chris.mp3` (README there). The **car radio** (`RADIO`, `radioStep`) plays them while driving, the current character's first, skips missing files, pauses on
+  foot / paused / muted / in the Dave mission; pause-menu buttons "Radio: on" and "Next song". WAITING ON THE USER for the three files. Test `.work/radio69.js`.
+- `gar1.js` now locks the wanted level for its action-button step (a car parked beside police is arrested since round 64a, which ended the test early).
+
+## ROUNDS 66-68 BUILT (audit steps B, C, D; user: "Fix that and move on to your other steps")
 
 Everything in the round 64 audit list is now addressed. Nobody has played any of it yet: all numbers are first guesses for the user to feel.
 - **Checkpoints (jobs.js `cps`, `start(id, quiet, cp)`):** a job may list `cps: [{ i, as?, pre: memo => [steps] }]`. Reaching step `i` remembers it (`J.cp`, `J.memo` = bag
