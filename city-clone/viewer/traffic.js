@@ -3,10 +3,10 @@
 // spawning just outside the view and despawning well behind. All state is preallocated; nothing is created per frame.
 // Coordinates here are three.js (x east, z south); graph.json is Blender (x east, y north) and is flipped on load.
 export const TT = {                                  // tuning, all in one place
-  count: 18, amax: 2.2, brake: 3.2, gap0: 2.4, headway: 1.15, lookAhead: 26,
+  count: 22, amax: 2.2, brake: 3.2, gap0: 2.4, headway: 1.15, lookAhead: 26,
   spawnMin: 50, spawnMax: 95, despawn: 115, offscreenFor: 2, cycle: 26, mainGreen: 14, amber: 2.5, allRed: 1.5,
 };
-const KINDS = ['sedan', 'sedan', 'taxi', 'hatchback', 'coupe', 'suv', 'suv', 'minivan', 'pickup', 'van', 'sedan', 'hatchback', 'boxtruck', 'bus'];
+const KINDS = ['sedan', 'taxi', 'hatchback', 'coupe', 'suv', 'minivan', 'pickup', 'van', 'boxtruck', 'bus', 'muscle', 'wagon', 'convertible', 'schoolbus', 'vortex', 'mailtruck', 'lifted', 'stingray', 'limo', 'icecream', 'golfcart', 'firetruck'];      // round 62: one of each of the 22 kinds on the road
 const COLS = ['#d64545', '#3d6fd6', '#f2f2f2', '#2b2b2b', '#e0b43a', '#4e9a5a', '#9aa3ad', '#7a4bd0', '#e07a2e', '#1f8fa8', '#c8c2b0', '#8b1e2b'];
 
 export function createTraffic(G, deps) {
@@ -79,7 +79,7 @@ export function createTraffic(G, deps) {
   const cars = [];
   const knock = c => (dx, dz, dw) => { c.kvx += dx; c.kvz += dz; c.kw += dw; c.v *= .3; c.shock = Math.max(c.shock, 1.6); };
   function addCar(i) {
-    const kind = KINDS[i % KINDS.length], car = makeCar(kind, COLS[(i * 7) % COLS.length]); car.group.visible = false;
+    const kind = KINDS[i % KINDS.length], car = makeCar(kind, COLS[(i * 7) % COLS.length]); car.group.visible = false; if (car.driver) car.driver.visible = true;
     const col = { poly: [[1e5, 1e5], [1e5 + 1, 1e5], [1e5, 1e5 + 1], [1e5, 1e5 + 2]], cx: 1e5, cz: 1e5, r: 3, vx: 0, vz: 0, mass: 320 * car.dims[0] * car.dims[1] }; colliders.push(col);
     cars.push({ id: i, car, g: car.group, dims: car.dims, col, on: false, e: null, dir: 1, s: 0, v: 0, v0: 10, next: null, nextDir: 1, granted: false, wait: 0, still: 0, off: 0,
       kx: 0, kz: 0, kvx: 0, kvz: 0, ky: 0, kw: 0, ghost: 0, lat: 0, latT: 0, passS: 0, turn: false, tp: [0, 0, 0, 0, 0, 0], tL: 0, tS: 0, x: 0, z: 0, fx: 0, fz: -1, yaw: 0, shock: 0, node: null, name: 'ai' + i });
@@ -148,7 +148,7 @@ export function createTraffic(G, deps) {
       const s = t0 + Math.random() * (t1 - t0); lanePos(e, dir, s, tmp); const d = Math.hypot(tmp.x - cx, tmp.z - cz);
       if (d < minD || d > maxD || onScreen(tmp.x, tmp.z)) continue;
       let clash = false; for (const o of cars) if (o.on && Math.hypot(o.x - tmp.x, o.z - tmp.z) < 14) { clash = true; break; } if (clash) continue;
-      c.on = true; c.e = e; c.dir = dir; c.s = s; c.v0 = e.v * (.85 + Math.random() * .25) * ({ bus: .78, boxtruck: .82, garbage: .75, van: .92, coupe: 1.1 }[c.car.kind] || 1); c.v = c.v0 * .7; c.turn = false; c.granted = false; c.wait = 0; c.still = 0; c.off = 0; c.shock = 0; c.node = null; c.lat = c.latT = 0; c.kx = c.kz = c.ky = c.kvx = c.kvz = c.kw = 0;
+      c.on = true; c.e = e; c.dir = dir; c.s = s; c.v0 = e.v * (.85 + Math.random() * .25) * ({ bus: .78, boxtruck: .82, garbage: .75, van: .92, coupe: 1.1, vortex: 1.25, stingray: 1.2, muscle: 1.1, golfcart: .5, schoolbus: .75, firetruck: .9, limo: .9, icecream: .7, mailtruck: .8 }[c.car.kind] || 1); c.v = c.v0 * .7; c.turn = false; c.granted = false; c.wait = 0; c.still = 0; c.off = 0; c.shock = 0; c.node = null; c.lat = c.latT = 0; c.kx = c.kz = c.ky = c.kvx = c.kvz = c.kw = 0;
       pickNext(c); place(c); c.g.visible = true; return true;
     }
     return false;

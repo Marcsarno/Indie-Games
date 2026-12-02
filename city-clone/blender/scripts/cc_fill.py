@@ -182,8 +182,8 @@ def SITE(b_, lot):
     if lab in BRAND_DEALERS:
         key = lab.lower(); place(showroom(f"dealer_{key}", key), cx, cy, face); col(48, 28)
         return
-    if lab in ("BODY SHOP", "SERVICE"):
-        k = "bodyshop" if lab == "BODY SHOP" else "service"; place(bldg(f"{k}_{int(cx)}", lw, ld, 7.0, wall="#d6d2c8", key=k, accent="#1d3b6e", canopy=False, back_doors=0, sign_h=1.6,
+    if lab in ("BODY SHOP", "SERVICE", "MAACO"):
+        k = {"BODY SHOP": "bodyshop", "MAACO": "maaco"}.get(lab, "service"); place(bldg(f"{k}_{int(cx)}", lw, ld, 7.0, wall="#d6d2c8", key=k, accent="#1d3b6e", canopy=False, back_doors=0, sign_h=1.6,
                  extra=lambda b, hx, hy, h: [b.box(flat("#8d9096"), -hx + 4 + i * 9 - 3, -hx + 4 + i * 9 + 3, -hy - .08, -hy, .1, 4.6) for i in range(int((2 * hx - 4) / 9))]), cx, cy, face); col(lw, ld)
         return
     if lab == "WALMART":

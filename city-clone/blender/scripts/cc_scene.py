@@ -274,6 +274,7 @@ for lot in LP["lots"]:
             if vert: RB.box(m["white"], s - .05, s + .05, a, a + 5.2, .028, .034)
             else: RB.box(m["white"], a, a + 5.2, s - .05, s + .05, .028, .034)
             if NOPARK and NOPARK[0] < cxs < NOPARK[2] and NOPARK[1] < cys < NOPARK[3]: continue
+            if ARC and LP.get("garage") and abs(cxs - LP["garage"]["at"][0]) < 9 and abs(cys - LP["garage"]["at"][1]) < 9: continue      # keep the stalls in front of the garage bays empty
             if math.hypot(cxs - PUBLIX[0], cys - PUBLIX[1]) > 25 and R_.random() < .025 and ncar < 200: addcar(R_.choice(PASSENGER), cxs, cys, (0 if row % 2 else 180) + (0 if vert else 90))
             elif math.hypot(cxs - PUBLIX[0], cys - PUBLIX[1]) > 25 and not on_cut(cxs, cys, 4) and R_.random() < lot_fill(cxs, cys, x0, x1, y0, y1, blds):          # round 40: static parked cars, denser near the doors
                 c_ = CARCOL[R_.randrange(len(CARCOL))]; o_ = linked(f"dcar_{c_[1:]}", lambda nm, c_=c_: display_car(nm, c_)); rz_ = (0 if row % 2 else 180) + (0 if vert else 90)
@@ -422,6 +423,10 @@ WORLD = {"name": WN, "title": "Coconut Creek", "glb": "scene.glb", "mapbg": "#4d
 if ARC:                                                                                        # the Dave mission on the arcade map: Publix north-west, Dave south-east; the police throw up their own roadblocks
     WORLD["dave"].update({"fair": True, "clerkFrom": [round(PUB_STALL[0] - 6.5, 2), round(-(_pb["y0"] - .7), 2)], "cityShot": [430.0, -430.0], "blocks": [], "blocksFar": [], "chrisFrom": [380.0, -430.0], "starts": [[620.0, -346.0], [740.0, -150.0], [430.0, -100.0]]})
     WORLD["views"]["over"] = {"label": "Overview", "tx": 500, "ty": 450, "pitch": 55, "dist": 900}; WORLD["layout"] = "plan/v10/layout.json"; WORLD["extent"] = 1100
+if ARC and LP.get("garage"): WORLD["garage"] = LP["garage"]                                                          # round 62 (phase 3): the garage marker (viewer/garage.js)
+if ARC and LP.get("home_near") and HOUSE_T:                                                                          # home = the generated house nearest the layout's point; the marker sits on its front yard, toward the street
+    _hx, _hy, _rz = min(HOUSE_T, key=lambda h_: math.hypot(h_[0] - LP["home_near"][0], h_[1] - LP["home_near"][1])); _fx, _fy = math.sin(math.radians(_rz)), -math.cos(math.radians(_rz))
+    WORLD["home"] = {"house": [round(_hx, 2), round(_hy, 2), round(_rz, 1)], "at": [round(_hx + _fx * 8.2, 2), round(_hy + _fy * 8.2, 2)], "dir": [round(_fx, 3), round(_fy, 3)]}
 if ARC: WORLD["crew"] = LP.get("crew", [])
 if ARC: WORLD["shops"] = LP.get("shops", [])                                                                          # round 61 (phase 2): shops you can walk into and hold up (viewer/rob.js); listed in the layout
 WORLD["breakables"] = BRK; WORLD["ramps"] = RAMPS                                                                    # round 51: knock-over props drawn + simulated by the page (breakables.js)
