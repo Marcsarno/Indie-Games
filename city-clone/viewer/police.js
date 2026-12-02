@@ -74,7 +74,7 @@ export function createPolice(G, deps) {
     for (let i = 0; i < SPTS.length; i++) { const dx = SPTS[i].x - P.x, dz = SPTS[i].z - P.z, d = Math.hypot(dx, dz); if (d < 45 || d > (camera.userData.popR ? 130 : 85) || onScreen(SPTS[i].x, SPTS[i].z)) continue;
       let sc = (dx * ux + dz * uz) / d * (block ? 3 : W.force > 0 ? 1 : .35) * (W.stage != null && W.stage <= 2 && !block ? -2 : 1) + Math.random() * .6; if (W.force > 0 && W.goal && !(W.stage != null && W.stage <= 2)) { const gx = W.goal[0] - P.x, gz = W.goal[1] - P.z, gl = Math.hypot(gx, gz) || 1; sc += (dx * gx + dz * gz) / (d * gl) * 1.2; } if (sc > bs) { bs = sc; best = i; } }
     if (best < 0) return false;
-    const n = SPTS[best]; c.x = n.x; c.z = n.z; c.th = Math.atan2(-(P.x - n.x), -(P.z - n.z)); c.v = block ? 0 : 6; c.dmg = 0; c.on = true; c.g.visible = true; c.car.setDamage(0); c.bar.show(true);
+    const n = SPTS[best]; c.x = n.x; c.z = n.z; c.th = Math.atan2(-(P.x - n.x), -(P.z - n.z)); c.v = block ? 0 : 6; c.dmg = 0; c.on = true; c.g.visible = true; c.car.setDamage(0); if (deps.fixParts) deps.fixParts(c.car); c.bar.show(true);
     c.state = block ? 'BLOCK' : 'CHASE'; c.blocking = false; c.path = null; c.repath = 0; c.off = 0; c.stuck = 0; c.role = null; c.cut = false; c.atk = false; c.cool = 0; c.pit = 0; c.brakeT = 0; c.th0 = c.v0 = undefined; c.slipV = c.rollV = c.dipV = 0; c.fly = null; c.rollEnd = 0; c.rollNow = 0;
     if (block) c.th = Math.atan2(-n.dx, -n.dz) + Math.PI / 2;    // parked across the road
     return true;

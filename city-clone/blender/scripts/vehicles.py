@@ -55,14 +55,19 @@ def make_vehicle(kind="sedan", color=None, name="car"):
     root = bpy.data.objects.new(name, None); bpy.context.scene.collection.objects.link(root)
     b = Builder(name + "_body"); z0 = S.get("z0", r * .95)                                     # body floor height above ground
     # wheels + arches
-    for ay in S["axles"]:
+    for ai, ay in enumerate(S["axles"]):                                                            # round 71: each wheel is its own object <name>_wheel_<F|M|R><L|R>, origin at the hub, so the page can spin and steer it
         for s in (-1, 1):
-            b.cyl(tire, (s * (hx - .13), ay, r), r, .32, "x", 14); b.cyl(hub, (s * (hx + .03), ay, r), r * .62, .03, "x", 10); b.cyl(hubc, (s * (hx + .05), ay, r), r * .2, .03, "x", 8)
+            wb = Builder(f"{name}_wheel_{'F' if ai == 0 else 'R' if ai == len(S['axles']) - 1 else 'M'}{'R' if s > 0 else 'L'}")
+            wb.cyl(tire, (0, 0, 0), r, .32, "x", 16); wb.cyl(hub, (s * .16, 0, 0), r * .62, .03, "x", 12); wb.cyl(hubc, (s * .18, 0, 0), r * .2, .03, "x", 8)
+            for (y0_, y1_, z0_, z1_) in ((-.035, .035, r * .26, r * .54), (-.035, .035, -r * .54, -r * .26), (r * .26, r * .54, -.035, .035), (-r * .54, -r * .26, -.035, .035)): wb.box(dark, s * .172 - .006, s * .172 + .006, y0_, y1_, z0_, z1_)      # four dark slots: without them a spinning hub looks still
+            w = wb.build(vc=True); w.parent = root; w.location = (s * (hx - .13), ay, r); w["r"] = r
             if S["body"] not in ("bus", "cart"): b.box(dark, s * hx - .012, s * hx + .012, ay - r * 1.15, ay + r * 1.15, z0 - .02, z0 + r * .55)                  # wheel arch
     # bumpers / lights
     bump = body_m if S["body"] in ("car", "van", "super") else dark
-    if S["body"] != "cart": b.box(bump, -hx + .03, hx - .03, hy - .14, hy + .02, z0 + .02, z0 + .26); b.box(dark, -hx + .08, hx - .08, hy - .12, hy, z0 - .1, z0 + .03)
-    if S["body"] != "cart": b.box(bump, -hx + .03, hx - .03, -hy - .02, -hy + .14, z0 + .02, z0 + .26); b.box(dark, -hx + .08, hx - .08, -hy, -hy + .12, z0 - .1, z0 + .03)
+    if S["body"] != "cart":                                                                         # round 71: <name>_bumper_F / _R are their own objects (origin at their centre) so a crash can hang them and knock them off
+        for tag, sg in (("F", 1), ("R", -1)):
+            bb = Builder(f"{name}_bumper_{tag}"); bb.box(bump, -hx + .03, hx - .03, -.08, .08, -.12, .12); bb.box(dark, -hx + .08, hx - .08, -.06, .06, -.24, -.11)
+            bo = bb.build(vc=True); bo.parent = root; bo.location = (0, sg * (hy - .06), z0 + .14)
     opn = bool(S.get("open"))
     def lights(yf, zf, yb, zb):
         for s in (-1, 1):
@@ -73,7 +78,10 @@ def make_vehicle(kind="sedan", color=None, name="car"):
         cy0, cy1 = S["cab"]; hood, trunk = S["hood"], S["trunk"]
         b.box(body_m, -hx, hx, -hy + .06, hy - .06, z0, belt)                                           # lower body
         b.prism(body_m, (-hx, hx, cy1 - .02, hy - .06), (-hx + .05, hx - .05, cy1 - .02, hy - .25), belt, max(belt, hood) + .0)  # hood slab (flat top at belt)
-        if trunk is not None: b.box(body_m, -hx, hx, -hy + .06, cy0 + .02, belt, trunk + .02)
+        hb = Builder(name + "_hood"); hl = hy - .2 - (cy1 + .04); hb.box(body_m, -hx + .07, hx - .07, 0, hl, 0, .035); ho = hb.build(vc=True); ho.parent = root; ho.location = (0, cy1 + .04, max(belt, hood) - .005)      # round 71: the bonnet panel, hinged at the windscreen end (origin), so a front crash can buckle it
+        if trunk is not None:
+            b.box(body_m, -hx, hx, -hy + .06, cy0 + .02, belt, trunk - .02)
+            tb = Builder(name + "_trunk"); tl = (cy0 - .02) - (-hy + .1); tb.box(body_m, -hx + .04, hx - .04, -tl, 0, 0, .045); to = tb.build(vc=True); to.parent = root; to.location = (0, cy0 - .02, trunk - .022)      # the boot lid, hinged at the rear window end
         tw = .14                                                                                        # cabin taper
         rb, fb = (.42 if trunk is not None else .10), .58                                                # rake of the rear and front glass
         if opn:                                                                                         # convertible: a windscreen, an open tub with two seats, the folded top behind them

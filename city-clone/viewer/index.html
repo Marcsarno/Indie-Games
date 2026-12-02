@@ -107,12 +107,16 @@ body.cine .hud, body.cine #chars, body.cine #mission, body.cine #place, body.cin
 #b-slam.ready { opacity: 1; color: #fff; background: #e23a28; border-style: solid; box-shadow: 0 0 18px 5px rgba(255, 59, 42, .9); animation: slamp .45s infinite alternate; }
 @keyframes slamp { from { transform: scale(1); } to { transform: scale(1.08); } }
 #carhp { display: flex; align-items: center; gap: 5px; } #carhp[hidden] { display: none; }
+/* round 71 (user: "smaller health bar at bottom of the screen"): both health bars (car, on foot) are one thin strip at the bottom centre, between the controls */
+#carhp, #hpbox { position: fixed; z-index: 3; left: 50%; bottom: calc(5px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); width: clamp(92px, 27vw, 170px); margin: 0; pointer-events: none; }
+#carhp svg { display: none; } #carhp .segs { width: 100%; padding: 1px; gap: 1px; border-radius: 4px; box-sizing: border-box; } #carhp .segs i { flex: 1; width: auto; height: 5px; }
+#hpbox { height: 7px; border-radius: 4px; } #carhp.hit { transform: translateX(-50%) scale(1.12); transform-origin: center; }
 #carhp svg { width: 30px; height: 15px; fill: var(--c, #5fd068); filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .8)); }
 #carhp .segs { display: flex; gap: 2px; padding: 2px; background: rgba(0, 0, 0, .55); border: 1px solid var(--line); border-radius: 3px; }
 #carhp .segs i { display: block; width: 17px; height: 11px; background: rgba(255, 255, 255, .12); position: relative; overflow: hidden; }
 #carhp .segs i::after { content: ''; position: absolute; inset: 0; background: var(--c, #5fd068); transform-origin: left; transform: scaleX(var(--f, 1)); }
 #carhp.low { animation: hpblink .5s infinite alternate; } @keyframes hpblink { from { opacity: 1; } to { opacity: .45; } }
-#carhp.hit { transform: scale(1.18); transform-origin: right center; transition: transform .08s; }
+#carhp { transition: transform .08s; }
 #reticle { position: fixed; left: 0; top: 0; z-index: 3; width: 54px; height: 54px; margin: -27px 0 0 -27px; pointer-events: none; border: 3px solid #ff3b2a; border-radius: 50%; box-shadow: 0 0 8px #ff3b2a; display: none; }
 #reticle::before, #reticle::after { content: ''; position: absolute; background: #ff3b2a; } #reticle::before { left: 50%; top: -9px; bottom: -9px; width: 3px; margin-left: -1.5px; } #reticle::after { top: 50%; left: -9px; right: -9px; height: 3px; margin-top: -1.5px; }
 body.cine #b-fire, body.cine #reticle, body.cine #b-jump { visibility: hidden; }
@@ -437,6 +441,37 @@ const wait = async s => { let t = 0; while (t < s) t += await nextFrame(); };
 
 /* ---------- cars: body + 4 hinged doors, built from car_*.glb ---------- */
 const allCars = {};
+// ---------- round 71 (user: wheels that turn, brake lights, "more obvious modular damage"): every car model now has its wheels, bumpers, bonnet and boot lid as separate parts
+const TAIL_IDLE = .28, TAIL_BRAKE = 2.4, LOOSEP = [];
+function spinWheels(car, dist, steer) { for (const w of car.wheels) { w.node.rotation.x -= dist / w.r; if (w.front && steer !== undefined) w.node.rotation.y = steer; } }
+function brakeLights(car, on) { const dead = car.zone.R >= 2, k = dead ? 0 : on ? TAIL_BRAKE : TAIL_IDLE; if (car.tailK === k) return; car.tailK = k; for (const m of car.tailM) m.emissiveIntensity = k; }
+function dropPart(car, key, vx, vz) {              // a part comes off and is left lying in the road
+  const P = car.parts[key]; if (!P || P.gone) return; P.gone = true; P.node.updateWorldMatrix(true, false); const o = P.node.clone(); P.node.getWorldPosition(o.position); P.node.getWorldQuaternion(o.quaternion); scene.add(o); P.node.visible = false;
+  LOOSEP.push({ o, vx: vx * .55 + (Math.random() - .5) * 3, vy: 3 + Math.random() * 2.5, vz: vz * .55 + (Math.random() - .5) * 3, w: (Math.random() - .5) * 9, t: 40, rest: false }); if (LOOSEP.length > 12) scene.remove(LOOSEP.shift().o);
+}
+function loosePartsStep(dt) {
+  for (let i = LOOSEP.length - 1; i >= 0; i--) { const q = LOOSEP[i], p = q.o.position; q.t -= dt; if (q.t <= 0) { scene.remove(q.o); LOOSEP.splice(i, 1); continue; } if (q.rest) continue;
+    q.vy -= 20 * dt; p.x += q.vx * dt; p.y += q.vy * dt; p.z += q.vz * dt; q.o.rotation.y += q.w * dt; const gy = groundH(p.x, p.z) + .1; if (p.y <= gy) { p.y = gy; if (Math.abs(q.vy) < 2.2) { q.rest = true; q.o.rotation.x = 0; q.o.rotation.z = (Math.random() - .5) * .16; } else { q.vy *= -.32; q.vx *= .5; q.vz *= .5; q.w *= .5; } } }
+}
+function poseParts(car, speedV) {                 // put every part where its zone's damage level (0-3) says: F = nose, R = tail, L / Rt = the two sides
+  const Z = car.zone, P = car.parts, sg = car.dsg || (car.dsg = Math.random() < .5 ? 1 : -1);
+  for (const [key, lv, end] of [['bumper_F', Z.F, 1], ['bumper_R', Z.R, -1]]) { const q = P[key]; if (!q || q.gone) continue; const n = q.node; n.position.copy(q.p0); n.rotation.copy(q.r0);
+    if (lv === 1) { n.rotation.z += .08 * sg; n.rotation.y += .04 * sg; n.position.y -= .03; } else if (lv === 2) { n.rotation.z += .32 * sg; n.rotation.y += .13 * sg * end; n.position.y -= .15; n.position.z -= .07 * end; } else if (lv >= 3) dropPart(car, key, speedV ? speedV[0] : 0, speedV ? speedV[1] : 0); }
+  if (P.hood && !P.hood.gone) { const n = P.hood.node, lv = Z.F; n.rotation.x = P.hood.r0.x + [0, .07, .34, .9][lv]; n.rotation.z = P.hood.r0.z + [0, .02, .06, .1][lv] * sg; n.scale.z = [1, .97, .9, .86][lv]; if (lv >= 3 && speedV && Math.hypot(speedV[0], speedV[1]) > 13) dropPart(car, 'hood', speedV[0] * .4, speedV[1] * .4); }
+  if (P.trunk && !P.trunk.gone) { const n = P.trunk.node, lv = Z.R; n.rotation.x = P.trunk.r0.x - [0, .06, .42, .85][lv]; n.rotation.z = P.trunk.r0.z + [0, .02, .05, .08][lv] * sg; }
+  for (const m of car.headM) m.emissiveIntensity = Z.F >= 2 ? 0 : m.userData.e0;
+  for (const w of car.wheels) { const lv = w.right ? Z.Rt : Z.L; w.node.rotation.z = (lv >= 3 ? .3 : lv === 2 ? .15 : 0) * (w.right ? -1 : 1); }
+  car.tailK = -1; brakeLights(car, false);
+}
+function fixParts(car) { car.zone.F = car.zone.R = car.zone.L = car.zone.Rt = 0; for (const k in car.parts) { const q = car.parts[k]; q.gone = false; q.node.visible = true; q.node.position.copy(q.p0); q.node.rotation.copy(q.r0); q.node.scale.set(1, 1, 1); } poseParts(car); }
+function zoneHit(v, wx, wz, sp) {                 // a crash at world point (wx, wz) at sp m/s: which end or side took it, and how hard
+  const car = v.car; if (!car || !car.wheels || car.kind === 'moto') return; const dx = wx - v.x, dz = wz - v.z, lf = dx * -Math.sin(v.th) + dz * -Math.cos(v.th), lr = dx * Math.cos(v.th) - dz * Math.sin(v.th), [L, W] = car.dims;
+  const z = Math.abs(lf) / (L / 2) >= Math.abs(lr) / (W / 2) ? (lf > 0 ? 'F' : 'R') : (lr > 0 ? 'Rt' : 'L'), add = sp > 12.5 ? 2 : sp > 5.5 ? 1 : 0; car.lastZone = z; if (!add || car.zone[z] >= 3) return;
+  car.zone[z] = Math.min(3, car.zone[z] + add); poseParts(car, [v.vx || 0, v.vz || 0]);
+}
+function matchDamage(v, s) {                      // health is one number: make sure the car you are in looks at least as bad as its health says (stage 0-4)
+  const car = v.car, Z = car.zone, need = [0, 0, 1, 3, 5][s]; if (car.kind === 'moto') return; let g = 0; while (Z.F + Z.R + Z.L + Z.Rt < need && g++ < 8) { const z = car.lastZone && Z[car.lastZone] < 3 ? car.lastZone : Z.F < 3 ? 'F' : Z.R < 3 ? 'R' : Z.L < 3 ? 'L' : 'Rt'; Z[z]++; car.lastZone = null; } if (g) poseParts(car, [v.vx || 0, v.vz || 0]);
+}
 // round 69: a small sky-and-ground picture for cars to reflect, so glossy paint, glass and chrome read as shiny (the scene itself has no environment map)
 const CARENV = (() => { try {
   const s = new THREE.Scene(), g = new THREE.SphereGeometry(50, 32, 20), P = g.attributes.position, col = [], top = new THREE.Color('#4f9be6'), hor = new THREE.Color('#f2f7fb'), gnd = new THREE.Color('#4a4d50'), c = new THREE.Color();
@@ -445,15 +480,17 @@ const CARENV = (() => { try {
   const sunb = new THREE.Mesh(new THREE.SphereGeometry(5, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff })); sunb.position.set(18, 36, 14); s.add(sunb);
   const pm = new THREE.PMREMGenerator(renderer), tex = pm.fromScene(s, .03).texture; pm.dispose(); return tex; } catch (e) { return null; } })();
 function makeCar(kind, color) {
-  const G = KG[kind] || KG.sedan, src = G.scene.clone(true); const mats = new Map(), paint = []; const dims = (G.scene.children[0] && G.scene.children[0].userData.dims) || [4.5, 1.8, 2.7];
-  function cm(m) { if (!mats.has(m)) { const c = m.clone(); if (m.name.startsWith('paint_')) { c.color.set(color); paint.push({ m: c, base: c.color.clone() }); } if (CARENV && c.isMeshStandardMaterial) { c.envMap = CARENV; c.envMapIntensity = /^(gloss_|paint_|glass)/.test(m.name) ? 1.1 : .3; } mats.set(m, c); } return mats.get(m); }
+  const G = KG[kind] || KG.sedan, src = G.scene.clone(true); const mats = new Map(), paint = [], tailM = [], headM = []; const dims = (G.scene.children[0] && G.scene.children[0].userData.dims) || [4.5, 1.8, 2.7];
+  function cm(m) { if (!mats.has(m)) { const c = m.clone(); if (m.name.startsWith('paint_')) { c.color.set(color); paint.push({ m: c, base: c.color.clone() }); } if (CARENV && c.isMeshStandardMaterial) { c.envMap = CARENV; c.envMapIntensity = /^(gloss_|paint_|glass)/.test(m.name) ? 1.1 : .3; } if (/tail/i.test(m.name)) { c.emissiveIntensity = TAIL_IDLE; tailM.push(c); } else if (/head/i.test(m.name)) { c.userData.e0 = c.emissiveIntensity; headM.push(c); } mats.set(m, c); } return mats.get(m); }
   src.traverse(o => { if (!o.isMesh) return; o.castShadow = o.receiveShadow = true; o.material = Array.isArray(o.material) ? o.material.map(cm) : cm(o.material); });
   const group = new THREE.Group(); group.add(src);
-  const car = { group, doors: {}, seat: {}, stand: {}, occupants: {}, paint, kind, dims };
+  const car = { group, doors: {}, seat: {}, stand: {}, occupants: {}, paint, kind, dims, wheels: [], parts: {}, tailM, headM, zone: { F: 0, R: 0, L: 0, Rt: 0 } };
   src.traverse(o => {
     let m = /door_(FL|FR|RL|RR)$/.exec(o.name); if (m) car.doors[m[1]] = { node: o, side: o.userData.side, max: rad(o.userData.max_open_deg || 62), cur: 0, target: 0 };
     m = /seat_(FL|FR|RL|RR)$/.exec(o.name); if (m) car.seat[m[1]] = o;
     m = /stand_(FL|FR|RL|RR)$/.exec(o.name); if (m) car.stand[m[1]] = o;
+    m = /_wheel_([FMR])([LR])?$/.exec(o.name); if (m) { o.rotation.order = 'YZX'; car.wheels.push({ node: o, r: o.userData.r || .34, front: m[1] === 'F', right: m[2] === 'R' }); }      /* round 71: steer (y), camber (z), spin (x) */
+    m = /_(bumper_F|bumper_R|hood|trunk)$/.exec(o.name); if (m) car.parts[m[1]] = { node: o, p0: o.position.clone(), r0: o.rotation.clone(), gone: false };
     if (/_driver$/.test(o.name)) { car.driver = o; o.visible = false; }      // open cars (convertible, golf cart) carry a driver figure, shown only while somebody is at the wheel
   });
   car.setDoor = (tag, open) => { if (car.doors[tag]) car.doors[tag].target = open === true ? 1 : open === false ? 0 : open; };
@@ -676,9 +713,9 @@ function nearCols(x, z, rad) {                    // candidates within rad (plus
 const qsT = new URLSearchParams(location.search); if (qsT.get('cars')) TT.count = Math.max(0, Math.min(60, +qsT.get('cars')));
 const ai = graph ? createTraffic(graph, { THREE, makeCar, carPoly: (x, z, th, d) => carPoly(x, z, th, d), colliders, placeOnGround, scene, camera, signalPoles: CCW }) : null;
 if (ai) for (const c of ai.cars) c.col.ai = true;
-const cops = graph ? createPolice(graph, { speedK: CC_TOP, inWater: (x, z) => inWater(x, z), THREE, makeCar, carPoly: (x, z, th, d) => carPoly(x, z, th, d), colliders, placeOnGround, scene, camera, pushCircle: (x, z, r, sk) => pushCircle(x, z, r, sk), audio: () => (muted ? null : audio),
+const cops = graph ? createPolice(graph, { fixParts: car => fixParts(car), speedK: CC_TOP, inWater: (x, z) => inWater(x, z), THREE, makeCar, carPoly: (x, z, th, d) => carPoly(x, z, th, d), colliders, placeOnGround, scene, camera, pushCircle: (x, z, r, sk) => pushCircle(x, z, r, sk), audio: () => (muted ? null : audio),
   ram: (vx, vz, w, hurt) => { DENV.kick(vx, vz, w); if (hurt > 0 && ((missions && missions.active) || CCW) && !(slamT > 0)) DENV.hurt(hurt * (missions && missions.active ? 1 : .8), vx, vz); crashSound(4 + Math.hypot(vx, vz) * 1.5); }, playerMass: () => DENV.carMass,
-  onLine: (kind, n, text, radio) => copLine(text, radio), onStars: W => showStars(W), onBusted: () => busted(), onWreck: c => { DENV.wrecks++; crashSound(12); burst(c.x, .8, c.z, 0, 0, 14); game.money += 50; } }) : null;
+  onLine: (kind, n, text, radio) => copLine(text, radio), onStars: W => showStars(W), onBusted: () => busted(), onWreck: c => { if (c.car.zone) { c.car.zone.F = 3; c.car.zone.R = Math.max(c.car.zone.R, 2); poseParts(c.car, [-Math.sin(c.th) * c.v, -Math.cos(c.th) * c.v]); } DENV.wrecks++; crashSound(12); burst(c.x, .8, c.z, 0, 0, 14); game.money += 50; } }) : null;
 const DEV = /[?&]dev=1/.test(location.search);       // round 29: the showcase is the Dave mission; the old test missions and the tuning extras only with ?dev=1
 const DENV = {                                     // what the Dave mission reads from the game (getters, so it always sees the current values)
   get foot() { return foot; }, get hmode() { return hmode; }, get cur() { return cur; }, get CHARS() { return CHARS; }, get respawning() { return respawning; }, lastDeath: '',
@@ -782,13 +819,12 @@ function carDamage(dt) {
   if (dmgShown.v && dmgShown.v !== v) { const o = dmgShown.v; if (o.car.dfx) { if (o.car.dfx.crack) o.car.dfx.crack.visible = false; if (o.car.dfx.bump) o.car.dfx.bump.visible = false; for (const q of o.car.dfx.smoke.concat(o.car.dfx.fire)) q.visible = false; } dmgShown = { v: null, s: -1 }; }       // (a car you left keeps its dents and paint)
   if (!v) { if (HPBAR.sp.visible) HPBAR.sp.visible = false; return; } const s = DSTAGE(game.hp);
   if (s !== dmgShown.s || dmgShown.v !== v) {
-    const up = dmgShown.v === v && s > dmgShown.s, fx = dmgParts(v), [L, W] = v.car.dims; if (s === 0) clearMarks(v.car);
-    v.car.setDamage(DPAINT[s]); if (fx.crack) fx.crack.visible = s >= 2; if (fx.bump) { fx.bump.visible = s >= 2; fx.bump.rotation.set(0, s >= 3 ? .09 : .04, s >= 3 ? .26 : .13); fx.bump.position.y = s >= 3 ? .27 : .34; fx.bump.position.x = s >= 3 ? -.12 : 0; }
+    const up = dmgShown.v === v && s > dmgShown.s, fx = dmgParts(v), [L, W] = v.car.dims; if (s === 0) { clearMarks(v.car); if (dmgShown.v === v && dmgShown.s > 0) fixParts(v.car); } else matchDamage(v, s);
+    v.car.setDamage(DPAINT[s]); if (fx.crack) fx.crack.visible = s >= 2; if (fx.bump) { fx.bump.visible = s >= 2 && !v.car.parts.bumper_F; fx.bump.rotation.set(0, s >= 3 ? .09 : .04, s >= 3 ? .26 : .13); fx.bump.position.y = s >= 3 ? .27 : .34; fx.bump.position.x = s >= 3 ? -.12 : 0; }
     if (up) for (let k = 0; k < 3; k++) { const a = Math.random() * 6.283; markCar(v, v.x + Math.cos(a) * L, v.z + Math.sin(a) * L, 22 + s * 4); }      // every step down adds dents, wherever the health went
     if (up && s >= 2) { debris(v.x, 1, v.z, 0, 0, 8, '#bfe4f2', 2.5, 2.5, .8); banner(['', '', 'CAR DAMAGED', 'CAR SMOKING', 'CAR ON FIRE'][s]); }
     dmgShown = { v, s };
   }
-  hpBarStep(dt, v, s);
   { const fx = dmgParts(v), L = v.car.dims[0], sp = Math.hypot(v.vx, v.vz), col = [0, 0xf2f2f2, 0xa0a0a0, 0x505050, 0x121212][s], al = [0, .45, .6, .75, .9][s], big = [0, .9, 1.4, 1.9, 2.5][s];
     for (const q of fx.smoke) { q.visible = s >= 1; if (s < 1) continue; const ph = q.userData.ph = (q.userData.ph + dt * (.55 + s * .12)) % 1; q.position.set((ph - .5) * .3, 1.2 + ph * (2.6 + s * .5), -L * .34 + ph * (1.2 + sp * .16)); q.scale.setScalar(big * (.5 + ph * 1.1)); q.material.color.setHex(col); q.material.opacity = Math.sin(Math.PI * ph) * al; }
     for (const q of fx.fire) { q.visible = s === 4; if (s !== 4) continue; const k = .7 + Math.random() * .6; q.position.set((Math.random() - .5) * .7, 1.15 + Math.random() * .3, -L * .34 + (Math.random() - .5) * .5); q.scale.setScalar(1.3 * k); q.material.opacity = .55 + Math.random() * .4; } }
@@ -810,7 +846,7 @@ function hpBarStep(dt, v, s) {
 }
 function carHud(hp, was) {                           // five blocks, one per damage step, and a car that changes colour with them
   const s = DSTAGE(hp), el = $('carhp'), seg = el.querySelectorAll('.segs i'); el.style.setProperty('--c', DCOL[s]); for (let i = 0; i < 5; i++) seg[i].style.setProperty('--f', clamp((hp - i * 20) / 20, 0, 1).toFixed(2)); el.classList.toggle('low', hp <= 20);
-  if (was - hp >= 2 && was <= 100 && CCW && drive && hmode === 'driving') { el.classList.add('hit'); setTimeout(() => el.classList.remove('hit'), 220); HPBAR.show = 3.5; hitNum(drive.x, drive.z, Math.round(was - hp)); const h = $('hurt'); if (h) { h.classList.add('on'); setTimeout(() => h.classList.remove('on'), 180); } }
+  if (was - hp >= 2 && was <= 100 && CCW && drive && hmode === 'driving') { el.classList.add('hit'); setTimeout(() => el.classList.remove('hit'), 220); const h = $('hurt'); if (h) { h.classList.add('on'); setTimeout(() => h.classList.remove('on'), 180); } }
 }
 function carHudShow() { const on = CCW && hmode === 'driving' && !!drive; if (on !== carHud.on) { carHud.on = on; $('carhp').hidden = !on; $('hpbox').style.display = on ? 'none' : ''; } }
 
@@ -1005,6 +1041,7 @@ function puffStep(dt) {
 }
 let fxSlowT = 0;
 function crashFx(c, wx, wz, nx, nz, v) {                  // v = impact speed m/s
+  if (CCW && c === drive && hmode === 'driving' && DMG()) zoneHit(c, wx, wz, v);
   if (v < 4) return; markCar(c, wx, wz, v);
   if (v > 7) puff(wx, .9, wz, .9 + v * .05, 0xfff2c8, .12, 0, 9, true);                                                     // white-hot flash
   const n = v > 14 ? 3 : v > 8 ? 2 : 1; for (let k = 0; k < n; k++) puff(wx + (Math.random() - .5), .5 + Math.random() * .4, wz + (Math.random() - .5), .8 + Math.random() * .5, 0xb9b4ac, .9 + Math.random() * .5, .7, .9);
@@ -1353,7 +1390,7 @@ function hornSound() {
 function resetCar(x = world.start.x, z = -world.start.y, th = rad(world.start.rz)) {      // put the player's own car back and the hero in it
   if (drive && drive !== heroVeh()) parkVehicle(drive);
   const v = heroVeh(); removeCarCollider(v); drive = v; hmode = 'driving';
-  Object.assign(v, { air: 0, boostT: 0, dcharge: 0, x, z, th, vx: 0, vz: 0, w: 0, steer: 0, slide: false, damage: 0, hardest: 0, hits: 0, mode: 'driving' }); v.car.setDamage(0); v.car.setAll(false); clearMarks(v.car);
+  Object.assign(v, { air: 0, boostT: 0, dcharge: 0, x, z, th, vx: 0, vz: 0, w: 0, steer: 0, slide: false, damage: 0, hardest: 0, hits: 0, mode: 'driving' }); v.car.setDamage(0); v.car.setAll(false); clearMarks(v.car); fixParts(v.car);
   v.car.group.position.set(x, 0, z); v.car.group.rotation.y = th; pilot.root.visible = false; v.car.occupants.FL = pilot; seatRider(v);
 }
 
@@ -1971,7 +2008,12 @@ function update(dt, draw = true) {
     if (drive.air > 0) { const T0 = drive.airT0 || JUMP.T, k = 1 - drive.air / T0; drive.car.group.position.y += 4 * (drive.airH || JUMP.H) * k * (1 - k); drive.car.group.rotation.x += (.5 - k) * .55; }     // the jump arc, nose up then down
   }
   if (loose.size) looseStep(dta);
-  debrisStep(dta); splatStep(dta); treeStep(dta); puffStep(dt); carDamage(dt);
+  debrisStep(dta); splatStep(dta); treeStep(dta); puffStep(dt); carDamage(dt); loosePartsStep(dta);
+  if (drive && hmode === 'driving') { const v = drive, vf = v.vx * -Math.sin(v.th) + v.vz * -Math.cos(v.th), sp = Math.abs(vf), tg = ((input.left ? 1 : 0) - (input.right ? 1 : 0)) * (.5 - .32 * Math.min(1, sp / 28)); upd.steerV = (upd.steerV || 0) + (tg - (upd.steerV || 0)) * Math.min(1, dta * 9);
+    spinWheels(v.car, vf * dta, upd.steerV); brakeLights(v.car, !!input.brake || (!!input.hand && sp > 1)); }      /* round 71: the wheels of the car you drive roll and steer, its brake lights work */
+  if (ai) for (const c of ai.cars) if (c.on && c.car.wheels.length) { spinWheels(c.car, c.v * dta); const dec = (c.v - (c.pv ?? c.v)) / Math.max(dta, 1e-3) < -1.2 || c.v < .3; c.pv = c.v; c.bk = dec ? .35 : Math.max(0, (c.bk || 0) - dta); brakeLights(c.car, c.bk > 0); }
+  if (cops) for (const c of cops.cops) if (c.on && c.car.wheels.length && c.state !== 'WRECKED') { spinWheels(c.car, c.v * dta); const dec = (c.v - (c.pv ?? c.v)) / Math.max(dta, 1e-3) < -2; c.pv = c.v; c.bk = dec ? .3 : Math.max(0, (c.bk || 0) - dta); brakeLights(c.car, c.bk > 0); }
+  if (jobs && jobs.J && jobs.J.runner) spinWheels(jobs.J.runner.car, jobs.J.runner.sp * dta);
   traffic.forEach((t, i) => {                                                   // scripted traffic loops along its lane
     if (t.path) { t.pos += t.speed * dt; if (!t.path.closed && t.pos > t.path.L) t.pos = 0; const a = t.path.at(t.pos); t.g.position.set(a.x, groundH(a.x, a.z), a.z); t.g.rotation.y = t.rz = a.yaw; moveCols[i].vx = a.fx * t.speed; moveCols[i].vz = a.fz * t.speed; }
     else {
@@ -2092,7 +2134,7 @@ let timeK = 1;                                                 // slow motion (t
 function frame(t) { const t0 = performance.now(); const dt_ = Math.min(clock.getDelta(), .05); if (!manual && !paused) { update(dt_ * timeK); if (!titleShown) showTitle(); } else if (paused) renderer.render(scene, camera); if (frameHook) frameHook(t, performance.now() - t0); requestAnimationFrame(frame); }
 syncSliders(); setView('drive'); requestAnimationFrame(frame);
 window.__DAVE = DAVE;
-window.__audio = () => audio; window.__radio = RADIO;
+window.__audio = () => audio; window.__zone = (v, x, z, sp) => zoneHit(v, x, z, sp); window.__loose = LOOSEP; window.__radio = RADIO;
 window.__city = { LOT, LOTCARS, hotwire, THREE_: THREE, makeCar: (k, c) => makeCar(k, c), get rob() { return rob; }, get crew() { return crew; }, get garage() { return garage; }, get jobs() { return jobs; }, spawnCar, vehs, GARX, doAction, actionPick, swapRide, get fcops() { return fcops; }, slam: () => doSlam(), slamPick: () => slamPick(), gps: routeTo, BRKS, missions, cops, DENV, CINE, cine, cineStop, titleShots, dstickIn, track, vehs, get ride() { return ride; }, CHARS, switchTo, SW, get cur() { return cur; }, get pilotP() { return pilot; }, world, game, rig, renderer, scene, camera, setView, demo, allCars, vehs, hero, victim, walkers, input, stickIn, foot, combat, TUNE, colliders, resetCar, interact, startPunch, nearestDoor, pilot, get drive() { return drive; }, get hmode() { return hmode; }, tick: update, step: physicsStep, polyOf: carPoly, sat, setManual: v => { manual = v; }, stats: () => ({ skCount, hits: drive ? drive.hits : 0, hardest: drive ? drive.hardest : 0 }), PF, q, resize, cityRoot: city.scene, instances, traffic, ai, ppl, cops, missions, sun, setFrameHook: f => { frameHook = f; }, upd };
 if (/[?&](hud|bench)=/.test(location.search)) import('./hud.js?v=' + (MAN['hud.js'] || '1')).then(m => m.start(window.__city, THREE)).catch(e => console.error('hud', e));
 </script>

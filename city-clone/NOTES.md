@@ -21,7 +21,25 @@ Tune panel for the car handling. Controls are touch (stick/pads) with keyboard f
 5. Test in headless Chromium with Playwright (software GL): load `?`/`#chinatown`, `window.__city.setManual(true)`, `tick(dt, draw=false)` for logic tests (drawing each frame is ~1 s), `step(dt)` = physics only. Scripted tests live only in the session scratchpad; rewrite from the hooks.
 6. Show the user before/after or concept-vs-ours sheets and animated GIFs captured with the stepped sim; commit and push to `main` after each round.
 
-## ROUND 70 BUILT (user, with two phone photos: hates the bird chirp, engine "not deep enough", Tesla's left tyres "stick out", cars look like they have "two sets of windows at different angles", could not do mission 2 as Aaron, "missions should be automatic progression")  READ FIRST after a compact
+## ROUND 71 BUILT (user picked from a quality-of-life list: wheels that turn + brake lights; "I hate the giant health bars over the car. I want more obvious modular damage. Smaller health bar at bottom of the screen. I play portrait mode")  READ FIRST after a compact
+
+THE USER PLAYS IN PORTRAIT (phone upright). Earlier notes saying "sideways" are out of date: check portrait first. They skipped "separate health per car / garage for any character" and "clean pause menu / full-screen install".
+- **Car models have parts now.** Both generators emit separate objects: `<name>_wheel_<F|M|R><L|R>` (origin at the hub, `r` prop), `<name>_bumper_F/_R`, `<name>_hood`, `<name>_trunk` (ordinary
+  sedans only), hinged at the cabin end. vehicles.py: all 27 kinds (hub faces got four dark slots so spin shows); hero_cars.py: Jeep, Tesla (`parts=` in SPECS groups extras by name prefix
+  `bumpF` / `bumpR` / `hood`), bike (`moto_wheel_F/R`). About +4 draw calls per car on screen (513 at the test spot).
+- **Viewer (index.html, block "round 71" above `CARENV`):** `makeCar` collects `car.wheels`, `car.parts`, `car.tailM`, `car.headM`, `car.zone {F,R,L,Rt}`. `spinWheels(car, dist, steer)`
+  (wheel rotation order YZX = steer, camber, spin) runs for the car you drive (steer follows the buttons, less lock at speed), traffic, police and a job's runner. `brakeLights(car, on)`:
+  tail lamps idle at `TAIL_IDLE` .28 (they used to glow salmon all the time), `TAIL_BRAKE` 2.4 on the brake / handbrake; traffic and police light up when they slow.
+- **Damage on the real parts:** `zoneHit(v, wx, wz, speed)` from `crashFx` picks nose / tail / left / right from where the crash landed (+1 above 5.5 m/s, +2 above 12.5). `poseParts`: level 1
+  bumper crooked; 2 bumper hanging, bonnet buckled (or boot popped), that end's lamps dead; 3 bumper falls off and stays in the road 40 s (`dropPart`, `LOOSEP`, `loosePartsStep`), bonnet
+  stands up or flies off above 47 km/h; sides: wheels lean. `matchDamage` keeps the look at least as bad as the shared health number says; `fixParts` on repair, `resetCar` and police
+  respawn. A wrecked police car loses its front bumper and its bonnet goes up. The old fake loose-bumper box only shows on a model without a real bumper. Smoke / fire / paint as before.
+- **Health bar:** the sprite bar and the big red numbers over the car are gone (`HPBAR` / `hitNum` no longer triggered). `#carhp` (five segments) and the on-foot `#hpbox` are one thin
+  strip fixed at the bottom centre between the controls (27 vw, 5-7 px tall). It still pulses on a hit.
+- Tests: `.work/dmg71.js` (portrait run), `dmgshot71.js` (showcase pictures `.work/r71/damage_parts.jpg`), `hud71.js` (`hud_portrait.jpg`); jobs66 (5 jobs), gar1, dave65, hot65, cop.js cc pass.
+- Seen, not fixed: on a 393 pt wide portrait screen the Jobs button touches the first portrait. `looseStep` / `loose` already exist for shoved cars: do not reuse those names.
+
+## ROUND 70 BUILT (user, with two phone photos: hates the bird chirp, engine "not deep enough", Tesla's left tyres "stick out", cars look like they have "two sets of windows at different angles", could not do mission 2 as Aaron, "missions should be automatic progression")
 
 The user DOES play with sound on now, and these photos were taken with the phone held UPRIGHT (portrait), so check both orientations.
 - **Bird chirps removed** (`chirp()` is no longer called; the far-off horn stays).

@@ -117,9 +117,16 @@ def car(kind, S):
         hd = bevel(box("hd", x + sd * .028, x + sd * .05, y0 + .08, y0 + .26, belt - .2, belt - .165, chrome if S["handles"] == "chrome" else dark), .006, 1, 30)
         d = join(f"{kind}_door_{tag}", [pn, hd, slab("dw", win, glass, sd)]); set_origin(d, (x, y1, 0)); d.parent = root; d["side"] = sd; d["max_open_deg"] = 62; d["tag"] = tag; doors.append(d)
     # ---- wheels, lights, trim, extras
-    for y, fr in ((ax[0], "F"), (ax[1], "R")):
-        for sd in (-1, 1): fixed += wheel("w", r, S["tw"], sd * (hw - S["tw"] / 2 - S.get("wheel_in", .02)), y, tire, rim, dark, S["spokes"], S["rim_r"], sd, S["wheel"])
-    fixed += S["extras"](dict(kind=kind, hw=hw, yf=yf, yr=yr, belt=belt, r=r, ax=ax, plan=plan, paint=paint, glass=glass, dark=dark, head=head, tail=tail, chrome=chrome, plate=plate, rim=rim, inner=inner))
+    for y, fr in ((ax[0], "F"), (ax[1], "R")):                   # round 71: each wheel is its own object (origin at the hub) so the page can spin and steer it
+        for sd in (-1, 1):
+            wx = sd * (hw - S["tw"] / 2 - S.get("wheel_in", .02)); w = join(f"{kind}_wheel_{fr}{'R' if sd > 0 else 'L'}", wheel("w", r, S["tw"], wx, y, tire, rim, dark, S["spokes"], S["rim_r"], sd, S["wheel"])); set_origin(w, (wx, y, r)); w.parent = root; w["r"] = r
+    ex = S["extras"](dict(kind=kind, hw=hw, yf=yf, yr=yr, belt=belt, r=r, ax=ax, plan=plan, paint=paint, glass=glass, dark=dark, head=head, tail=tail, chrome=chrome, plate=plate, rim=rim, inner=inner))
+    for part, keys in S.get("parts", {}).items():                # loose parts a crash can bend or knock off: <kind>_bumper_F / _bumper_R / _hood, each its own object
+        got = [o for o in ex if any(o.name.startswith(k) for k in keys)]; ex = [o for o in ex if o not in got]
+        if not got: continue
+        p = join(f"{kind}_{part}", got); bb = [p.matrix_world @ Vector(c) for c in p.bound_box]; lo = Vector((min(v.x for v in bb), min(v.y for v in bb), min(v.z for v in bb))); hi = Vector((max(v.x for v in bb), max(v.y for v in bb), max(v.z for v in bb)))
+        set_origin(p, (0, lo.y, hi.z) if part == "hood" else ((lo + hi) / 2)[:]); p.parent = root
+    fixed += ex
     b = join(kind + "_body", fixed); b.parent = root
     for tag, (sx, sy) in S["seats"].items(): empty(f"{kind}_seat_{tag}", root, (sx, sy, 0)); empty(f"{kind}_stand_{tag}", root, ((1 if tag[1] == "R" else -1) * S["stand"], sy, 0))
     root["door_tags"] = ",".join(sorted(S["doors"])); return root
@@ -132,11 +139,11 @@ def arch(name, r0, r1, x0, x1, y, z, m, a0=8, a1=172, n=14):     # a wheel-arch 
 def jeep_extras(c):
     hw, yf, yr, belt, r, ax, plan = c["hw"], c["yf"], c["yr"], c["belt"], c["r"], c["ax"], c["plan"]; o = []; nx = hw * plan(yf, 0)
     o.append(lamp("bumpF", -nx - .02, nx + .02, yf - .1, yf + .07, .36, .58, c["dark"], .03)); o.append(lamp("bumpR", -nx - .02, nx + .02, yr - .07, yr + .1, .38, .6, c["dark"], .03))
-    o.append(lamp("skid", -.5, .5, yf + .02, yf + .085, .3, .42, c["chrome"], .02))
+    o.append(lamp("bumpFskid", -.5, .5, yf + .02, yf + .085, .3, .42, c["chrome"], .02))
     o.append(lamp("grille", -.47, .47, yf - .02, yf + .028, .66, .98, c["paint"], .02))
     for i in range(7): x = -.39 + i * .13; o.append(box("slot", x - .038, x + .038, yf + .02, yf + .036, .7, .94, c["inner"]))
     for sd in (-1, 1):
-        o.append(lamp("head", sd * .52, sd * .86, yf - .03, yf + .03, .74, .94, c["head"], .03)); o.append(lamp("drl", sd * .5, sd * .88, yf - .03, yf + .026, .66, .7, c["chrome"], .008)); o.append(lamp("fog", sd * .62, sd * .8, yf + .04, yf + .08, .42, .52, c["head"], .02))
+        o.append(lamp("head", sd * .52, sd * .86, yf - .03, yf + .03, .74, .94, c["head"], .03)); o.append(lamp("drl", sd * .5, sd * .88, yf - .03, yf + .026, .66, .7, c["chrome"], .008)); o.append(lamp("bumpFfog", sd * .62, sd * .8, yf + .04, yf + .08, .42, .52, c["head"], .02))
         o.append(lamp("tail", sd * (nx - .2), sd * (nx + .012), yr - .03, yr + .04, .78, 1.12, c["tail"], .02)); o.append(lamp("rev", sd * (nx - .2), sd * (nx + .008), yr - .028, yr + .03, .68, .76, c["plate"], .01))
         for y in ax: o.append(arch("flare", r + .05, r + .17, sd * (hw - .06), sd * (hw + .055), y, r + .01, c["dark"]))
         o.append(lamp("sill", sd * (hw - .04), sd * (hw + .05), ax[1] + r + .16, ax[0] - r - .16, .3, .42, c["dark"], .02))
@@ -145,12 +152,13 @@ def jeep_extras(c):
         for y in (-1.8, -.05): o.append(box("foot", sd * .74 - .03, sd * .74 + .03, y - .05, y + .05, 1.78, 1.84, c["dark"]))
     for y in (-1.55, -.3): o.append(lamp("xbar", -.78, .78, y - .03, y + .03, 1.86, 1.895, c["dark"], .01))
     o.append(box("plateR", -.26, .26, yr - .012, yr + .02, .82, .96, c["plate"])); o.append(lamp("glassR", -.72, .72, yr - .005, yr + .03, 1.12, 1.62, c["glass"], .02)); o.append(lamp("handleR", -.2, .2, yr - .02, yr + .02, 1.0, 1.05, c["dark"], .01))
-    o.append(lamp("hoodbulge", -.42, .42, .95, 2.2, 1.0, 1.06, c["paint"], .025)); o.append(lamp("exh", .45, .55, yr - .08, yr + .1, .3, .37, c["chrome"], .02))
+    hd = prism("hoodpanel", [(.98, 1.05), (2.24, 1.002), (2.24, 1.03), (.98, 1.078)], -.8, .8, c["paint"], fx=plan); o.append(smooth(bevel(hd, .012, 2, 30))); o.append(lamp("hoodbulge", -.4, .4, 1.05, 2.15, 1.03, 1.085, c["paint"], .025)); o.append(lamp("exh", .45, .55, yr - .08, yr + .1, .3, .37, c["chrome"], .02))
     return o
 def tesla_extras(c):
     hw, yf, yr, belt, r, ax, plan = c["hw"], c["yf"], c["yr"], c["belt"], c["r"], c["ax"], c["plan"]; o = []; nx = hw * plan(yf, 0); rx = hw * plan(yr, 0)
-    o.append(lamp("intake", -.62, .62, yf - .06, yf + .012, .25, .37, c["inner"], .03)); o.append(lamp("nosechrome", -.1, .1, yf - .03, yf + .012, .6, .625, c["chrome"], .006)); o.append(lamp("split", -nx + .04, nx - .04, yf - .12, yf + .03, .17, .21, c["dark"], .012))
-    o.append(lamp("diff", -rx + .1, rx - .1, yr - .02, yr + .1, .2, .36, c["dark"], .03)); o.append(lamp("lip", -.62, .62, yr + .02, yr + .16, .985, 1.012, c["paint"], .01))
+    hd = prism("hoodpanel", [(1.02, .928), (1.5, .892), (2.0, .822), (2.2, .748), (2.2, .772), (2.0, .846), (1.5, .916), (1.02, .952)], -.74, .74, c["paint"], fx=plan); o.append(smooth(bevel(hd, .01, 2, 30)))
+    o.append(lamp("bumpFlow", -nx + .02, nx - .02, yf - .1, yf + .02, .22, .44, c["paint"], .035)); o.append(lamp("bumpFintake", -.62, .62, yf - .06, yf + .03, .25, .37, c["inner"], .03)); o.append(lamp("nosechrome", -.1, .1, yf - .03, yf + .012, .6, .625, c["chrome"], .006)); o.append(lamp("bumpFsplit", -nx + .04, nx - .04, yf - .12, yf + .04, .17, .21, c["dark"], .012))
+    o.append(lamp("bumpRdiff", -rx + .1, rx - .1, yr - .03, yr + .1, .2, .36, c["dark"], .03)); o.append(lamp("bumpRlow", -rx + .02, rx - .02, yr - .02, yr + .1, .34, .5, c["paint"], .035)); o.append(lamp("lip", -.62, .62, yr + .02, yr + .16, .985, 1.012, c["paint"], .01))
     o.append(lamp("tailbar", -.5, .5, yr - .012, yr + .03, .82, .845, c["tail"], .008)); o.append(box("plateR", -.26, .26, yr - .012, yr + .02, .58, .7, c["plate"]))
     for sd in (-1, 1):
         hl = lamp("head", sd * .4, sd * (nx - .03), yf - .26, yf - .1, .7, .765, c["head"], .025); cx = sd * (.4 + nx - .03) / 2; cy = yf - .18; hl.data.transform(Matrix.Translation((cx, cy, 0)) @ Matrix.Rotation(sd * -.38, 4, "Z") @ Matrix.Translation((-cx, -cy, 0))); o.append(hl)
@@ -168,7 +176,7 @@ SPECS = {
    fixed_glass=[[(-2.24, 1.1), (-1.3, 1.1), (-1.3, 1.67), (-2.22, 1.67)]], roof=(-2.3, .5, 1.72, 1.8, .84), roof_mat="paint_jeep",
    doors={"FL": (-.16, .88, .44, [(-.1, 1.1), (.74, 1.1), (.44, 1.67), (-.12, 1.67)]), "FR": (-.16, .88, .44, [(-.1, 1.1), (.74, 1.1), (.44, 1.67), (-.12, 1.67)]),
           "RL": (-1.21, -.18, .44, [(-1.14, 1.1), (-.26, 1.1), (-.28, 1.67), (-1.15, 1.67)]), "RR": (-1.21, -.18, .44, [(-1.14, 1.1), (-.26, 1.1), (-.28, 1.67), (-1.15, 1.67)])},
-   seats={"FL": (-.42, .28), "FR": (.42, .28), "RL": (-.42, -.72), "RR": (.42, -.72)}, stand=1.45, extras=jeep_extras),
+   seats={"FL": (-.42, .28), "FR": (.42, .28), "RL": (-.42, -.72), "RR": (.42, -.72)}, stand=1.45, extras=jeep_extras, parts={"bumper_F": ["bumpF"], "bumper_R": ["bumpR"], "hood": ["hood"]}),
  "tesla": dict(dims=[4.74, 1.95, 2.86], r=.35, tw=.26, belt=.95, ztop=1.44, tumble=.8, inset=.04, bevel=.085, taper=(.09, .025, 1.55), wheel_in=.05, paint="#0d0e10", paint_name="gloss_tesla_black", rim="#9299a1", spokes=10, rim_r=.74, wheel="disc", handles="chrome", glass="#07090c",
    low=[(-2.3, .4), (-2.37, .58), (-2.36, .9), (-2.2, 1.0), (-1.4, .98), (.9, .93), (1.5, .89), (2.0, .82), (2.27, .72), (2.36, .58), (2.37, .42), (2.26, .2), (-2.2, .2)],
    green=[(.98, .9), (.2, 1.4), (-.4, 1.44), (-1.15, 1.37), (-2.1, .98), (-2.15, .92)],
@@ -176,7 +184,7 @@ SPECS = {
    fixed_glass=[[(-1.85, 1.0), (-1.27, 1.0), (-1.27, 1.28), (-1.5, 1.2)]],
    doors={"FL": (-.15, .92, .3, [(-.1, 1.0), (.8, 1.0), (.24, 1.36), (-.13, 1.39)]), "FR": (-.15, .92, .3, [(-.1, 1.0), (.8, 1.0), (.24, 1.36), (-.13, 1.39)]),
           "RL": (-1.19, -.17, .3, [(-1.13, 1.0), (-.24, 1.0), (-.26, 1.39), (-1.1, 1.32)]), "RR": (-1.19, -.17, .3, [(-1.13, 1.0), (-.24, 1.0), (-.26, 1.39), (-1.1, 1.32)])},
-   seats={"FL": (-.4, .2), "FR": (.4, .2), "RL": (-.4, -.75), "RR": (.4, -.75)}, stand=1.5, extras=tesla_extras),
+   seats={"FL": (-.4, .2), "FR": (.4, .2), "RL": (-.4, -.75), "RR": (.4, -.75)}, stand=1.5, extras=tesla_extras, parts={"bumper_F": ["bumpF"], "bumper_R": ["bumpR"], "hood": ["hood"]}),
 }
 
 def moto():
@@ -184,13 +192,15 @@ def moto():
     kind = "moto"; paint = mat("gloss_moto_green", "#2bcf12", rough=.22, metal=.3); dark = mat("trim_dark_moto", "#121315", rough=.55); inner = mat("interior_moto", "#0b0c0e", rough=.9); tire = mat("tire_moto", "#0c0c0d", rough=.85)
     alloy = mat("gloss_rim_moto", "#b9c0c8", rough=.22, metal=.9); chrome = mat("gloss_chrome_moto", "#d5d9de", rough=.1, metal=1); glass = mat("gloss_glass_moto", "#0a0e12", rough=.06, metal=.6); seatm = mat("seat_moto", "#17181b", rough=.8)
     head = mat("headlight_moto", "#fff6dc", rough=.2, emit=2.4); tail = mat("taillight_moto", "#b80806", rough=.3, emit=.45); plate = mat("plate_moto", "#e8e6da", rough=.5); engine = mat("gloss_moto_engine", "#3a3e44", rough=.35, metal=.8)
-    root = empty(kind, None, (0, 0, 0)); root["dims"] = [2.17, .7, 1.51]; root["car_kind"] = kind; o = []; R = .33; AX = (.755, -.755)
+    root = empty(kind, None, (0, 0, 0)); root["dims"] = [2.17, .7, 1.51]; root["car_kind"] = kind; R = .33; AX = (.755, -.755)
     def shaped(name, pts, hwid, m, bw, fx=None, cuts=1):
         p = prism(name, pts, -hwid, hwid, m); bm = bmesh.new(); bm.from_mesh(p.data); bmesh.ops.subdivide_edges(bm, edges=[e for e in bm.edges if abs(e.verts[0].co.x - e.verts[1].co.x) > .05], cuts=cuts); bm.to_mesh(p.data); bm.free()
         if fx:
             for v in p.data.vertices: v.co.x *= fx(v.co.y, v.co.z)
         return smooth(bevel(p, bw, 3, 30), 40)
-    for y, w in ((AX[0], .12), (AX[1], .17)):                     # wheels: round tyres, a spoked alloy on both sides, a brake disc at the front
+    WH = {}
+    for y, w in ((AX[0], .12), (AX[1], .17)):                     # wheels: round tyres, a spoked alloy on both sides, a brake disc at the front (round 71: each wheel its own object, so it spins)
+        o = WH.setdefault(y, [])
         o.append(smooth(bevel(cyl("tyre", R, -w / 2, w / 2, y, R, tire, 36), .048, 4, 60), 60))
         for sd in (-1, 1):
             xo = sd * (w / 2 - .012); o.append(cyl("well", R * .66, xo - sd * .02, xo + sd * .003, y, R, dark, 24)); o.append(bevel(cyl("ring", R * .66, xo - sd * .012, xo + sd * .014, y, R, alloy, 24), .006, 1, 60))
@@ -198,6 +208,8 @@ def moto():
                 sp = box("sp", xo, xo + sd * .016, -.022, .022, .02, R * .64, alloy); sp.data.transform(Matrix.Rotation(2 * math.pi * k / 5 + .3, 4, "X")); sp.data.transform(Matrix.Translation((0, y, R))); o.append(sp)
             o.append(cyl("hub", .05, xo, xo + sd * .03, y, R, alloy, 12))
             if y > 0: o.append(cyl("disc", .15, xo + sd * .018, xo + sd * .026, y, R, chrome, 20))
+    for y, parts in WH.items(): wj = join("moto_wheel_" + ("F" if y > 0 else "R"), parts); set_origin(wj, (0, y, R)); wj.parent = root; wj["r"] = R
+    o = []
     o.append(arch("fender", R + .02, R + .05, -.075, .075, AX[0], R, paint, 25, 150, 12))
     for sd in (-1, 1):                                              # fork legs and swingarm
         o.append(smooth(bevel(prism("fork", [(.725, .3), (.785, .3), (.47, 1.0), (.41, 1.0)], sd * .1, sd * .15, alloy), .012, 2, 30)))
