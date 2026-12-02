@@ -21,7 +21,49 @@ Tune panel for the car handling. Controls are touch (stick/pads) with keyboard f
 5. Test in headless Chromium with Playwright (software GL): load `?`/`#chinatown`, `window.__city.setManual(true)`, `tick(dt, draw=false)` for logic tests (drawing each frame is ~1 s), `step(dt)` = physics only. Scripted tests live only in the session scratchpad; rewrite from the hooks.
 6. Show the user before/after or concept-vs-ours sheets and animated GIFs captured with the stepped sim; commit and push to `main` after each round.
 
-## ROUND 63b: sideways-phone fixes found while taking the ten mission pictures (READ FIRST after a compact)
+## ROUND 64 AUDIT (planning only, NOTHING BUILT; user: "Needs a lot of polish... is it possible to lose the police? ... is the game designed to work the way you asked the player to play?")  READ FIRST after a compact
+
+The user asked for an honest check of the ten jobs against what the systems really do. Measured with robot drives (`.work/audit64.js`,
+`audit64_place.py`, `audit64_spots.js`; picture `.work/r64/placement.jpg`). No game file was changed. Waiting for the user's go and their pick on
+how losing the police should work.
+
+**Losing the police by driving does not work.** A star drops only after 28 s with no police car within 50 m (`POL.loseAfter`, `seen = d < 50`).
+New cars are placed 45-85 m from you every 1.2 s, scored to land AHEAD of your direction of travel, and one left 170 m behind is removed and
+re-placed. Robot results, 200 s each, from the 7-Eleven: best "unseen" stretch was 1.6 s (1 star), 1.9 s (2), 6.7 s (3), 4.1 s (2 stars in the
+Vortex at 145 km/h). Stars only ever dropped by wrecking a police car or by being busted. What does work today: wrecking (`wreckNeed
+[0,1,2,4,6]`: 2 stars = 3 wrecks in all, 3 stars = 7) or a respray, but the garage menu is closed while any job runs (`D.busy()`) and with a cop
+within 45 m. The game never says any of this. Also seen: sitting still in the 7-Eleven car park for 3 min at 1-3 stars = never arrested, never
+free (free-roam arrest needs a cop touching your bumper; the pull-over ladder only runs in the Dave mission). At 1 star the single cop wrecked
+itself on the test car within 3 s, twice, which cleared the star.
+
+**Job by job (ask vs what the game supports):**
+- 2 Slush Fund: "lose the police" at 2 stars = really "wreck 3 police cars". Broken ask.
+- 3 Repo Man: works (deliver step is not the garage menu; police vanish on arrival). Untuned.
+- 4 Special Delivery: clock is straight-line x1.25 / 10.5 m/s + 15 = 166 s; real route 1,722 m; the robot hit 6 of 8 stops in 65 s. Far too loose.
+  The mail truck spawns at [228,588] half inside a parked car, across the aisle.
+- 5 Pharmacy Run: works; 3 locked stars home (267 m route). Robot reached the house in 20 s at 51 % health and was caught on the last 40 m.
+- 6 Ice Cold: stopping takes ~8 rams / 28 s once you reach it; the first full-speed ram cost 52 % of the car. BUT `runnerLose 260 m for 14 s`
+  runs from the first second: start the job more than 260 m from [430,620] and it fails "It got away" before you can do anything.
+- 7 Fleet Week: after 5 wrecks the last step is "Now lose them" at 3 stars = 7 more wrecks.
+- 8 Getaway Driver: works on paper. Police chase Aaron from second one although the story says they are on Marc; Marc just stands at the door.
+- 9 Decoy: bike, 4 locked stars, 420 m by road then 110 m off the road graph up Trash Mountain (a dirt spiral the GPS does not know). The bike
+  test at 4 stars lasted 13 s. Likely far too hard.
+- 10 The Truck: card says "Slam, rockets and EMP hit harder" but rockets and EMP only affect police cars, and the launcher is not even up at
+  0 stars. 14 rams. Same "got away" rule as job 6. 24 s hold at 4 stars while a stopped car = arrest.
+- All: busted or wasted restarts the whole job.
+
+**Placement:** every destination ring is 28-41 m from the nearest street in the graph (shop fronts, a lawn), so the GPS line stops short; the
+7-Eleven ring centre is 0.4 m from a parked car; `RESPAWN` in index.html is old-map pixels (`PX2M([930,600])` etc.), which lands off the arcade
+map and snaps to the 1 St sidewalk in the far corner (~103,54 and ~146,54), about 420 m from home, on foot, car left behind. The arcade map
+has its own `Police` (570,487) and `City Hall` (387,489.5) landmarks that are not used.
+
+**Proposed order (told to the user):** A. make losing the police real (one dial): no new cars ahead of you once out of sight, a search area on
+the minimap, stars blink then drop, respray at Maaco works during jobs, and the objective text says how. B. fix the asks (job 7 ending, job 10
+text or make rockets / EMP hurt the truck, runner rule starts when you first get close, mail clock from the real route, retry from the last
+step). C. placement (rings to the curb, clear job stalls, respawn at the Police station / City Hall). D. staging of 8, 9, 10, then a person
+plays it.
+
+## ROUND 63b: sideways-phone fixes found while taking the ten mission pictures
 - The user plays with the phone held sideways (landscape, about 844 x 390). Three things were broken there and are fixed; ALWAYS check new screens at 844 x 390 and 740 x 360 as well as portrait (`.work/land.js`, `landcar.js`, `pick.js`):
   1. At speed the player's car slid off the BOTTOM of the screen (16 m look-ahead + speed look-ahead; a landscape view shows little ground below the middle). `AK` in the camera code now cuts the look-ahead when `camera.aspect > 1` so the car sits 55-75 % of the way down; the camera also aims at the car's own ground height there (on Trash Mountain it sank under the edge). Portrait is unchanged (car at 80 %).
   2. Dave's opening: the "Who's going?" picker was below the bottom of the screen (the phone panel was 440 px tall from y 96), so the mission could not be started sideways. The phone panel is now wider and capped to the screen height in landscape (dave.js CSS).
