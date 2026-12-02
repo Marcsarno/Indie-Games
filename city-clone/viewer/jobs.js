@@ -51,9 +51,9 @@ export function createJobs(D) {
   const css = document.createElement('style'); css.textContent = `
 #b-jobs { position: fixed; z-index: 3; left: calc(max(16px, env(safe-area-inset-left, 0px)) + 56px); top: calc(12px + env(safe-area-inset-top, 0px)); height: 46px; padding: 0 14px; border-radius: 10px; border: 2px solid #ffd23f; background: rgba(10, 14, 22, .8); color: #ffd23f; font: 700 15px/1 var(--display, system-ui); letter-spacing: .1em; }
 #b-jobs[hidden] { display: none; } #b-jobs.new { background: #ffd23f; color: #111; }
-#jobchip { position: fixed; z-index: 4; left: 50%; transform: translateX(-50%); bottom: calc(10px + env(safe-area-inset-bottom, 0px)); max-width: min(46vw, 420px); padding: 7px 14px 8px; border-radius: 12px; background: rgba(8, 11, 16, .82); color: #fff; text-align: center; pointer-events: none; font: 600 15px/1.2 var(--display, system-ui); letter-spacing: .03em; }
+#jobchip { position: fixed; z-index: 4; left: 50%; transform: translateX(-50%); top: calc(60px + env(safe-area-inset-top, 0px)); max-width: min(46vw, 420px); padding: 7px 14px 8px; border-radius: 12px; background: rgba(8, 11, 16, .82); color: #fff; text-align: center; pointer-events: none; font: 600 15px/1.2 var(--display, system-ui); letter-spacing: .03em; }
 #jobchip[hidden] { display: none; } #jobchip b { display: block; font: 700 11px/1.3 var(--display, system-ui); letter-spacing: .14em; color: #ffd23f; text-transform: uppercase; } #jobchip em { display: block; font: 500 12px/1.25 var(--display, system-ui); font-style: normal; color: #c9ccd1; } #jobchip i { font-style: normal; color: #8dff8d; font-variant-numeric: tabular-nums; margin-left: 8px; } #jobchip i.low { color: #ff6a55; }
-@media (orientation: portrait) { #jobchip { bottom: auto; top: calc(96px + env(safe-area-inset-top, 0px)); max-width: 80vw; } }
+@media (orientation: portrait) { #jobchip { top: calc(96px + env(safe-area-inset-top, 0px)); max-width: 80vw; } }
 #jobs { position: fixed; inset: 0; z-index: 41; display: flex; flex-direction: column; background: rgba(8, 11, 16, .94); color: #f2efe6; font: 500 16px/1.25 var(--display, system-ui); padding: max(10px, env(safe-area-inset-top, 0px)) max(14px, env(safe-area-inset-right, 0px)) max(10px, env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px)); }
 #jobs[hidden] { display: none; } #jobs .jh { display: flex; align-items: center; } #jobs h2 { flex: 1; margin: 0; font: 700 26px/1 var(--display, system-ui); letter-spacing: .08em; }
 #jobs .jx { width: 46px; height: 46px; border-radius: 50%; border: 2px solid #f2efe6; background: none; color: #f2efe6; font: 700 20px/1 system-ui; }
@@ -92,7 +92,7 @@ export function createJobs(D) {
   // ---------- running a job ----------
   let J = null;                                     // { job, i, t (step time), T (countdown or null), st (per-step state), runner, cars: [names], failed }
   const cur = () => (J ? J.job.steps[J.i] : null);
-  function say(txt, sub, extra) { chip.hidden = !txt; if (txt) chip.innerHTML = `<b>${J.job.n}. ${J.job.name}</b>${txt}${extra || ''}${sub ? `<em>${sub}</em>` : ''}`; }
+  function say(txt, sub, extra) { chip.hidden = !txt; document.body.classList.toggle('jobon', !!txt); if (txt) chip.innerHTML = `<b>${J.job.n}. ${J.job.name}</b>${txt}${extra || ''}${sub ? `<em>${sub}</em>` : ''}`; }
   function enter() {
     const s = cur(); if (!s) return pass(); J.t = 0; J.st = {}; J.T = s.time || null; J.said = '';
     if (s.t === 'call') { s.fn(J); J.i++; return enter(); }
@@ -137,7 +137,7 @@ export function createJobs(D) {
     const key = s.txt + '|' + extra; if (key !== J.said) { J.said = key; say(s.txt, s.sub, extra); }
     if (done_) { J.i++; enter(); }
   }
-  function cleanup() { if (!J) return; killRunner(J.runner); J.runner = null; for (const n of J.cars) D.removeCar(n); cops.lock(false); if (cops.force) cops.force(0); mark(null); chip.hidden = true; }
+  function cleanup() { if (!J) return; killRunner(J.runner); J.runner = null; for (const n of J.cars) D.removeCar(n); cops.lock(false); if (cops.force) cops.force(0); mark(null); chip.hidden = true; document.body.classList.remove('jobon'); }
   function showCard(html, buttons) { const c = card.firstChild; c.innerHTML = html + '<div class="row"></div>'; const row = c.querySelector('.row'); for (const [label, cls, fn] of buttons) { const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.addEventListener('click', () => { card.hidden = true; D.pause(false); fn(); }); row.appendChild(b); } card.hidden = false; D.pause(true); }
   function fail(why) { if (!J || J.failed) return; J.failed = true; const job = J.job; cleanup(); cops.clear(); if (J.job.keep) D.crewHome();
     const go = () => showCard(`<small>Job ${job.n}</small><h3 class="bad">MISSION FAILED</h3><p>${why}.</p>`, [['Quit', 'alt', () => { J = null; }], ['Retry', '', () => { J = null; start(job.id, true); }]]);

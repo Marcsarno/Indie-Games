@@ -21,7 +21,14 @@ Tune panel for the car handling. Controls are touch (stick/pads) with keyboard f
 5. Test in headless Chromium with Playwright (software GL): load `?`/`#chinatown`, `window.__city.setManual(true)`, `tick(dt, draw=false)` for logic tests (drawing each frame is ~1 s), `step(dt)` = physics only. Scripted tests live only in the session scratchpad; rewrite from the hooks.
 6. Show the user before/after or concept-vs-ours sheets and animated GIFs captured with the stepped sim; commit and push to `main` after each round.
 
-## PHASE 4 BUILT (user: "Continue"): the ten jobs (READ FIRST after a compact)
+## ROUND 63b: sideways-phone fixes found while taking the ten mission pictures (READ FIRST after a compact)
+- The user plays with the phone held sideways (landscape, about 844 x 390). Three things were broken there and are fixed; ALWAYS check new screens at 844 x 390 and 740 x 360 as well as portrait (`.work/land.js`, `landcar.js`, `pick.js`):
+  1. At speed the player's car slid off the BOTTOM of the screen (16 m look-ahead + speed look-ahead; a landscape view shows little ground below the middle). `AK` in the camera code now cuts the look-ahead when `camera.aspect > 1` so the car sits 55-75 % of the way down; the camera also aims at the car's own ground height there (on Trash Mountain it sank under the edge). Portrait is unchanged (car at 80 %).
+  2. Dave's opening: the "Who's going?" picker was below the bottom of the screen (the phone panel was 440 px tall from y 96), so the mission could not be started sideways. The phone panel is now wider and capped to the screen height in landscape (dave.js CSS).
+  3. Objective text: Dave's chip (`#mission`) sat on top of the minimap, and the new job chip covered the car. Both now sit top centre under the portraits in landscape; while a job chip shows (`body.jobon`) the robbery hint, register bar and police caption move down.
+- `.work/shots10.js [ids]` takes one camera-true picture of each of the ten jobs (pictures: `.work/r63/missions_1_6.jpg`, `missions_7_10.jpg`). In test scripts, getting out of a car needs awaited ticks (the door animation runs on promises).
+
+## PHASE 4 BUILT (user: "Continue"): the ten jobs
 - All four phases of the round 60 plan are now built. Nothing in phases 1b-4 has been played by a person yet: the next round should be the user's play feedback (police pressure, hold-up feel, prices, job difficulty, Jump as the default action).
 - `viewer/jobs.js` (`createJobs`, the `JOBS` array near the top is the whole script of every job; `JOBT` constants). World `arcade` only (needs shops, crew, garage, home). `window.__city.jobs` (`start(id, quiet)`, `skip()`, `J`, `cur`, `done`).
   - JOBS button top left (hidden during a job / the Dave mission) -> list -> intro card -> Start. Jobs unlock in order; a finished one replays for 25 % of the pay. Done list in localStorage `gtcc-jobs-arcade`. Once Dave is done the game no longer starts his intro on load.

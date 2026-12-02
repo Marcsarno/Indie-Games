@@ -96,6 +96,8 @@ body.cine .hud, body.cine #chars, body.cine #mission, body.cine #place, body.cin
 @media (orientation: landscape) and (max-height: 520px) {      /* phase 2: a phone held sideways is short, so the map, speed and street name move to the left edge and the action button gets the right edge to itself */
   #minibox { position: fixed; left: max(16px, env(safe-area-inset-left, 0px)); top: calc(66px + env(safe-area-inset-top, 0px)); }
   #spd, #roadnow { position: fixed; left: calc(max(16px, env(safe-area-inset-left, 0px)) + 116px); text-align: left; } #spd { top: calc(86px + env(safe-area-inset-top, 0px)); } #roadnow { top: calc(106px + env(safe-area-inset-top, 0px)); margin: 0; }
+  body #mission { left: 50% !important; transform: translateX(-50%) !important; margin-top: 0; top: calc(60px + env(safe-area-inset-top, 0px)); max-width: 46vw; }      /* round 63: the objective sits under the portraits, clear of the map (left) and of your car (lower middle) */
+  body.jobon #robhint { top: calc(17% + 48px); } body.jobon #robbar { top: calc(17% + 78px); } body.jobon #copline { top: calc(27% + 62px); }
 }      /* phase 1b: gone from the screen (keys still work) */
 .cr .r2 { justify-content: flex-end; }
 #b-slam { width: 88px; height: 88px; font-size: 16px; border: 3px solid #ff5a3a; opacity: .5; background: conic-gradient(rgba(255, 59, 42, .4) var(--p, 100%), rgba(10, 14, 22, .85) 0); margin-bottom: 4px; }
@@ -1953,7 +1955,8 @@ function update(dt, draw = true) {
   if (hmode === 'foot') { fx = foot.x; fz = foot.z; fvx = foot.vx; fvz = foot.vz; la = .3; } else if (drive) { fx = drive.rx ?? drive.x; fz = drive.rz ?? drive.z; fvx = drive.vx; fvz = drive.vz; } else { fx = pilot.root.position.x; fz = pilot.root.position.z; }
   placeStep(dt, fx, -fz);
   roamStep(dta); switchStep(dt); if (CINE.shots) cineStep(dt); else if (CAMHOLD.on) { rig.tx = CAMHOLD.x; rig.tz = CAMHOLD.z; rig.yaw = CAMHOLD.yaw; rig.pitch = CAMHOLD.pitch; rig.dist = CAMHOLD.dist; }
-  const CAM_AHEAD = CCW && hmode === 'driving' && drive ? 16 : 0;         // round 44 (user: on the new map the camera doesn't show enough of where you're going): aim 16 m ahead of the car
+  const AK = (() => { if (!(camera.aspect > 1 && hmode === 'driving' && drive)) return 1; const pr = rad(rig.pitch - (CCW ? 7 : 0)), hf = rad(camera.fov / 2), maxA = rig.dist * (Math.cos(pr) - Math.sin(pr) / Math.tan(pr + hf * .5)); return Math.min(1, maxA / ((CCW ? 16 : 0) + Math.hypot(fvx, fvz) * la + .01)); })(); la *= AK;      // round 63: a sideways phone sees much less road below the middle of the screen, so the look-ahead is cut until the car sits about three quarters of the way down (it used to slide off the bottom at speed)
+  const CAM_AHEAD = (CCW && hmode === 'driving' && drive ? 16 : 0) * AK;         // round 44 (user: on the new map the camera doesn't show enough of where you're going): aim 16 m ahead of the car
   if (CAM_AHEAD) { fx += -Math.sin(drive.th) * CAM_AHEAD; fz += -Math.cos(drive.th) * CAM_AHEAD; }
   if (playView && !SW.on && !CINE.shots && !CAMHOLD.on) { const ck = 1 - Math.exp(-TUNE.camFollow * dt); rig.tx += (fx + fvx * la - rig.tx) * ck; rig.tz += (fz + fvz * la - rig.tz) * ck; }
   if (upd.bench) { rig.tx = upd.bench.x; rig.tz = upd.bench.z; }                 // ?bench=1 drives the camera on a fixed path
@@ -1974,7 +1977,7 @@ function update(dt, draw = true) {
     const yk = upd.yawK || 1; upd.yawK = 1; const cap = rad(TUNE.yawCap) * yk * dt; rig.yaw = wrapA(rig.yaw + clamp(wrapA(ty - rig.yaw) * (1 - Math.exp(-TUNE.yawRate * yk * dt)), -cap, cap)); }
   const p = (rig.pitch - (CCW && rig.mode === 'drive' && playView && !CINE.shots && !SW.on ? 7 : 0)) * Math.PI / 180, slamK = (() => { const u = (performance.now() - slamCam.t0) / SLAM.ms; return u >= 0 && u < 1 ? Math.sin(Math.PI * Math.min(1, u * 1.6) ** .7) : 0; })(), footK = (upd.footK = (upd.footK || 1) + ((CCW && hmode === 'foot' && playView && !CINE.shots && !SW.on && !(rob && rob.inside) ? .72 : 1) - (upd.footK || 1)) * Math.min(1, dt * 3)), dist = rig.dist * (1 + upd.speedZoom) * (1 - .42 * slamK) * footK;      // phase 2: on foot outdoors the camera comes a bit closer (people were tiny at the driving distance)   // (slam: the camera leans in) new map: a little flatter so you see further up the road
   rig.shake = Math.max(0, rig.shake - dt * 2.2); const sh = rig.shake * rig.shake * 1.1;
-  upd.gy = (upd.gy || 0) + (groundH(rig.tx, rig.tz) - (upd.gy || 0)) * Math.min(1, dt * 4);
+  upd.gy = (upd.gy || 0) + ((camera.aspect > 1 && hmode === 'driving' && drive && playView && !CINE.shots && !SW.on ? groundH(drive.x, drive.z) : groundH(rig.tx, rig.tz)) - (upd.gy || 0)) * Math.min(1, dt * 4);      // sideways phone: aim at the car's own height, so on a hill it does not sink under the bottom edge
   camera.position.set(rig.tx + Math.sin(rig.yaw) * Math.cos(p) * dist + (Math.random() - .5) * sh, upd.gy + Math.sin(p) * dist + (Math.random() - .5) * sh * .5, rig.tz + Math.cos(rig.yaw) * Math.cos(p) * dist + (Math.random() - .5) * sh); camera.lookAt(rig.tx, upd.gy, rig.tz);
   placeSun(rig.tx, 0, rig.tz);
   if (game.hp <= .01 && !respawning) { if (missions && missions.intercept && missions.intercept('wasted')) game.hp = 1; else { game.money = Math.max(0, game.money - 100); if (rob) rob.lost(); respawn('wasted'); } } else if (!respawning) game.hp = Math.min(100, game.hp + dt * (CCW && hmode === 'driving' ? 0 : 1.2));      // phase 1: a car does not mend itself while you drive it      // check before regen (regen used to lift 0 and Wasted never fired)     // HUD
