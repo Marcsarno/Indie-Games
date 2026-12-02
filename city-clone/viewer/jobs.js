@@ -16,7 +16,7 @@ export function createJobs(D) {
   const JOBS = [
     { id: 'dave', n: 1, name: 'Groceries for Dave', from: 'Dave', text: 'Dave is hungry. Pick his groceries up at Publix and get them to his house.', pay: 0, dave: true },
     { id: 'slush', n: 2, name: 'Slush Fund', from: 'Chris', text: 'The 7-Eleven by my spot keeps a fat register. Walk in, pull the gun, keep it on the cashier. Then lose the cops.', pay: 800, as: 0, steps: [
-      { t: 'goto', at: out(S711), txt: 'Go to the 7-Eleven' }, { t: 'rob', shop: '711', txt: 'Hold up the 7-Eleven and take the bag' }, { t: 'leave', txt: 'Get out' }, { t: 'lose', txt: 'Lose the police to keep the cash' }] },
+      { t: 'goto', at: out(S711), txt: 'Go to the 7-Eleven' }, { t: 'rob', shop: '711', txt: 'Hold up the 7-Eleven and take the bag' }, { t: 'leave', txt: 'Get out' }, { t: 'lose', txt: 'Lose the police to keep the cash', sub: 'Get well away from them until the stars stop blinking. Or respray at Maaco' }] },
     { id: 'repo', n: 3, name: 'Repo Man', from: 'Aaron', text: 'A guy at the casino owes me. His blue muscle car is in the car park. Take it to Maaco in one piece.', pay: 1500, as: 0, steps: [
       { t: 'steal', name: 'job_muscle', kind: 'muscle', color: '#2a55c8', at: [226, 400, 180], txt: 'Take the blue muscle car at the casino' }, { t: 'call', fn: J => { D.setHp(100); cops.crime('job', 4); } },
       { t: 'deliver', name: 'job_muscle', at: MAACO, minHp: 45, txt: 'Drive it to Maaco. Keep it in one piece', sub: 'Car health must stay above 45%' }, { t: 'call', fn: () => { cops.clear(); } }] },
@@ -29,7 +29,7 @@ export function createJobs(D) {
     { id: 'ice', n: 6, name: 'Ice Cold', from: 'Chris', text: 'The ice cream guy has been skimming. He is out on his round. Run him off the road: ram him until the truck quits.', pay: 4000, as: 0, steps: [
       { t: 'runner', kind: 'icecream', color: '#f6f2ea', from: [430, 620], speed: 13, hp: 8, txt: 'Ram the ice cream truck until it stops' }] },
     { id: 'fleet', n: 7, name: 'Fleet Week', from: 'Aaron', text: 'They impounded my Tesla last month. Wreck five police cars. Slam them, shoot them, I do not care.', pay: 6000, as: 0, steps: [
-      { t: 'call', fn: () => { cops.crime('job', 8); } }, { t: 'wreck', n: 5, time: 240, stars: 3, txt: 'Wreck 5 police cars' }, { t: 'lose', txt: 'Now lose them' }] },
+      { t: 'call', fn: () => { cops.crime('job', 8); } }, { t: 'wreck', n: 5, time: 240, stars: 3, txt: 'Wreck 5 police cars' }, { t: 'lose', txt: 'Now lose them', sub: 'Get well away from them until the stars stop blinking. Or respray at Maaco' }] },
     { id: 'getaway', n: 8, name: 'Getaway Driver', from: 'Aaron', two: true, text: 'Two of us this time. You hit the McDonald\'s. When it goes loud I come and get you. You will be driving as me.', pay: 8000, as: 0, keep: true, steps: [
       { t: 'goto', at: out(SMCD), txt: 'Marc: go to the McDonald\'s' }, { t: 'rob', shop: 'mcd', txt: 'Marc: hold it up and take the bag' }, { t: 'leave', txt: 'Marc: get out' },
       { t: 'call', fn: () => { cops.crime('job', 8); cops.lock(true); banner('BOXED IN'); } }, { t: 'switch', to: 1, txt: 'They have Marc boxed in. Switching to Aaron' }, { t: 'ride', ride: 'hero_tesla', txt: 'Aaron: get in the Tesla' },

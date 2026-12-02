@@ -66,6 +66,7 @@ canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 .corner { top: calc(12px + env(safe-area-inset-top, 0px)); display: grid; justify-items: end; gap: 4px; z-index: 2; }
 #stars { display: flex; gap: 2px; font: 700 22px/1 var(--display); } #stars i { font-style: normal; color: rgba(255, 255, 255, .22); text-shadow: 0 1px 3px rgba(0, 0, 0, .7); }
 #stars i.on { color: #ffd23f; } #stars.flash i.on { animation: starflash .5s steps(2) infinite; } @keyframes starflash { 50% { color: rgba(255, 255, 255, .25); } }
+#losebar { display: flex; align-items: center; gap: 6px; font: 700 10px/1 var(--display); letter-spacing: .12em; color: #8dff8d; text-shadow: 0 1px 2px rgba(0, 0, 0, .8); } #losebar[hidden] { display: none; } #losebar span { width: 54px; height: 5px; border-radius: 3px; background: rgba(0, 0, 0, .55); overflow: hidden; } #losebar i { display: block; height: 100%; width: 0; background: #8dff8d; }
 #banner { position: fixed; left: 0; right: 0; top: 38%; text-align: center; font: 700 52px/1 var(--display); letter-spacing: .08em; color: #fff; text-shadow: 0 3px 10px rgba(0, 0, 0, .8); pointer-events: none; opacity: 0; transition: opacity .3s; z-index: 30; }
 #banner.show { opacity: 1; }
 #loot { font: 700 17px/1 var(--display); letter-spacing: .04em; color: #ffe14a; text-shadow: 0 1px 3px rgba(0, 0, 0, .8); font-variant-numeric: tabular-nums; } #loot[hidden] { display: none; }
@@ -189,7 +190,7 @@ body.cine #b-fire, body.cine #reticle, body.cine #b-jump { visibility: hidden; }
   <button class="btn" id="tunecopybtn">Copy settings + track results</button><textarea id="tunecopy" readonly hidden></textarea>
 </div>
 
-<div class="hud corner" id="corner"><div id="stars" aria-label="Wanted level"><i>★</i><i>★</i><i>★</i><i>★</i></div><div id="cash">$0</div><div id="loot" hidden></div><div class="hpbar" id="hpbox"><i id="hp"></i></div><div id="carhp" hidden aria-label="Car health"><svg viewBox="0 0 30 15"><path d="M2 10 L3 6.5 L8 6 L11 2.5 L20 2.5 L24 6 L28 7 L28.5 10 L26 10 A2.6 2.6 0 0 0 20.8 10 L10.2 10 A2.6 2.6 0 0 0 5 10 Z"/><circle cx="7.6" cy="10.6" r="2.1"/><circle cx="23.4" cy="10.6" r="2.1"/></svg><div class="segs"><i></i><i></i><i></i><i></i><i></i></div></div><div class="hpbar dmgbar" id="dmgbox" hidden><i id="dmg"></i></div><div class="mini" id="minibox"><canvas id="mini" width="200" height="200"></canvas><b id="mini-n">N</b></div><div id="spd"></div><div id="roadnow"><b id="rn-dir">N</b><span id="rn-road"></span></div></div>
+<div class="hud corner" id="corner"><div id="stars" aria-label="Wanted level"><i>★</i><i>★</i><i>★</i><i>★</i></div><div id="losebar" hidden><b>LOSING THEM</b><span><i></i></span></div><div id="cash">$0</div><div id="loot" hidden></div><div class="hpbar" id="hpbox"><i id="hp"></i></div><div id="carhp" hidden aria-label="Car health"><svg viewBox="0 0 30 15"><path d="M2 10 L3 6.5 L8 6 L11 2.5 L20 2.5 L24 6 L28 7 L28.5 10 L26 10 A2.6 2.6 0 0 0 20.8 10 L10.2 10 A2.6 2.6 0 0 0 5 10 Z"/><circle cx="7.6" cy="10.6" r="2.1"/><circle cx="23.4" cy="10.6" r="2.1"/></svg><div class="segs"><i></i><i></i><i></i><i></i><i></i></div></div><div class="hpbar dmgbar" id="dmgbox" hidden><i id="dmg"></i></div><div class="mini" id="minibox"><canvas id="mini" width="200" height="200"></canvas><b id="mini-n">N</b></div><div id="spd"></div><div id="roadnow"><b id="rn-dir">N</b><span id="rn-road"></span></div></div>
 <div class="hud pad" id="pad">
   <div class="cl"><button class="pb sm" id="b-unstick" style="display:none">Un-<br>stick</button><button class="pb" id="b-left" aria-label="Steer left"><i class="l"></i></button><button class="pb" id="b-right" aria-label="Steer right"><i class="r"></i></button><div class="stick" id="dstick" aria-label="Drive: direction and speed" hidden><div class="knob" id="dknob"></div></div></div>
   <div class="cr">
@@ -1266,7 +1267,7 @@ let bannerT = 0;
 let copLineT = 0;
 function copLine(text, radio) { const b = $('copline'); if (!b || !text) return; b.innerHTML = '<b>' + (radio ? 'RADIO' : 'POLICE') + '</b>'; b.appendChild(document.createTextNode(text)); b.classList.toggle('radio', !!radio); b.classList.add('show'); clearTimeout(copLineT); copLineT = setTimeout(() => b.classList.remove('show'), 2600); }      // round 59: what the cop just shouted, as a caption
 function banner(txt) { const b = $('banner'); b.textContent = txt; b.classList.add('show'); clearTimeout(bannerT); bannerT = setTimeout(() => b.classList.remove('show'), 1800); }
-function showStars(W) { const st = $('stars'); st.querySelectorAll('i').forEach((el, k) => el.classList.toggle('on', k < W.stars)); st.classList.toggle('flash', W.probation > 0); }
+function showStars(W) { const st = $('stars'); st.querySelectorAll('i').forEach((el, k) => el.classList.toggle('on', k < W.stars)); st.classList.toggle('flash', W.probation > 0 || !!W.losing); }
 function busted() { if (missions && missions.intercept && missions.intercept('busted')) return; if (rob) rob.lost(); game.money = Math.max(0, Math.round(game.money * .9)); respawn('busted'); }
 const PX2M = p => [(p[0] - 690) * .43, (p[1] - 545) * .43];     // reference-map pixel -> three (x, z)
 const RESPAWN = { wasted: [930, 600], busted: [1030, 600] };      // City Hall plaza / outside the police station
@@ -1695,7 +1696,7 @@ if (CCW && (world.garage || world.home) && cops) {
   garage = createGarage({ THREE, scene, world, game, groundH, banner: t => banner(t), say: (t, secs) => { if (rob) rob.say(t, secs); }, sound: k => robSound(k), rideKind: () => vehs.player.car.kind, swapRide, apply: o => Object.assign(GARX, o), noSave: () => noSave,
     paint: c => { for (const p of vehs.player.car.paint) { p.m.color.set(c); p.base.set(c); } }, carHp: () => game.hp, repair: () => { game.hp = 100; const c = vehs.player.car; c.setDamage(0); clearMarks(c); }, heal: () => { game.hp = 100; },
     stars: () => cops.W.stars, clearWanted: () => cops.clear(), save: () => saveGame(), pause: on => { paused = on; if (on) { for (const k in input) input[k] = false; dstickIn.x = dstickIn.y = 0; stickIn.x = stickIn.y = 0; } },
-    busy: () => busy || respawning || SW.on || !!CINE.shots || !!(missions && missions.active) || !!(jobs && jobs.active) || paused, inside: () => !!(rob && rob.inside),
+    busy: () => busy || respawning || SW.on || !!CINE.shots || !!(missions && missions.active) || !!(jobs && jobs.active && !(jobs.cur && jobs.cur.t === 'lose')) || paused, inside: () => !!(rob && rob.inside),
     copsNear: r => { if (!cops.W.stars) return false; const P = hmode === 'driving' && drive ? drive : foot; return cops.cops.some(c => c.on && c.state !== 'WRECKED' && Math.hypot(c.x - P.x, c.z - P.z) < r); },
     ppos: () => { const dr = drive && hmode === 'driving'; CRP.x = dr ? drive.x : foot.x; CRP.z = dr ? drive.z : foot.z; CRP.speed = dr ? Math.hypot(drive.vx, drive.vz) : Math.hypot(foot.vx, foot.vz); CRP.driving = !!dr && drive === vehs.player; return CRP; } });
   if (world.garage) LMK.push({ n: world.garage.name || 'Garage', x: world.garage.at[0], y: world.garage.at[1], col: '#1f8fd6', ch: 'G' }); if (world.home) LMK.push({ n: 'Home', x: world.home.at[0], y: world.home.at[1], col: '#2f9a4a', ch: 'H' });
@@ -1899,7 +1900,7 @@ function update(dt, draw = true) {
   }
   if (cops) {
     if (drive && hmode === 'driving') CPX.p = AIX.p; else { const F = AIX.f, O = rob && rob.inside ? rob.out : null; F.x = O ? O.x : foot.x; F.z = O ? O.z : foot.z; F.vx = O ? 0 : foot.vx; F.vz = O ? 0 : foot.vz; F.L = .6; F.W = .6; F.inside = !!O; F.onFoot = true; CPX.p = F; }
-    cops.step(dta, CPX.p);
+    cops.step(dta, CPX.p); { const lb = $('losebar'), on = cops.W.stars > 0 && cops.W.losing; if (lb.hidden === on) lb.hidden = !on; if (on) lb.lastChild.firstChild.style.width = Math.round(cops.W.lose * 100) + '%'; }
   }
   if (missions) { const dr = drive && hmode === 'driving'; const O = rob && rob.inside ? rob.out : foot; MPX.x = dr ? drive.x : O.x; MPX.z = dr ? drive.z : O.z; MPX.speed = dr ? Math.hypot(drive.vx, drive.vz) : 0; MPX.vx = dr ? drive.vx : foot.vx; MPX.vz = dr ? drive.vz : foot.vz; MPX.th = dr ? drive.th : foot.face; MPX.driving = dr; missions.step(dta, MPX); }
   if (launcher) { launcher.step(dta); launcherHud(); } jumpHud(dta); slamHud(dta); stepLightbars(performance.now() / 1000);

@@ -21,11 +21,32 @@ Tune panel for the car handling. Controls are touch (stick/pads) with keyboard f
 5. Test in headless Chromium with Playwright (software GL): load `?`/`#chinatown`, `window.__city.setManual(true)`, `tick(dt, draw=false)` for logic tests (drawing each frame is ~1 s), `step(dt)` = physics only. Scripted tests live only in the session scratchpad; rewrite from the hooks.
 6. Show the user before/after or concept-vs-ours sheets and animated GIFs captured with the stepped sim; commit and push to `main` after each round.
 
-## ROUND 64 AUDIT (planning only, NOTHING BUILT; user: "Needs a lot of polish... is it possible to lose the police? ... is the game designed to work the way you asked the player to play?")  READ FIRST after a compact
+## ROUND 64a BUILT (user: "Make it feel like gta. If you get far away enough for long enough. Go"): losing the police  READ FIRST after a compact
+
+Step A of the audit below is built and live; steps B, C, D are NOT started and wait for the user's go.
+- **The rule (police.js, free roam and unlocked job steps only; scripted chases with `W.lock` / `W.force` are unchanged):** a police car within
+  `POL.seeR` 60 m "sees" you. Out of sight for `POL.loseT [0, 8, 11, 14, 17]` s (by stars) clears the WHOLE wanted level, like GTA. The one
+  tuning dial is `loseT`. While it counts the stars blink (`W.losing`, reuses `#stars.flash`) and a green `#losebar` "LOSING THEM" fills
+  under them (`W.lose` 0..1).
+- **Why it now works:** no new cars are placed near you while out of sight (`hunt = scripted || W.unseen < 1 || W.resp > 0`; `W.resp` is a
+  5 s dispatch window after every crime, so the first cars still arrive); cars left behind lose their catch-up boost and search at
+  `searchK` .75 of their speed after 2 s out of sight; free-roam spawns are far less biased to appear in front of you (.35, scripted 1);
+  roadblocks only while seen. Any new crime (also grinding your car against a wall) resets the timer and re-dispatches.
+- **Stalemate fixed:** stopped in your car (< 1 m/s) with a stopped police car within 9 m = arrest after `bustTime`. Before, it needed bumper
+  contact and you could sit beside five cars for ever.
+- **Maaco during jobs:** the garage opens while the current job step is `lose` (jobs 2 and 7), still not with a cop within 45 m. Those two
+  objectives now say "Get well away from them until the stars stop blinking. Or respray at Maaco".
+- **Robot results (`.work/audit64.js lose <stars>`, a clumsy 87 km/h driver from the 7-Eleven):** 1 star gone in 12 s, 2 stars 41 s, 3 stars
+  41 s (41 % health left), 4 stars wasted at 40 s in the Jeep and at 48 s in the Vortex (9.3 of 17 s reached). Driving at 56 km/h never
+  loses them. Stopping = busted in 15 s. `jobs1.js` 9/9 passed, `gar1.js`, `mc2.js` (Dave mission) and `cop.js cc` fine.
+  Picture: `.work/r64/losing_small.jpg` (`lose64.js`).
+- Not built on purpose (do not overdo): no search circle on the minimap, no line of sight. Nobody has played it yet; 4 stars may be too hard.
+
+## ROUND 64 AUDIT (planning only, NOTHING BUILT; user: "Needs a lot of polish... is it possible to lose the police? ... is the game designed to work the way you asked the player to play?")
 
 The user asked for an honest check of the ten jobs against what the systems really do. Measured with robot drives (`.work/audit64.js`,
 `audit64_place.py`, `audit64_spots.js`; picture `.work/r64/placement.jpg`). No game file was changed. Waiting for the user's go and their pick on
-how losing the police should work.
+how losing the police should work. (Answered: see ROUND 64a above.)
 
 **Losing the police by driving does not work.** A star drops only after 28 s with no police car within 50 m (`POL.loseAfter`, `seen = d < 50`).
 New cars are placed 45-85 m from you every 1.2 s, scored to land AHEAD of your direction of travel, and one left 170 m behind is removed and
