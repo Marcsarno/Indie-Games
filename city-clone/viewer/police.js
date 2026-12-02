@@ -72,7 +72,7 @@ export function createPolice(G, deps) {
   function spawn(c, P, block) {                    // on a road node 45-85 m away, off-screen, preferably ahead of the player's travel
     const sp = Math.hypot(P.vx, P.vz), ux = sp > 2 ? P.vx / sp : 0, uz = sp > 2 ? P.vz / sp : 0; let best = -1, bs = -1e9;
     for (let i = 0; i < SPTS.length; i++) { const dx = SPTS[i].x - P.x, dz = SPTS[i].z - P.z, d = Math.hypot(dx, dz); if (d < 45 || d > (camera.userData.popR ? 130 : 85) || onScreen(SPTS[i].x, SPTS[i].z)) continue;
-      let sc = (dx * ux + dz * uz) / d * (block ? 3 : W.force > 0 ? 1 : .35) * (W.stage != null && W.stage <= 2 && !block ? -2 : 1) + Math.random() * .6; if (W.force > 0 && W.goal && !(W.stage != null && W.stage <= 2)) { const gx = W.goal[0] - P.x, gz = W.goal[1] - P.z, gl = Math.hypot(gx, gz) || 1; sc += (dx * gx + dz * gz) / (d * gl) * 1.2; } if (sc > bs) { bs = sc; best = i; } }
+      let sc = (dx * ux + dz * uz) / d * (P.auto ? -2 : block ? 3 : W.force > 0 ? 1 : .35) * (W.stage != null && W.stage <= 2 && !block ? -2 : 1) + Math.random() * .6; if (W.force > 0 && W.goal && !(W.stage != null && W.stage <= 2)) { const gx = W.goal[0] - P.x, gz = W.goal[1] - P.z, gl = Math.hypot(gx, gz) || 1; sc += (dx * gx + dz * gz) / (d * gl) * 1.2; } if (sc > bs) { bs = sc; best = i; } }
     if (best < 0) return false;
     const n = SPTS[best]; c.x = n.x; c.z = n.z; c.th = Math.atan2(-(P.x - n.x), -(P.z - n.z)); c.v = block ? 0 : 6; c.dmg = 0; c.on = true; c.g.visible = true; c.car.setDamage(0); if (deps.fixParts) deps.fixParts(c.car); c.bar.show(true);
     c.state = block ? 'BLOCK' : 'CHASE'; c.blocking = false; c.path = null; c.repath = 0; c.off = 0; c.stuck = 0; c.role = null; c.cut = false; c.atk = false; c.cool = 0; c.pit = 0; c.brakeT = 0; c.th0 = c.v0 = undefined; c.slipV = c.rollV = c.dipV = 0; c.fly = null; c.rollEnd = 0; c.rollNow = 0;
@@ -231,7 +231,7 @@ export function createPolice(G, deps) {
     lastP = P;
     pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frustum.setFromProjectionMatrix(pm); const cme = camera.matrixWorld.elements, camR = [cme[0], cme[2]];      // the camera's right (x, z), for stereo
     if (W.probation > 0) W.probation -= dt;
-    const smart = W.force > 0 || W.stars >= 2, psp = Math.hypot(P.vx, P.vz);        // round 59: the mission's tactics (lead, cut off, pack roles, shove traffic) in free roam too from 2 stars
+    const smart = (W.force > 0 || W.stars >= 2) && !P.auto, psp = Math.hypot(P.vx, P.vz);      /* round 72: on autodrive (P.auto) the police only follow: no tactics, no ramming, no roadblocks, no arrest */        // round 59: the mission's tactics (lead, cut off, pack roles, shove traffic) in free roam too from 2 stars
     W.grace = Math.max(0, (W.grace || 0) - dt); SFX.sayT -= dt; SFX.radioT -= dt; assignT -= dt; if (assignT <= 0) { assignT = .5; assign(P); }
     if (W.stars > 0 && !hadStars) { SFX.chase = 0; say(W.goal ? 'goal' : 'spot'); } if (!W.stars && hadStars && !W.bustedNow) say('lost', 1, 0, true); hadStars = W.stars; W.bustedNow = false;
     if (W.stars > 0) { SFX.chase += dt; if (P.air) { airT += dt; if (airT > .5 && airT - dt <= .5) say('jump'); } else airT = 0; }
@@ -244,7 +244,7 @@ export function createPolice(G, deps) {
     if (spawnT <= 0) {
       spawnT = 1.2;
       if (active < want && hunt) { const c = cops.find(c => !c.on); if (c) spawn(c, P, false); }
-      if (W.stars >= 3 && blockT <= 0 && W.probation <= 0 && (scripted || W.unseen < 1) && (W.stage == null || W.stage >= 4)) { blockT = 22; let k = 0; for (const c of cops) if (!c.on && k < 2 && spawn(c, P, true)) { k++; if (k === 2) { const a = cops.find(o => o.on && o.state === 'BLOCK' && o !== c); if (a) { c.x = a.x + Math.cos(a.th) * 4.6; c.z = a.z - Math.sin(a.th) * 4.6; c.th = a.th; } } } }
+      if (W.stars >= 3 && blockT <= 0 && W.probation <= 0 && !P.auto && (scripted || W.unseen < 1) && (W.stage == null || W.stage >= 4)) { blockT = 22; let k = 0; for (const c of cops) if (!c.on && k < 2 && spawn(c, P, true)) { k++; if (k === 2) { const a = cops.find(o => o.on && o.state === 'BLOCK' && o !== c); if (a) { c.x = a.x + Math.cos(a.th) * 4.6; c.z = a.z - Math.sin(a.th) * 4.6; c.th = a.th; } } } }
       for (const c of cops) {
         if (!c.on) continue; const d = Math.hypot(c.x - P.x, c.z - P.z), vis = onScreen(c.x, c.z); c.off = vis ? 0 : c.off + 1.2;
         if ((c.state === 'WRECKED' || c.state === 'LEAVE' || c.state === 'BLOCK' || W.stars === 0) && !vis && c.off > 2 && d > 40) despawn(c);
@@ -284,7 +284,7 @@ export function createPolice(G, deps) {
         // top speed: the mission's cops are faster than your car; free-roam cops are a little slower than you flat out (they win in corners and traffic), and every cop
         // left behind gets a catch-up boost that fades as it closes in (up to +35 % beyond 110 m)
         const ram = W.stars >= 2 && d < 30, catchUp = 1 + .35 * Math.max(0, Math.min(1, (d - 50) / 60)), vmax = POL.speed[Math.max(1, W.stars)] * (W.force ? 1.25 * VK : VK) * (search ? POL.searchK : catchUp);
-        let vt = vto != null ? Math.min(vto, POL.speed[4] * 1.25 * VK) : vmax * (1 - .7 * Math.min(1, Math.max(corner, Math.abs(da) * .8) / 1.4)); if (c.blocking) vt = Math.hypot(c.bx - c.x, c.bz - c.z) > 2 ? 9 : 0; if (!ram && d < 9 && c.state !== 'LEAVE') vt = Math.min(vt, psp + 1);     // 1 star: tail you; 2+: ram
+        let vt = vto != null ? Math.min(vto, POL.speed[4] * 1.25 * VK) : vmax * (1 - .7 * Math.min(1, Math.max(corner, Math.abs(da) * .8) / 1.4)); if (c.blocking) vt = Math.hypot(c.bx - c.x, c.bz - c.z) > 2 ? 9 : 0; if (!ram && d < 9 && c.state !== 'LEAVE') vt = Math.min(vt, psp + 1); if (P.auto && d < 20 && c.state !== 'LEAVE') vt = Math.min(vt, Math.max(0, psp - 1.5) * Math.min(1, (d - 9) / 8 + .2)); if (P.flee && c.state !== 'LEAVE') vt = d < 15 ? (psp < 5 ? -5 : 0) : Math.min(vt, Math.max(8, psp * .72));      /* round 72: the autodrive is running from them: the ones around it back off to let it out, and none can keep up with it */     // 1 star: tail you; 2+: ram
         if (smart && !c.atk && d < 16 && psp < 9 && !c.blocking && c.state === 'CHASE') vt = Math.min(vt, psp + 5);      // you are crawling (just crashed): no free hits from cops whose turn it is not
         for (const o of cops) {                       // room for each other: do not run into the back of another cop, and steer a little apart
           if (o === c || !o.on || o.state === 'WRECKED') continue; const ox = o.x - c.x, oz = o.z - c.z, od = Math.hypot(ox, oz); if (od > 9 || od < .01) continue;
@@ -295,7 +295,7 @@ export function createPolice(G, deps) {
         c.v += Math.max(-14 * dt, Math.min(9 * dt, vt - c.v));
         }
         const fx = -Math.sin(c.th), fz = -Math.cos(c.th); let nx = c.x + fx * c.v * dt, nz = c.z + fz * c.v * dt;
-        if ((W.force > 0 || W.stars >= 2) && P.th !== undefined) hitYou(c, P, d, fx, fz);                // ramming: checked before the push-out below, which would stop the cop at your bumper
+        if ((W.force > 0 || W.stars >= 2) && P.th !== undefined && !P.auto) hitYou(c, P, d, fx, fz);                // ramming: checked before the push-out below, which would stop the cop at your bumper
         const plough = smart; if (plough && c.v > 2) shove(c, nx, nz, fx, fz);
         const q = pushCircle(nx, nz, 1.5, B => B === c.col || B.water || (plough && B.ai)); if (inWater && inWater(nx, nz)) c.v = Math.min(c.v, 6.5);      /* water: they wade in after you at a crawl; scripted chase: traffic does not stop a cop, it gets shoved aside */
         if (Math.abs(q[0] - nx) + Math.abs(q[1] - nz) > .03) { c.v *= .85; c.stuck += dt; } else c.stuck = Math.max(0, c.stuck - dt);      // (round 61: this line had been swallowed by the comment above, so a wedged cop never backed off)
@@ -315,7 +315,7 @@ export function createPolice(G, deps) {
       c.col.cx = c.x; c.col.cz = c.z; c.col.r = Math.hypot(c.dims[0], c.dims[1]) / 2 + .2; c.col.vx = -Math.sin(c.th) * c.v; c.col.vz = -Math.cos(c.th) * c.v;
     }
     // losing them / getting busted
-    if (P.inside) { pinning = false; seen = seen || nearest < 120; }
+    if (P.inside) { pinning = false; seen = seen || nearest < 120; } if (P.auto) pinning = false;
     if (W.shots && P.onFoot) pinning = false;                             // phase 2: you shot someone, so on foot they shoot back instead of arresting you (footcops.js)      // phase 2: you are inside a shop, they wait outside (no arrest through the wall)
     if (W.stars > 0) {
       W.unseen = seen || W.lock ? 0 : W.unseen + dt; const need = POL.loseT[W.stars], was = W.losing; W.losing = W.unseen > .7; W.lose = Math.min(1, W.unseen / need); if (W.losing !== was && onStars) onStars(W);

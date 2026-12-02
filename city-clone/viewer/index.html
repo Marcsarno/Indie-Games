@@ -122,6 +122,7 @@ body.cine .hud, body.cine #chars, body.cine #mission, body.cine #place, body.cin
 body.cine #b-fire, body.cine #reticle, body.cine #b-jump { visibility: hidden; }
 #b-jump { position: fixed; z-index: 3; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(222px + env(safe-area-inset-bottom, 0px)); width: 80px; height: 80px; border-radius: 50%; border: 0; padding: 0; font: 700 15px/1 var(--display); letter-spacing: .1em; color: #0e1a08; background: conic-gradient(#8dff5a var(--p, 100%), rgba(10, 24, 12, .85) 0); box-shadow: 0 0 0 3px rgba(0, 0, 0, .5), 0 0 16px rgba(141, 255, 90, .6); touch-action: none; }
 #b-jump span { display: grid; place-items: center; position: absolute; inset: 6px; border-radius: 50%; background: #d2ffb0; } #b-jump.wait span { background: #3c463a; color: #aaa; } #b-jump[hidden] { display: none; }
+#b-auto { position: fixed; z-index: 3; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(222px + env(safe-area-inset-bottom, 0px)); width: 72px; height: 72px; border-radius: 50%; border: 3px solid #9fd0ff; padding: 0; font: 700 14px/1 var(--display); letter-spacing: .1em; color: #cfe8ff; background: rgba(12, 24, 40, .82); } #b-auto[hidden] { display: none; } #b-auto.on { background: #2f8cff; color: #fff; border-color: #fff; animation: autopulse 1.2s ease-in-out infinite; } @keyframes autopulse { 50% { box-shadow: 0 0 0 7px rgba(47, 140, 255, .35); } } body.cine #b-auto { visibility: hidden; }
 #t-cont { margin: 10px 0 0; text-align: center; color: #e8dff0; font: 500 13px var(--display); letter-spacing: .08em; }
 #title[hidden], #bigmap[hidden], #hint[hidden] { display: none; }
 #bigmap { position: fixed; inset: 0; z-index: 21; background: #12324f; display: grid; grid-template-rows: 1fr auto; gap: 10px; padding: calc(12px + env(safe-area-inset-top, 0px)) 12px calc(90px + env(safe-area-inset-bottom, 0px)); }
@@ -213,7 +214,7 @@ body.cine #b-fire, body.cine #reticle, body.cine #b-jump { visibility: hidden; }
 <div id="chars" aria-label="Switch character"></div>
 <div id="banner"></div><div id="robhint"></div><div id="robbar" hidden><i></i><b>REGISTER</b></div>
 <div id="copline" aria-live="polite"></div>
-<button id="b-fire" hidden aria-label="Fire rocket"><span>FIRE</span></button><button id="b-jump" hidden aria-label="Jump"><span>JUMP</span></button><div id="reticle"></div>
+<button id="b-fire" hidden aria-label="Fire rocket"><span>FIRE</span></button><button id="b-jump" hidden aria-label="Jump"><span>JUMP</span></button><button id="b-auto" hidden aria-label="Autodrive"><span>AUTO</span></button><div id="reticle"></div>
 <div id="title" hidden><div class="logo"><div class="gt">Grand Theft</div><div class="cc">Coconut Creek</div><div class="fl">Florida</div></div><div><button id="t-play">Start</button><button id="t-cold" aria-pressed="true">Cold open: on</button><p id="t-cont"></p></div></div>
 <div id="bigmap" hidden><canvas id="bigc"></canvas><button class="btn" id="bm-close">Close map</button><button id="bm-x" aria-label="Close map">&#10005;</button></div>
 <div id="hint" hidden><div class="hint-stick">Drag: steer + speed</div><div class="hint-r">Brake &middot; Horn &middot; Exit</div><div class="hint-map">Tap the map for the full map &middot; &#9776; pauses</div></div>
@@ -651,6 +652,7 @@ const VSTAT = {                                  // per-vehicle handling (multip
   limo: { acc: .85, top: 1.0, steer: .8, grip: .95, ram: 1.25 }, lifted: { acc: 1.05, top: .98, steer: .9, grip: .95, ram: 1.7 }, schoolbus: { acc: .6, top: .8, steer: .75, grip: .85, ram: 2.0 },
   firetruck: { acc: .8, top: .95, steer: .8, grip: .9, ram: 2.2 }, mailtruck: { acc: .8, top: .8, steer: 1.0, grip: .95, ram: 1.0 }, icecream: { acc: .75, top: .78, steer: .9, grip: .9, ram: 1.2 }, golfcart: { acc: .7, top: .42, steer: 1.3, grip: 1.3, ram: .15 } };     // Chris: very fast, tightest turns, most grip, no ramming (a car hit stops the bike)
 const VDEF = { acc: 1, top: 1, steer: 1, grip: 1, ram: 1 };
+const HAS = { rockets: () => GARX.rockets || (!!drive && drive.car.kind === 'jeep'), emp: () => GARX.emp || (!!drive && drive.car.kind === 'tesla'), jump: () => GARX.jump || (!!drive && drive.car.kind === 'moto') };      // round 72 (user: "from the very start"): the three hero rides carry their own ability
 const GARX = { top: 1, acc: 1, grip: 1, armor: 1, slamCool: 5, rockets: false, emp: false, jump: false };      // phase 3: what the garage upgrades do to the car you are driving (garage.js sets these)
 const PERF = { coupe: 1.15, police: 1.1, hatchback: .95, suv: .95, minivan: .9, pickup: .95, van: .85, tow: .8, ambulance: .85, boxtruck: .72, flatbed: .75, garbage: .65, bus: .62 };
 const CC_TOP = CCW ? 1.15 : 1;     // round 47 (user: "the car's a little bit slow"): +15 % top speed on the new map, acceleration unchanged
@@ -739,7 +741,7 @@ if (world.dave) Object.assign(DAVE, world.dave);     // round 49: the new map br
 const missions = !graph || (WN !== 'coconut' && !world.dave) ? null : DEV ? createMissions(graph, { THREE, scene, groundH, banner: t => banner(t), addMoney: v => { game.money += v; }, cops, heights: world.heights })
   : createDave({ THREE, scene, makePerson: o => makePerson(o), makeCar: (k, c) => makeCar(k, c), play: (a, n, o) => play(a, n, o), walkers, colliders, carPoly: (x, z, th, d) => carPoly(x, z, th, d), placeOnGround, banner: t => banner(t), cops, graph, camera, env: DENV, pushCircle: (x, z, r, skip) => pushCircle(x, z, r, skip), burst: (x, y, z, nx, nz, p) => burst(x, y, z, nx, nz, p) });
 const MPX = { x: 0, z: 0, vx: 0, vz: 0, th: 0, speed: 0, driving: false };
-const launcher = !launcherG ? null : createLauncher({ THREE, scene, glb: launcherG, camera, pushCircle: (x, z, r, sk) => pushCircle(x, z, r, sk), getCar: () => (hmode === 'driving' && drive ? drive : null), carHeight: car => car.fxH || (car.fxH = carHeight(car)),
+const launcher = !launcherG ? null : createLauncher({ THREE, scene, glb: launcherG, camera, pushCircle: (x, z, r, sk) => pushCircle(x, z, r, sk), mount: car => (car.kind === 'jeep' ? [0, 1.795, .92, 1] : null), getCar: () => (hmode === 'driving' && drive ? drive : null), carHeight: car => car.fxH || (car.fxH = carHeight(car)),
   targets: () => {                                  // what the launcher can aim at: police cars, rocket cops, SWAT vans
     const T = []; if (cops) for (const c of cops.cops) if (c.on && c.state !== 'WRECKED' && c.state !== 'LEAVE') T.push({ x: c.x, z: c.z, col: c.col, alive: () => c.on && c.state !== 'WRECKED' });
     if (missions && missions.RK) for (const r of missions.RK) if (r.on && !r.crash) T.push({ x: r.x, z: r.z, col: r.col, alive: () => r.on && !r.crash });
@@ -777,7 +779,7 @@ function rampStep() {
 }
 let jumpCool = 0;
 function startJump() {
-  if (!((DENV.jump && drive && drive.car.kind === 'moto') || GARX.jump) || !drive || hmode !== 'driving' || drive.air > 0 || jumpCool > 0 || CINE.shots || paused) return;
+  if (!HAS.jump() || !drive || hmode !== 'driving' || drive.air > 0 || jumpCool > 0 || CINE.shots || paused) return;
   if (Math.hypot(drive.vx, drive.vz) < JUMP.minV) { banner('NEED SPEED'); return; }
   drive.air = JUMP.T; jumpCool = JUMP.cool; if (timeK === 1) timeK = JUMP.slow; ensureAudio(); whooshSound(0);
   puff(drive.x, .3, drive.z, 1.6, 0xcbbfa8, .7, .4, 1.4); rig.shake = Math.min(1, rig.shake + .15);
@@ -872,7 +874,7 @@ function doSlam() {
 function slamHud(dt) {
   slamCool = Math.max(0, slamCool - dt); slamT = Math.max(0, slamT - dt); const show = CCW && hmode === 'driving' && !!drive && rig.mode === 'drive', el = $('b-slam'); setHidden(el, !show); if (!show) return;
   empCool = Math.max(0, empCool - dt); if (EMPR.t >= 0) { EMPR.t += dt; const k = Math.min(1, EMPR.t / .5); EMPR.m.scale.setScalar(1 + k * EMPX.r); EMPR.m.material.opacity = (1 - k) * .9; if (k >= 1) { EMPR.t = -1; EMPR.m.visible = false; } }
-  if (launcher && GARX.rockets && !(missions && missions.active && !world.dave.fair)) { const want = !!(cops && cops.W.stars > 0) || !!(jobs && jobs.J && !jobs.J.failed && jobs.J.runner && !jobs.J.runner.stopped); if (want !== launcher.want) launcher.deploy(want); }      // the roof launcher comes up when you are wanted
+  if (launcher && (HAS.rockets() || launcher.want) && !(missions && missions.active && !world.dave.fair)) { const want = HAS.rockets() && hmode === 'driving' && (!!(cops && cops.W.stars > 0) || !!(jobs && jobs.J && !jobs.J.failed && jobs.J.runner && !jobs.J.runner.stopped)); if ((want ? 1 : 0) !== launcher.want) launcher.deploy(want); }      // the roof launcher comes up when you are wanted
   const a = actionPick(), t = a && a.k === 'slam' ? a.t : null, lab = a ? ACTLAB[a.k] : 'Slam'; if (lab !== upd.actLab) { upd.actLab = lab; el.textContent = lab; el.dataset.k = a ? a.k : 'slam'; }
   el.style.setProperty('--p', Math.round((1 - slamCool / GARX.slamCool) * 100) + '%'); el.classList.toggle('wait', !a && slamCool > 0); el.classList.toggle('ready', !!a);
   if (t && t.cop && !slamHinted && missions && missions.active) { slamHinted = true; banner('TAP SLAM!'); }
@@ -884,10 +886,10 @@ function copsNear(r) { let n = 0; if (cops && drive) for (const c of cops.cops) 
 function actionPick() {
   if (!(CCW && hmode === 'driving' && drive) || CINE.shots || busy) return null;
   const t = slamCool <= 0 ? slamPick() : null; if (t) return { k: 'slam', t };
-  if (GARX.emp && empCool <= 0 && copsNear(EMPX.r) >= 2) return { k: 'emp' };
-  if (GARX.rockets && launcher && launcher.up && launcher.ready && launcher.target) return { k: 'fire' };
-  if (GARX.emp && empCool <= 0 && (copsNear(13) >= 1 || (() => { const R = jobs && jobs.J && !jobs.J.failed && jobs.J.runner; return R && !R.stopped && Math.hypot(R.x - drive.x, R.z - drive.z) < 14; })())) return { k: 'emp' };
-  if (GARX.jump && jumpCool <= 0 && !(drive.air > 0) && Math.hypot(drive.vx, drive.vz) >= 8) return { k: 'jump' };
+  if (HAS.emp() && empCool <= 0 && copsNear(EMPX.r) >= 2) return { k: 'emp' };
+  if (HAS.rockets() && launcher && launcher.up && launcher.ready && launcher.target) return { k: 'fire' };
+  if (HAS.emp() && empCool <= 0 && (copsNear(13) >= 1 || (() => { const R = jobs && jobs.J && !jobs.J.failed && jobs.J.runner; return R && !R.stopped && Math.hypot(R.x - drive.x, R.z - drive.z) < 14; })())) return { k: 'emp' };
+  if (HAS.jump() && drive.car.kind !== 'moto' && jumpCool <= 0 && !(drive.air > 0) && Math.hypot(drive.vx, drive.vz) >= 8) return { k: 'jump' };      /* the bike has its own JUMP button */
   return null;
 }
 function doEmp() { empCool = EMPX.cool; EMPR.t = 0; EMPR.m.position.set(drive.x, .3, drive.z); EMPR.m.visible = true; const n = cops.blowUp(drive.x, drive.z, EMPX.r) + (jobs && jobs.blast(drive.x, drive.z, EMPX.r, jobs.JOBT.emp) ? 1 : 0); ensureAudio(); boomSound(); rig.shake = Math.min(1, rig.shake + .5); puff(drive.x, 1, drive.z, 7, 0x8fefff, .25, 0, 5, true); banner(n ? 'EMP! ' + n + ' DOWN' : 'EMP'); }
@@ -896,7 +898,7 @@ $('b-slam').addEventListener('pointerdown', e => { e.preventDefault(); doAction(
 addEventListener('keydown', e => { if (e.code === 'KeyE' && !e.repeat) doAction(); });
 function jumpHud(dt) {
   jumpCool = Math.max(0, jumpCool - dt); if (timeK === JUMP.slow && !(drive && drive.air > 0)) timeK = 1;
-  const show = DENV.jump && hmode === 'driving' && !!drive && drive.car.kind === 'moto'; setHidden($('b-jump'), !show);
+  const show = hmode === 'driving' && !!drive && drive.car.kind === 'moto'; setHidden($('b-jump'), !show);
   if (show) { $('b-jump').style.setProperty('--p', Math.round((1 - jumpCool / JUMP.cool) * 100) + '%'); $('b-jump').classList.toggle('wait', jumpCool > 0 || drive.air > 0); }
 }
 $('b-jump').addEventListener('pointerdown', e => { e.preventDefault(); startJump(); });
@@ -1147,6 +1149,74 @@ function radioStep() {
   if (RADIO.want) { if (el.paused && el.getAttribute('src') && RADIO.have[RADIO.i] !== false && performance.now() > RADIO.tryAt) { RADIO.tryAt = performance.now() + 2500; const p = el.play(); if (p && p.catch) p.catch(() => {}); } }
   else if (!el.paused) el.pause();
 }
+// ---------- round 72 (user: "add autodrive, that perfectly drives the mission and avoids all police"): the Tesla drives itself to the current mission target. It follows the map route
+// in the right-hand lane, slows for bends, queues behind or steers round whatever is in front, and stops on the target. While it drives the police cannot ram, box in or arrest you
+// (police.js reads P.auto): they can only follow. Touch the wheel or a pedal and you have the car back.
+const AUTO = { on: false, route: null, rt: 0, key: '', pass: 0, slowT: 0, stuck: 0, rev: 0, top: 21, lane: 1.9 };
+function autoFlee(dt) {                            /* nowhere to go but the police are on you: make for the junction that is farthest from every police car and not through them, and pick again as they move */
+  const F = AUTO.flee || (AUTO.flee = { p: null, t: 0 }), v = drive; F.t -= dt || 0; if (!graph || !v) return null; if (F.p && F.t > 0 && Math.hypot(F.p[0] - v.x, -F.p[1] - v.z) > 30) return F.p;
+  const L = cops.cops.filter(c => c.on && c.state !== 'WRECKED' && c.state !== 'LEAVE'); let best = null, bs = -1e9;
+  for (const n of graph.nodes) { if (n.dead) continue; const dx = n.x - v.x, dz = -n.y - v.z, d = Math.hypot(dx, dz); if (d < 140 || d > 480) continue; let m = 400, pen = 0;
+    for (const c of L) { const cd = Math.hypot(c.x - n.x, c.z + n.y); if (cd < m) m = cd; const cx = c.x - v.x, cz = c.z - v.z, cl = Math.hypot(cx, cz) || 1; if (cl < 160 && (cx * dx + cz * dz) / (cl * d) > .45) pen += 160; }      /* a junction on the far side of a police car is no escape */
+    const sc = m - pen - (F.p && F.p[0] === n.x && F.p[1] === n.y ? -40 : 0) + (dx * -Math.sin(v.th) + dz * -Math.cos(v.th)) / d * 50; if (sc > bs) { bs = sc; best = n; } }
+  F.t = 5; F.p = best ? [best.x, best.y] : F.p; return F.p;
+}
+function autoTarget(dt) {                          /* where the autodrive is going (Blender x, y): the mission or job marker when it is a place to drive to, else away from the police */
+  let g = null; if (missions && missions.active && missions.target) g = missions.target(); else { const s = jobs && jobs.cur; if (s && ['goto', 'deliver', 'checkpoints', 'partner'].includes(s.t)) g = jobs.target(); }
+  AUTO.fleeing = !g && cops && cops.W.stars > 0; return g ? [g[0], g[1]] : AUTO.fleeing ? autoFlee(dt) : null;
+}
+function autoOff(msg) { if (!AUTO.on) return; AUTO.on = false; AUTO.route = null; for (const k of ['left', 'right', 'gas', 'brake', 'hand']) input[k] = false; $('b-auto').classList.remove('on'); if (msg) banner(msg); }
+function autoOn() { if (!autoTarget()) { banner('NO DESTINATION'); return; } AUTO.on = true; AUTO.route = null; AUTO.rt = 0; AUTO.stuck = 0; AUTO.rev = 0; AUTO.pass = 0; AUTO.fin = ''; AUTO.local = null; AUTO.flee = null; $('b-auto').classList.add('on'); banner(AUTO.fleeing ? 'AUTODRIVE: LOSING THEM' : 'AUTODRIVE'); }
+function autoBlocked(v, x, z, r) {                 /* something solid within r of (x, z): 3 = a police car, 2 = a moving car / a person, 1 = anything else */
+  if (ppl && ppl.people) for (const p of ppl.people) if (p.on !== false && Math.hypot(p.x - x, p.z - z) < r + .7) return 2;
+  if (ai) for (const c of ai.cars) if (c.on && Math.hypot(c.x - x, c.z - z) < r + 1.6) return 2;
+  if (cops) for (const c of cops.cops) if (c.on && Math.hypot(c.x - x, c.z - z) < r + 1.6) return 3;
+  for (const B of nearCols(x, z, r + 1)) { if (!B.poly.length || B.soft || B.water || B === carCols.get(v.name) || (B.tree && B.tree.state !== 'up') || Math.abs(B.cx - x) > B.r + r || Math.abs(B.cz - z) > B.r + r) continue; if (sat(heroPoly(x, z, r), B.poly)) return 1; }
+  return 0;
+}
+function autoSolid(v, x, z, r) { for (const B of nearCols(x, z, r + 1)) { if (!B.poly.length || B.soft || B.water || B.ai || B === carCols.get(v.name) || (B.tree && B.tree.state !== 'up') || Math.abs(B.cx - x) > B.r + r || Math.abs(B.cz - z) > B.r + r) continue; if (sat(heroPoly(x, z, r), B.poly)) return true; } return false; }
+function autoPath(v, gx, gz) {                     /* a way through a car park or across a lawn: A* on a 1.25 m grid of what is solid (parked cars, kerb islands, walls, trees), from the car to within reach of (gx, gz) */
+  const S = 1.25, ox = Math.min(v.x, gx) - 30, oz = Math.min(v.z, gz) - 30, W = Math.ceil((Math.abs(v.x - gx) + 60) / S), H = Math.ceil((Math.abs(v.z - gz) + 60) / S); if (W * H > 30000) return null;
+  const cell = (x, z) => [Math.round((x - ox) / S), Math.round((z - oz) / S)], [sx, sz] = cell(v.x, v.z), [tx, tz] = cell(gx, gz), free = new Map();
+  const ok = (i, j) => { if (i < 0 || j < 0 || i >= W || j >= H) return false; const k = j * W + i; let f = free.get(k); if (f === undefined) { f = (Math.abs(i - sx) <= 2 && Math.abs(j - sz) <= 2) || !autoSolid(v, ox + i * S, oz + j * S, 1.35); free.set(k, f); } return f; };
+  const g = new Map([[sz * W + sx, 0]]), from = new Map(), open = [[Math.hypot(tx - sx, tz - sz), sx, sz]]; let n = 0, goal = -1;
+  while (open.length && n++ < 9000) { let b = 0; for (let q = 1; q < open.length; q++) if (open[q][0] < open[b][0]) b = q; const [, i, j] = open.splice(b, 1)[0], k = j * W + i, gk = g.get(k);
+    if (Math.hypot(i - tx, j - tz) * S < 2) { goal = k; break; }
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) { const a = i + di, c = j + dj; if (!ok(a, c) || (di && dj && (!ok(i + di, j) || !ok(i, j + dj)))) continue; const kk = c * W + a, ng = gk + (di && dj ? 1.414 : 1); if (ng < (g.get(kk) ?? 1e9)) { g.set(kk, ng); from.set(kk, k); open.push([ng + Math.hypot(tx - a, tz - c), a, c]); } } }
+  if (goal < 0) return null; const P = []; for (let k = goal; k !== undefined; k = from.get(k)) P.push([ox + (k % W) * S, oz + Math.floor(k / W) * S]); P.reverse(); P.push([gx, gz]); return P;
+}
+function autoStep(dt) {
+  const btn = $('b-auto'), can = CCW && hmode === 'driving' && !!drive && drive.car.kind === 'tesla' && rig.mode === 'drive' && !CINE.shots && !SW.on; setHidden(btn, !can); if (!can) { if (AUTO.on) autoOff(); return; } if (!AUTO.on) return;
+  const v = drive, was = AUTO.fleeing, tg = autoTarget(dt); if (!tg) { autoOff(was ? 'LOST THEM' : 'ARRIVED'); return; } const tx = tg[0], tz = -tg[1], dT = Math.hypot(tx - v.x, tz - v.z), sp = Math.hypot(v.vx, v.vz), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+  AUTO.rt -= dt; const key = tg.join(); if (!AUTO.route || AUTO.rt <= 0 || key !== AUTO.key) { AUTO.rt = .6; AUTO.key = key; const r = routeTo(v.x, -v.z, tg[0], tg[1], sp > 2 ? v.th : undefined); if (r && r.length > 1) AUTO.route = r; }
+  let px = tx, pz = tz, fx2 = tx, fz2 = tz, offroad = true; let R = AUTO.route; if (key !== AUTO.fin) AUTO.fin = '';      /* aim point and a farther point (to read the bend ahead), three x / z */
+  if (R && R.length > 1) { const Z = R[R.length - 1]; if (R.length > 2 && Math.hypot(Z[0] - tg[0], Z[1] - tg[1]) < .5) R = R.slice(0, -1);      /* the route ends with a straight spur from the street to the door, through whatever is in the way: the streets end one point earlier */
+    let bi = 0, bd = 1e9; for (let i = 0; i < R.length; i++) { const d = Math.hypot(R[i][0] - v.x, -R[i][1] - v.z); if (d < bd) { bd = d; bi = i; } }
+    const E = R[R.length - 1], endD = Math.hypot(E[0] - v.x, -E[1] - v.z), spur = Math.hypot(E[0] - tg[0], E[1] - tg[1]);
+    if (endD <= 9 || dT < spur + 3) AUTO.fin = key;      /* at the end of the streets (or already in the car park): the rest is a searched path to the ring itself, and it stays that way */
+    if (AUTO.fin === key) { /* px, pz = the ring */ }
+    else if (bd > 7) { px = fx2 = R[bi][0]; pz = fz2 = -R[bi][1]; }      /* not on a street yet (a car park, a lawn): make for the nearest point of the route */
+    else { offroad = false; let acc = 0, got = false; px = fx2 = E[0]; pz = fz2 = -E[1]; for (let i = bi + 1; i < R.length; i++) { const a = R[i - 1], b = R[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]); acc += l; const ux = (b[0] - a[0]) / (l || 1), uz = -(b[1] - a[1]) / (l || 1), off = AUTO.pass > 0 ? -AUTO.lane * .6 : AUTO.lane, ox = -uz * off, oz = ux * off;      /* right of travel = (-uz, ux) */
+        if (!got && acc >= 6 + sp * .5) { px = b[0] + ox; pz = -b[1] + oz; got = true; } if (acc >= 16 + sp * 1.15) { fx2 = b[0] + ox; fz2 = -b[1] + oz; break; } } } }
+  const ang = (x, z) => wrap(Math.atan2(-(x - v.x), -(z - v.z)) - v.th); let e = ang(px, pz); const bend = Math.abs(ang(fx2, fz2));
+  let want = Math.min(AUTO.fleeing ? AUTO.top + 3 : AUTO.top, dT < 26 ? 4 + dT * .35 : 99) * (1 - .66 * Math.min(1, bend / 1.1)); if (!offroad && Math.abs(e) > 1.2) want = Math.min(want, 3.2);      /* the aim point is beside or behind: crawl round, or the car orbits it for ever */
+  if (offroad) {                                    /* off the streets: crawl along a searched path (autoPath), re-planned every 1.5 s; the heading fan below is the fallback and the last-moment dodge */
+    AUTO.lt = (AUTO.lt || 0) - dt; const gkey = Math.round(px) + ',' + Math.round(pz); if (!AUTO.local || AUTO.lt <= 0 || AUTO.lkey !== gkey) { AUTO.lt = 1.5; AUTO.lkey = gkey; AUTO.local = autoPath(v, px, pz); }
+    if (AUTO.local && AUTO.local.length > 1) { const Lp = AUTO.local; let bi = 0, bd = 1e9; for (let i = 0; i < Lp.length; i++) { const d = Math.hypot(Lp[i][0] - v.x, Lp[i][1] - v.z); if (d < bd) { bd = d; bi = i; } } const q = Lp[Math.min(Lp.length - 1, bi + 3)]; px = q[0]; pz = q[1]; e = ang(px, pz); want = Math.min(want, Math.abs(e) > .5 ? 3 : 5.5); }
+    want = Math.min(want, 5.5); const base = v.th + e, dAim = Math.hypot(px - v.x, pz - v.z); let pick = null;
+    for (const o of [0, .35, -.35, .7, -.7, 1.05, -1.05, 1.4, -1.4, 1.8, -1.8]) { const a = base + o, dx = -Math.sin(a), dz = -Math.cos(a); let ok = true; for (const d of [3.2, 6, 9]) { if (d > dAim - 1.5) break; if (autoBlocked(v, v.x + dx * d, v.z + dz * d, 1.3)) { ok = false; break; } } if (ok) { pick = o; break; } }
+    if (pick === null) { AUTO.rev = Math.max(AUTO.rev, .9); } else { e = wrap(e + pick); if (pick) want = Math.min(want, 3.5); }
+  }
+  const fwx = -Math.sin(v.th), fwz = -Math.cos(v.th); let block = 0; for (const d of [4.5, 8, 12, 17]) { if (d > 5 + sp * .9 || d > dT - 2) break; const b = autoBlocked(v, v.x + fwx * d, v.z + fwz * d, 1.25); if (b === 3 && AUTO.fleeing && d > 5) continue;      /* running from them: a police car ahead is no reason to wait, only one at the bumper stops you */
+    if (b) { block = b; want = Math.min(want, d < 7 ? 0 : (d - 6) * .9); break; } }
+  AUTO.pass = Math.max(0, AUTO.pass - dt); AUTO.slowT = block && sp < 3 ? AUTO.slowT + dt : Math.max(0, AUTO.slowT - dt * 2); if (AUTO.slowT > 1.6 && AUTO.pass <= 0) { AUTO.pass = 4.5; AUTO.slowT = 0; }      /* held up: pull out and go round */
+  AUTO.stuck = sp < .6 && !block && dT > 8 ? AUTO.stuck + dt : block && sp < .6 ? AUTO.stuck + dt * .5 : 0; if (AUTO.stuck > (AUTO.fleeing ? .8 : 2.4)) { AUTO.rev = 1.3; AUTO.stuck = 0; AUTO.pass = 4.5; if (AUTO.flee) AUTO.flee.t = 0; }
+  if (AUTO.debug) AUTO.dbg = { offroad, e: +e.toFixed(2), want: +want.toFixed(1), block, local: AUTO.local ? AUTO.local.length : 0, px: Math.round(px), pz: Math.round(pz), rev: +AUTO.rev.toFixed(1) };
+  for (const k of ['left', 'right', 'gas', 'brake', 'hand']) input[k] = false;
+  if (AUTO.rev > 0) { AUTO.rev -= dt; input.brake = true; input.left = e < -.05; input.right = e > .05; return; }      /* wedged: back out with the wheel turned the other way */
+  if (dT < 2.6) { input.brake = sp > .4; if (sp <= .6) autoOff('ARRIVED'); return; }      /* well inside the ring (4.5 m): stop. A job step that ends on arrival moves the target on before this */
+  input.left = e > .04; input.right = e < -.04; input.gas = sp < want - .3; input.brake = sp > want + 2.5 && sp > 1;
+}
 function updateAudio(dt, speed, slip) {
   if (!audio) return; const A = audio, t = A.ctx.currentTime, k = .08, driving = hmode === 'driving';
   const E = (driving && drive && ENG[drive.car.kind]) || ENG.def, S = !E.ev && A.smp[E.buf] ? A.smp[E.buf] : null;      /* S: the recorded loop to use now (null = the synth: electric cars, or the file has not loaded) */
@@ -1396,7 +1466,7 @@ function resetCar(x = world.start.x, z = -world.start.y, th = rad(world.start.rz
 
 /* ---------- controls ---------- */
 function hold(el, key) {
-  const dn = e => { e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (x) { /* ok */ } input[key] = true; el.classList.add('on'); ensureAudio(); };
+  const dn = e => { e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (x) { /* ok */ } if (AUTO.on && key !== 'run') autoOff('YOU HAVE THE WHEEL'); input[key] = true; el.classList.add('on'); ensureAudio(); };
   const up = () => { input[key] = false; el.classList.remove('on'); };
   el.addEventListener('pointerdown', dn); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, up);
 }
@@ -1664,6 +1734,7 @@ function releaseAll() {                           // a system gesture, app switc
   for (const id of ['knob', 'dknob']) $(id).style.transform = 'translate(0, 0)'; for (const b of document.querySelectorAll('.pb.on')) b.classList.remove('on');
 }
 for (const t of ['blur', 'pagehide', 'orientationchange']) addEventListener(t, releaseAll); document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
+$('b-auto').addEventListener('pointerdown', e => { e.preventDefault(); ensureAudio(); if (AUTO.on) autoOff('AUTODRIVE OFF'); else autoOn(); });
 { const rb = $('m-radio'), lab = () => { rb.textContent = 'Radio: ' + (RADIO.on ? 'on' : 'off'); }; lab(); rb.addEventListener('click', () => { RADIO.on = !RADIO.on; try { localStorage.setItem('gtcc-radio', RADIO.on ? 'on' : 'off'); } catch (e) { /* ok */ } lab(); if (RADIO.on) radioInit(); }); $('m-next').addEventListener('click', () => { radioInit(); radioNext(); }); }
 $('snd').addEventListener('click', () => { muted = !muted; $('snd').setAttribute('aria-pressed', String(!muted)); $('snd').textContent = 'Sound: ' + (muted ? 'off' : 'on'); if (!muted) ensureAudio(); });
 
@@ -1991,6 +2062,7 @@ function update(dt, draw = true) {
   if (PF.on) PF.last = performance.now();
   const ws = frameWaiters; frameWaiters = []; for (const r of ws) r(dt);
   hitstop = Math.max(0, hitstop - dt); const dta = hitstop > 0 ? 0 : dt;          // hitstop freezes the action, never the camera or the effects
+  autoStep(dta);
   acc += dt; let n = 0; while (acc >= FIXED && n++ < 12) { physicsStep(FIXED); acc -= FIXED; } if (acc > FIXED) acc = 0; PF.mark('phys');
   if (drive) {                                    // draw the car between its last two physics steps (physics runs at 120 Hz, the screen at 60 or 30): no stutter against the camera
     let x = drive.x, z = drive.z, th = drive.th; const al = Math.min(1, acc / FIXED);
@@ -2029,7 +2101,7 @@ function update(dt, draw = true) {
     AIX.peds = ppl ? ppl.people : null; ai.step(dta, AIX);
   }
   if (cops) {
-    if (drive && hmode === 'driving') CPX.p = AIX.p; else { const F = AIX.f, O = rob && rob.inside ? rob.out : null; F.x = O ? O.x : foot.x; F.z = O ? O.z : foot.z; F.vx = O ? 0 : foot.vx; F.vz = O ? 0 : foot.vz; F.L = .6; F.W = .6; F.inside = !!O; F.onFoot = true; CPX.p = F; }
+    if (drive && hmode === 'driving') { CPX.p = AIX.p; AIX.p.auto = AUTO.on; AIX.p.flee = AUTO.on && !!AUTO.fleeing; } else { const F = AIX.f, O = rob && rob.inside ? rob.out : null; F.x = O ? O.x : foot.x; F.z = O ? O.z : foot.z; F.vx = O ? 0 : foot.vx; F.vz = O ? 0 : foot.vz; F.L = .6; F.W = .6; F.inside = !!O; F.onFoot = true; CPX.p = F; }
     cops.step(dta, CPX.p); { const lb = $('losebar'), on = cops.W.stars > 0 && cops.W.losing; if (lb.hidden === on) lb.hidden = !on; if (on) lb.lastChild.firstChild.style.width = Math.round(cops.W.lose * 100) + '%'; }
   }
   if (missions) { const dr = drive && hmode === 'driving'; const O = rob && rob.inside ? rob.out : foot; MPX.x = dr ? drive.x : O.x; MPX.z = dr ? drive.z : O.z; MPX.speed = dr ? Math.hypot(drive.vx, drive.vz) : 0; MPX.vx = dr ? drive.vx : foot.vx; MPX.vz = dr ? drive.vz : foot.vz; MPX.th = dr ? drive.th : foot.face; MPX.driving = dr; missions.step(dta, MPX); }
@@ -2134,7 +2206,7 @@ let timeK = 1;                                                 // slow motion (t
 function frame(t) { const t0 = performance.now(); const dt_ = Math.min(clock.getDelta(), .05); if (!manual && !paused) { update(dt_ * timeK); if (!titleShown) showTitle(); } else if (paused) renderer.render(scene, camera); if (frameHook) frameHook(t, performance.now() - t0); requestAnimationFrame(frame); }
 syncSliders(); setView('drive'); requestAnimationFrame(frame);
 window.__DAVE = DAVE;
-window.__audio = () => audio; window.__zone = (v, x, z, sp) => zoneHit(v, x, z, sp); window.__loose = LOOSEP; window.__radio = RADIO;
+window.__audio = () => audio; window.__auto = { AUTO, on: () => autoOn(), off: () => autoOff(), nearCols: (x, z, r) => nearCols(x, z, r), autoPath: (v, x, z) => autoPath(v, x, z) }; window.__zone = (v, x, z, sp) => zoneHit(v, x, z, sp); window.__loose = LOOSEP; window.__radio = RADIO;
 window.__city = { LOT, LOTCARS, hotwire, THREE_: THREE, makeCar: (k, c) => makeCar(k, c), get rob() { return rob; }, get crew() { return crew; }, get garage() { return garage; }, get jobs() { return jobs; }, spawnCar, vehs, GARX, doAction, actionPick, swapRide, get fcops() { return fcops; }, slam: () => doSlam(), slamPick: () => slamPick(), gps: routeTo, BRKS, missions, cops, DENV, CINE, cine, cineStop, titleShots, dstickIn, track, vehs, get ride() { return ride; }, CHARS, switchTo, SW, get cur() { return cur; }, get pilotP() { return pilot; }, world, game, rig, renderer, scene, camera, setView, demo, allCars, vehs, hero, victim, walkers, input, stickIn, foot, combat, TUNE, colliders, resetCar, interact, startPunch, nearestDoor, pilot, get drive() { return drive; }, get hmode() { return hmode; }, tick: update, step: physicsStep, polyOf: carPoly, sat, setManual: v => { manual = v; }, stats: () => ({ skCount, hits: drive ? drive.hits : 0, hardest: drive ? drive.hardest : 0 }), PF, q, resize, cityRoot: city.scene, instances, traffic, ai, ppl, cops, missions, sun, setFrameHook: f => { frameHook = f; }, upd };
 if (/[?&](hud|bench)=/.test(location.search)) import('./hud.js?v=' + (MAN['hud.js'] || '1')).then(m => m.start(window.__city, THREE)).catch(e => console.error('hud', e));
 </script>

@@ -1,24 +1,29 @@
 // Roof rocket launcher (round 32, the Dave mission's first upgrade). launcher.glb rises out of a roof hatch, the turret tracks the nearest threat it can see,
 // FIRE launches a homing rocket from the next tube, then a cooldown. The page supplies the car, the targets, the blast handler and the effects.
-export const ROCKET = { cool: 6, range: 70, speed: 58, turn: 4.2, life: 2.2, radius: 6.5, deployT: .9 };
+export const ROCKET = { cool: 6, range: 70, speed: 58, turn: 4.2, life: 2.2, radius: 6.5, deployT: 1.5 };      // round 72: the unfold is longer now, it has five stages
 
 export function createLauncher(D) {
-  const { THREE, scene, glb, camera, pushCircle, getCar, carHeight, targets, onBlast, fx } = D;
+  const { THREE, scene, glb, camera, pushCircle, getCar, carHeight, targets, onBlast, fx, mount } = D;
   const L = { root: null, car: null, k: 0, want: 0, yaw: 0, pitch: 0, cool: 0, target: null, scanT: 0, tube: 0, recoil: 0, parts: null };
   // ---------- the model, mounted on a car's roof ----------
   function attach(veh) {
     if (!glb) return false; const car = veh.car;
     if (!L.root) {
       L.root = glb.scene.clone(true); const P = {}; L.root.traverse(o => { P[o.name] = o; if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-      L.parts = { hatchL: P.hatch_L, hatchR: P.hatch_R, lift: P.lift, yaw: P.yaw, pitch: P.pitch, muzzles: [0, 1, 2, 3].map(i => P['muzzle_' + i]) };
+      L.parts = { hatchL: P.hatch_L, hatchR: P.hatch_R, lift: P.lift, yaw: P.yaw, pitch: P.pitch, armL: P.arm_L, armR: P.arm_R, sight: P.sight, tubes: [0, 1, 2, 3].map(i => P['tube_' + i]), muzzles: [0, 1, 2, 3].map(i => P['muzzle_' + i]) };
+      L.parts.tz = L.parts.tubes.map(t => t.position.z); L.hatchM = []; L.root.traverse(o => { if (o.isMesh && o.material && o.material.name === 'ln_hatch') { o.material = o.material.clone(); L.hatchM.push(o.material); } });
     }
-    if (L.car !== car) { car.group.add(L.root); L.car = car; L.root.position.set(0, carHeight(car) - .12, .35); L.root.scale.setScalar(1.3); }
+    if (L.car !== car) { car.group.add(L.root); L.car = car; const m = mount && mount(car); L.root.position.set(m ? m[0] : 0, m ? m[1] : carHeight(car) - .1, m ? m[2] : .35); L.root.scale.setScalar(m ? m[3] : 1.1);
+      const pc = car.paint && car.paint[0] ? car.paint[0].m.color : null; for (const hm of L.hatchM) { if (pc) hm.color.copy(pc); } }      /* the roof doors take the car's paint */
     return true;
   }
-  function pose() {                                        // k 0..1: hatch flips open first, then the launcher rises
-    const P = L.parts, h = Math.min(1, L.k / .45), r = Math.max(0, (L.k - .3) / .7), e = t => t * t * (3 - 2 * t);
-    P.hatchL.rotation.z = e(h) * 2.2; P.hatchR.rotation.z = -e(h) * 2.2; P.lift.position.y = -.82 + .82 * e(r);
-    P.yaw.rotation.y = L.yaw; P.pitch.rotation.x = L.pitch; P.pitch.position.z = L.recoil * .12;
+  const STAGES = [.28, .52, .76, .9, 1];                   // where each stage of the unfold ends (a clunk and a little shake there)
+  function pose() {                                        // k 0..1, transformer style: roof doors swing open, the mast rises, the two pods swing down and out, the barrels slide forward, the scope flips up
+    const P = L.parts, seg = (a, b) => Math.max(0, Math.min(1, (L.k - a) / (b - a))), e = t => t * t * (3 - 2 * t), back = t => { const c = 1.9, u = t - 1; return 1 + (c + 1) * u * u * u + c * u * u; };      /* back = a little overshoot, like a part snapping home */
+    const a = back(seg(0, .28)), b = e(seg(.16, .52)), c = back(seg(.5, .76)), d = back(seg(.74, .9)), f = back(seg(.84, 1));
+    P.hatchL.rotation.z = a * 1.95; P.hatchR.rotation.z = -a * 1.95; P.lift.position.y = -.9 + .9 * b;
+    if (P.armL) { P.armL.rotation.z = -1.5 * (1 - c); P.armR.rotation.z = 1.5 * (1 - c); P.tubes.forEach((t, i) => { if (t) t.position.z = P.tz[i] + .17 * (1 - d); }); if (P.sight) P.sight.rotation.x = -1.5 * (1 - f); }
+    P.yaw.rotation.y = L.yaw * c; P.pitch.rotation.x = L.pitch * c; P.pitch.position.z = L.recoil * .12;
     L.root.visible = L.k > .001;
   }
   // ---------- targets: the nearest threat in range with nothing solid in between ----------
@@ -75,7 +80,8 @@ export function createLauncher(D) {
     const c = getCar(); L.cool = Math.max(0, L.cool - dt); L.recoil = Math.max(0, L.recoil - dt * 5);
     if (L.want && c && c.car !== L.car) attach(c);
     if (L.root) {
-      L.k += Math.sign(L.want - L.k) * Math.min(Math.abs(L.want - L.k), dt / ROCKET.deployT);
+      const k0 = L.k; L.k += Math.sign(L.want - L.k) * Math.min(Math.abs(L.want - L.k), dt / ROCKET.deployT);
+      if (L.want && L.k > k0) for (const s of STAGES) if (k0 < s && L.k >= s) { fx.sound('servo'); if (fx.shake) fx.shake(s === 1 ? .22 : .1); }
       if (c && L.car === c.car && L.k > .5) {
         L.scanT -= dt; if (L.scanT <= 0) { L.scanT = .25; L.target = scan(c); }
         let wy = 0, wp = .05;
