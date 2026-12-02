@@ -139,14 +139,14 @@ export function createTraffic(G, deps) {
   }
   // ---------- spawn / despawn ----------
   const frustum = new THREE.Frustum(), pm = new THREE.Matrix4(), sph = new THREE.Sphere(new THREE.Vector3(), 5);
-  const onScreen = (x, z) => { sph.center.set(x, 1, z); return frustum.intersectsSphere(sph); };
+  const onScreen = (x, z) => { sph.center.set(x, 1, z); return frustum.intersectsSphere(sph) && !(camera.userData.popR && camera.position.distanceTo(sph.center) > camera.userData.popR); };      /* round 65: with the low driving camera you see down the road, so what is far off in the haze does not count as on screen */
   const totalL = E.reduce((a, e) => a + e.L, 0);
   function trySpawn(c, cx, cz, minD, maxD) {
     for (let k = 0; k < 14; k++) {
       let r = Math.random() * totalL, e = E[0]; for (const ee of E) { r -= ee.L; if (r <= 0) { e = ee; break; } }
       const dir = Math.random() < .5 ? 1 : -1, [t0, t1] = trims(e, dir); if (t1 - t0 < 6) continue;
       const s = t0 + Math.random() * (t1 - t0); lanePos(e, dir, s, tmp); const d = Math.hypot(tmp.x - cx, tmp.z - cz);
-      if (d < minD || d > maxD || onScreen(tmp.x, tmp.z)) continue;
+      if (d < minD || d > maxD + (camera.userData.popR ? 45 : 0) || onScreen(tmp.x, tmp.z)) continue;
       let clash = false; for (const o of cars) if (o.on && Math.hypot(o.x - tmp.x, o.z - tmp.z) < 14) { clash = true; break; } if (clash) continue;
       c.on = true; c.e = e; c.dir = dir; c.s = s; c.v0 = e.v * (.85 + Math.random() * .25) * ({ bus: .78, boxtruck: .82, garbage: .75, van: .92, coupe: 1.1, vortex: 1.25, stingray: 1.2, muscle: 1.1, golfcart: .5, schoolbus: .75, firetruck: .9, limo: .9, icecream: .7, mailtruck: .8 }[c.car.kind] || 1); c.v = c.v0 * .7; c.turn = false; c.granted = false; c.wait = 0; c.still = 0; c.off = 0; c.shock = 0; c.node = null; c.lat = c.latT = 0; c.kx = c.kz = c.ky = c.kvx = c.kvz = c.kw = 0;
       pickNext(c); place(c); c.g.visible = true; return true;
@@ -165,7 +165,7 @@ export function createTraffic(G, deps) {
       for (const c of cars) {
         if (!c.on) { if (trySpawn(c, ctx.cx, ctx.cz, first ? 25 : TT.spawnMin, first ? 90 : TT.spawnMax) && !first) break; continue; }
         const d = Math.hypot(c.x - ctx.cx, c.z - ctx.cz), vis = onScreen(c.x, c.z); c.off = vis ? 0 : c.off + .4;
-        if ((d > TT.despawn && c.off >= TT.offscreenFor) || (c.still > 25 && !vis)) despawn(c);
+        if ((d > TT.despawn + (camera.userData.popR ? 45 : 0) && c.off >= TT.offscreenFor) || (c.still > 25 && !vis)) despawn(c);
       }
       first = false;
     }

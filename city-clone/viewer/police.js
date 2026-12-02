@@ -68,10 +68,10 @@ export function createPolice(G, deps) {
   function clear() { W.stage = null; setStars(0); W.heat = 0; W.probation = 0; W.unseen = 0; W.losing = false; W.lose = 0; W.resp = 0; W.bust = 0; for (const c of cops) if (c.on) despawn(c); if (onStars) onStars(W); }
   // ---------- spawn ----------
   const frustum = new THREE.Frustum(), pm = new THREE.Matrix4(), sph = new THREE.Sphere(new THREE.Vector3(), 5);
-  const onScreen = (x, z) => { sph.center.set(x, 1, z); return frustum.intersectsSphere(sph); };
+  const onScreen = (x, z) => { sph.center.set(x, 1, z); return frustum.intersectsSphere(sph) && !(camera.userData.popR && camera.position.distanceTo(sph.center) > camera.userData.popR); };      /* round 65: far off in the haze does not count as on screen (low driving camera) */
   function spawn(c, P, block) {                    // on a road node 45-85 m away, off-screen, preferably ahead of the player's travel
     const sp = Math.hypot(P.vx, P.vz), ux = sp > 2 ? P.vx / sp : 0, uz = sp > 2 ? P.vz / sp : 0; let best = -1, bs = -1e9;
-    for (let i = 0; i < SPTS.length; i++) { const dx = SPTS[i].x - P.x, dz = SPTS[i].z - P.z, d = Math.hypot(dx, dz); if (d < 45 || d > 85 || onScreen(SPTS[i].x, SPTS[i].z)) continue;
+    for (let i = 0; i < SPTS.length; i++) { const dx = SPTS[i].x - P.x, dz = SPTS[i].z - P.z, d = Math.hypot(dx, dz); if (d < 45 || d > (camera.userData.popR ? 130 : 85) || onScreen(SPTS[i].x, SPTS[i].z)) continue;
       let sc = (dx * ux + dz * uz) / d * (block ? 3 : W.force > 0 ? 1 : .35) * (W.stage != null && W.stage <= 2 && !block ? -2 : 1) + Math.random() * .6; if (W.force > 0 && W.goal && !(W.stage != null && W.stage <= 2)) { const gx = W.goal[0] - P.x, gz = W.goal[1] - P.z, gl = Math.hypot(gx, gz) || 1; sc += (dx * gx + dz * gz) / (d * gl) * 1.2; } if (sc > bs) { bs = sc; best = i; } }
     if (best < 0) return false;
     const n = SPTS[best]; c.x = n.x; c.z = n.z; c.th = Math.atan2(-(P.x - n.x), -(P.z - n.z)); c.v = block ? 0 : 6; c.dmg = 0; c.on = true; c.g.visible = true; c.car.setDamage(0); c.bar.show(true);

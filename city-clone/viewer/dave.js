@@ -65,6 +65,8 @@ export function createDave(D) {
 #mres{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:31;width:min(320px,calc(100% - 32px));padding:16px 18px;border-radius:16px;background:rgba(12,16,22,.9);color:#fff;font:500 15px system-ui;box-shadow:0 10px 30px rgba(0,0,0,.5)}
 #mres[hidden]{display:none} #mres h2{margin:0 0 10px;font:400 34px/1 "Anton",Impact,sans-serif;letter-spacing:.06em;color:#3fe07b;text-transform:uppercase;text-align:center}
 #mres dl{display:grid;grid-template-columns:1fr auto;gap:6px 12px;margin:0 0 14px} #mres dt{color:#aab2bf} #mres dd{margin:0;font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
+#mres p.wn{margin:0 0 8px;text-align:center;font:700 13px system-ui;letter-spacing:.14em;text-transform:uppercase;color:#ffd23f} #mres .who button{padding:8px 0 9px} #mres .who img{display:block;width:46px;height:46px;border-radius:50%;margin:0 auto 5px;object-fit:cover;border:2px solid #111}
+@media (orientation:landscape) and (max-height:520px){#mres{left:auto;right:calc(14px + env(safe-area-inset-right,0px));transform:none;bottom:10px;padding:10px 14px;width:min(300px,46vw);max-height:calc(100% - 20px);overflow:auto} #mres h2{font-size:26px;margin-bottom:6px} #mres dl{gap:3px 12px;margin-bottom:8px;font-size:13px}}
 #mres .b{display:flex;gap:10px} #mres button{all:unset;flex:1;cursor:pointer;text-align:center;padding:11px 0;border-radius:10px;font:700 15px system-ui;background:#ffd23f;color:#111} #mres button.k{background:#2a3140;color:#fff}
 #mup{position:fixed;inset:0;z-index:32;display:grid;place-items:center;background:rgba(5,8,12,.55)} #mup[hidden]{display:none}
 #mup .c{width:min(300px,calc(100% - 40px));padding:20px 18px 18px;border-radius:16px;background:#141a24;color:#fff;text-align:center;font:500 15px system-ui;box-shadow:0 12px 40px rgba(0,0,0,.6);border:2px solid #ffd23f}
@@ -189,6 +191,21 @@ export function createDave(D) {
     const side = angTo(0, th1);
     env.cine([{ a: [P.x, P.z], b: [x, z], y0: side + 1.1, y1: side + .35, pitch: 26, d0: 24, d1: 14, dur: camDur }]);
   }
+  // round 65 (user: the car leaving the stall "sort of drives sideways"): it used to be slid in a straight line to the aisle while it turned. Now it moves like a car:
+  // reverses straight, keeps reversing on an arc so the tail swings away from the exit, stops, then pulls forward finishing the turn and rolls off down the aisle.
+  const BKP = { tr: 2.0, pause: .25, acc: 4.5, l0: 2.6, r1: 4, a1: Math.PI / 3, r2: 5, ls: 2.5 };
+  const BK = { back: BKP.l0 + BKP.r1 * Math.sin(BKP.a1) - BKP.r2 * (1 - Math.sin(BKP.a1)), side: -BKP.r1 * (1 - Math.cos(BKP.a1)) + BKP.r2 * Math.cos(BKP.a1) + BKP.ls };     // where it ends: metres behind the stall, metres to the car's right
+  function backStep(dt) {
+    const B = S.back, Q = BKP; B.t += dt; const LR = Q.l0 + Q.r1 * Q.a1, LF = Q.r2 * (Math.PI / 2 - Q.a1), bx = Math.sin(B.th), bz = Math.cos(B.th), dx = Math.cos(B.th), dz = -Math.sin(B.th);
+    let back, side, al, v;                                // metres back from the stall, metres to the car's right, radians turned so far, signed speed
+    if (B.t < Q.tr + Q.pause) { const u = Math.min(1, B.t / Q.tr), s = LR * u * u * (3 - 2 * u); v = -LR * 6 * u * (1 - u) / Q.tr;
+      if (s < Q.l0) { back = s; side = 0; al = 0; } else { al = (s - Q.l0) / Q.r1; back = Q.l0 + Q.r1 * Math.sin(al); side = -Q.r1 * (1 - Math.cos(al)); } }
+    else { const tf = B.t - Q.tr - Q.pause, s = Math.min(LF + Q.ls, .5 * Q.acc * tf * tf), b1 = Q.l0 + Q.r1 * Math.sin(Q.a1), s1 = -Q.r1 * (1 - Math.cos(Q.a1)); v = Q.acc * tf;
+      if (s < LF) { al = Q.a1 + s / Q.r2; back = b1 - Q.r2 * (Math.sin(al) - Math.sin(Q.a1)); side = s1 + Q.r2 * (Math.cos(Q.a1) - Math.cos(al)); }
+      else { al = Math.PI / 2; back = b1 - Q.r2 * (1 - Math.sin(Q.a1)); side = s1 + Q.r2 * Math.cos(Q.a1) + (s - LF); }
+      if (s >= LF + Q.ls) B.done = true; }
+    const th = B.th - al; env.pose(B.x + bx * back + dx * side, B.z + bz * back + dz * side, th, -Math.sin(th) * v, -Math.cos(th) * v); return !!B.done;
+  }
   function parkStep(dt) {                                  // Hermite ease from the car's current speed to a dead stop on the spot
     const K = S.park; K.t = Math.min(K.dur, K.t + dt); const u = K.t / K.dur, h1 = 1 - u * u * (3 - 2 * u), h2 = u * u * (3 - 2 * u), h3 = u * (1 - u) ** 2;
     const x = K.x0 * h1 + K.x * h2 + K.v0x * K.dur * h3, z = K.z0 * h1 + K.z * h2 + K.v0z * K.dur * h3, th = K.th0 + (K.th - K.th0) * h2;
@@ -218,7 +235,7 @@ export function createDave(D) {
     const w = clerk(), r = w.root;
     if (!S.park) {
       if (!P.driving || !inRect(P, STALL.x, STALL.z, STALL.th, STALL.w / 2 + .6, STALL.l / 2 + .4)) { if (r.visible) r.visible = false; CB.t = 0; return; }
-      autoPark(P, STALL.x, STALL.z, STALL.th, HOLD() + 2.2, !DAVE.stall); CB.t = 0; objective('Curbside pickup', 'loading the groceries'); if (env.sound) env.sound('scratch');
+      autoPark(P, STALL.x, STALL.z, STALL.th, HOLD() + (DAVE.stall ? 3.9 : 2.2), !DAVE.stall); CB.t = 0; objective('Curbside pickup', 'loading the groceries'); if (env.sound) env.sound('scratch');
     }
     if (!parkStep(dt)) return;
     if (CB.t === 0) { r.position.set(CFROM[0], 0, CFROM[1]); r.visible = true; CB.bags.visible = true; play(w, 'walk'); }
@@ -229,7 +246,7 @@ export function createDave(D) {
     if (Math.hypot(tx - ox, tz - oz) > 1e-3) r.rotation.y = Math.atan2(-(tx - ox), -(tz - oz));
     if (out >= 1 && back === 0) { CB.bags.visible = false; if (w.cur !== w.act.idle) play(w, 'idle'); } else if (w.cur !== w.act.walk) play(w, 'walk');
     objective('Curbside pickup', `loading the groceries ${Math.round(k * 100)}%`);
-    if (k >= 1 && FAIR) { r.visible = false; CB.t = 0; const bx = -Math.sin(K.th), bz = -Math.cos(K.th), c = S.cpStart = { x: K.x - bx * 8.5 - bz * 15, z: K.z - bz * 8.5 + bx * 15, th: K.th - Math.PI / 2 };      /* backs out of the stall and swings to its right: in the aisle, clear of the store roof */ S.cpNear = null; S.cpMid = S.cpLate = false; S.park = { t: 0, dur: 2.1, x0: K.x, z0: K.z, th0: K.th, x: c.x, z: c.z, th: c.th, v0x: 0, v0z: 0 }; S.stage = 'backout'; objective('Groceries on board'); }      // the car backs out of the stall by itself
+    if (k >= 1 && FAIR) { r.visible = false; CB.t = 0; const bx = -Math.sin(K.th), bz = -Math.cos(K.th), c = S.cpStart = { x: K.x - bx * BK.back - bz * BK.side, z: K.z - bz * BK.back + bx * BK.side, th: K.th - Math.PI / 2 };      /* where backStep leaves the car: in the aisle, facing the way out */ S.cpNear = null; S.cpMid = S.cpLate = false; S.back = { t: 0, x: K.x, z: K.z, th: K.th }; S.stage = 'backout'; objective('Groceries on board'); }      // the car backs out of the stall by itself
     else if (k >= 1) { r.visible = false; CB.t = 0; S.park = null; S.cpNear = null; env.cineStop(); startChase(); twist(); }
   }
   async function twist() {                                 // Dave reads the receipt
@@ -239,7 +256,7 @@ export function createDave(D) {
     await typing('Dave', .6); if (!live()) return; say('Dave', 'bro you got the POLICE STATION\'S lunch order 😳'); await wait(2.4); if (!live()) return;
     phone.classList.remove('show'); await wait(.3); if (live()) phone.hidden = true;
   }
-  function clearThugs() { if (CB.clerk) CB.clerk.root.visible = false; CB.t = 0; S.park = null; }
+  function clearThugs() { if (CB.clerk) CB.clerk.root.visible = false; CB.t = 0; S.park = null; S.back = null; }
 
   // ---------- rocket cops: police cars that drive the roads at you, faster and wilder as the heat rises ----------
   // Low heat: they follow the road route and slow for corners. High heat: top speed, little grip (they turn badly and drift), no braking for corners,
@@ -578,7 +595,7 @@ export function createDave(D) {
     if (S.stage === 'cold') { coldStep(dt, P); return; }
     if (S.stage === 'off' || S.stage === 'intro' || S.stage === 'done' || S.failed) return;
     if (S.stage === 'arrive') { if (S.park && parkStep(dt)) { S.park = null; win(); } return; }
-    if (S.stage === 'backout') { if (S.park && parkStep(dt)) { S.park = null; S.cpNear = null; env.cineStop(); startChase(); twist(); } return; }
+    if (S.stage === 'backout') { if (S.back ? backStep(dt) : (S.park && parkStep(dt))) { S.park = null; S.back = null; S.cpNear = null; env.cineStop(); startChase(); twist(); } return; }
     if (env.respawning && performance.now() > (S.grace || 0)) { failMission(env.lastDeath === 'busted' ? 'Busted.' : FAIR ? 'Car wrecked.' : 'Wasted.'); return; }
     const me = [P.x, P.z]; S.mt = (S.mt || 0) + dt; S.lastP = [P.x, P.z];
     if (S.stage === 'toPublix' && P.driving && dist(me, [STALL.x, STALL.z]) < 40) { S.stage = 'curbside'; S.checkpoint = 'publix'; objective('Pull into Curbside Pickup', 'drive onto the green spot'); }
@@ -632,6 +649,10 @@ export function createDave(D) {
       say(env.CHARS[env.cur].name, 'never again.', true); await wait(1.2);
       const mm = Math.floor(stats.time / 60), ss = String(Math.floor(stats.time % 60)).padStart(2, '0');
       res.querySelector('dl').innerHTML = `<dt>Time</dt><dd>${mm}:${ss}</dd><dt>Attempt</dt><dd>${stats.n}</dd><dt>Cops wrecked</dt><dd>${stats.wrecks}</dd><dt>Health left</dt><dd>${stats.hp}</dd><dt>Reward</dt><dd>$${DAVE.reward}</dd>`;
+      if (FAIR) {                                          // round 65 (user): after the delivery you have to pick one of the other two, which takes you away from the pile-up at Dave's
+        res.querySelector('h2').textContent = 'Delivered'; const bx = res.querySelector('.b'); bx.innerHTML = ''; bx.className = 'b who'; let p = res.querySelector('p.wn'); if (!p) { p = document.createElement('p'); p.className = 'wn'; res.insertBefore(p, bx); } p.textContent = 'Who\'s next?';
+        env.CHARS.forEach((C, i) => { if (i === env.cur) return; const b = document.createElement('button'); b.innerHTML = `<img src="img/${C.id}.jpg" alt="">${C.name}`; b.onclick = () => { endFinish(false); env.switchTo(i); }; bx.appendChild(b); });
+      }
       res.hidden = false;
     })();
   }

@@ -21,7 +21,33 @@ Tune panel for the car handling. Controls are touch (stick/pads) with keyboard f
 5. Test in headless Chromium with Playwright (software GL): load `?`/`#chinatown`, `window.__city.setManual(true)`, `tick(dt, draw=false)` for logic tests (drawing each frame is ~1 s), `step(dt)` = physics only. Scripted tests live only in the session scratchpad; rewrite from the hooks.
 6. Show the user before/after or concept-vs-ours sheets and animated GIFs captured with the stepped sim; commit and push to `main` after each round.
 
-## ROUND 64a BUILT (user: "Make it feel like gta. If you get far away enough for long enough. Go"): losing the police  READ FIRST after a compact
+## ROUND 65 BUILT (user: lower camera "like gta 6", enter any parked car, hot-wire mini game, the Publix exit "drives sideways", pick Aaron or Chris after Dave)  READ FIRST after a compact
+
+The user also said of the new police escape: "the difficulty was low, but maybe that's ok" (left as is; the dial is `POL.loseT`) and "fix that and move on to your
+other steps" = audit steps B, C, D below (rounds 66-68).
+- **Driving camera (index.html, new-map worlds only):** `DCAM = { pitch: 16, dist: 14, pop: 105 }`, a chase camera 16 deg above the road, 14 m back (was 38 deg, 38 m).
+  `upd.drvK` blends it in while you drive (foot, interiors, cine shots, character switch keep the old camera; `rig.pitch / rig.dist` are untouched). The look-ahead cut
+  `AK` now uses the real pitch / distance and applies whenever the low camera is on. **Walls:** a building between camera and car (`big` colliders, sampled along the
+  line) pulls the camera in (`upd.camS`, down to .35) and tips it up to 30 deg more. **Far spawns:** `camera.userData.popR` = 105 m while the low camera is on; traffic
+  and police `onScreen()` ignore anything farther than that from the camera (it is in the fog: 70-165 m), traffic may spawn / live 45 m farther out, police spawn band
+  45-130 m. Scenery cull radius +30 m. Draw calls about +40 % on a straight road (330 -> 450). Pictures `.work/r65/camera_before_after.jpg`, test `cam65.js`.
+- **Publix exit (dave.js `backStep`, `BKP`):** the car used to be slid in a straight line while it turned. Now: reverse 2.6 m straight, reverse on a 4 m arc through
+  60 deg (tail swings toward the store), pause, pull forward on a 5 m arc for the last 30 deg, roll 2.5 m and hand over at about 24 km/h. 3.75 s. `S.back` holds it,
+  `S.park` stays set as the flag others read. Path drawing `.work/r65/publix_exit.jpg` (`back65.js`).
+- **After Dave (dave.js `win`, arcade only):** the result card has no "Play again / Keep driving" any more: it says WHO'S NEXT? with the two other faces, and the
+  pick is forced (`env.switchTo`). You land as that character at his hangout; Marc goes back to his Publix spot. Replay is in the Jobs list. Test `dave65.js`.
+- **Every parked car can be taken:** the 56 cars from cars.json always could; the other 468 in car parks and driveways are scenery (`dcar_*`, merged per tile at
+  load). `mergeStatic` now records each one's vertex range (`LOTCARS`); `lotStep` swaps the ones within 13 m of you on foot for a real car of the same colour
+  (`spawnCar('lot<i>')`, kind from a position hash; the scenery vertices are dropped 60 m under the ground and the static collider is parked at 1e5), at most 10 live,
+  2 per tick; untouched ones more than 50 m away are swapped back. A car you moved, drove or hot-wired stays real (`L.gone`).
+- **Hot-wire (hotwire.js, new):** GTA 6's is two half circles marked L and R filled with the two sticks. Here: left thumb slides up / down anywhere on the left half
+  of the screen, right thumb on the right half (keys W / S and up / down); hold each needle in its green zone and the half fills (`HOT.fill` .75 s), both full = engine on.
+  Asked once per car (`v.hot`) for names `parked*` and `lot*` (not your own cars, hero rides, job cars or carjacked traffic). "Get out" cancels. Longer than
+  `HOT.alarm` 7 s = CAR ALARM, one star, horn. `interact()` awaits `hotwire.run()`; `respawn` cancels it. Test `hot65.js` (never return `interact()` from a
+  Playwright evaluate: it resolves only when the mini game ends).
+- Tests: `jobs1.js` 9/9, `gar1.js`, `dave65.js`, `cop.js cc` fine. `.work/srv.sh` starts the test server if it is down (it dies often).
+
+## ROUND 64a BUILT (user: "Make it feel like gta. If you get far away enough for long enough. Go"): losing the police
 
 Step A of the audit below is built and live; steps B, C, D are NOT started and wait for the user's go.
 - **The rule (police.js, free roam and unlocked job steps only; scripted chases with `W.lock` / `W.force` are unchanged):** a police car within
