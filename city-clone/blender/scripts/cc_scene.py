@@ -422,13 +422,8 @@ WORLD = {"name": WN, "title": "Coconut Creek", "glb": "scene.glb", "mapbg": "#4d
 if ARC:                                                                                        # the Dave mission on the arcade map: Publix north-west, Dave south-east; the police throw up their own roadblocks
     WORLD["dave"].update({"fair": True, "clerkFrom": [round(PUB_STALL[0] - 6.5, 2), round(-(_pb["y0"] - .7), 2)], "cityShot": [430.0, -430.0], "blocks": [], "blocksFar": [], "chrisFrom": [380.0, -430.0], "starts": [[620.0, -346.0], [740.0, -150.0], [430.0, -100.0]]})
     WORLD["views"]["over"] = {"label": "Overview", "tx": 500, "ty": 450, "pitch": 55, "dist": 900}; WORLD["layout"] = "plan/v10/layout.json"; WORLD["extent"] = 1100
-if ARC:                                                                                                              # round 61 (phase 2): shops you can walk into and hold up (viewer/rob.js); door = the marker in front of the entrance, out = where you stand when you come back out
-    WORLD["shops"] = []
-    for _l in LP["lots"]:
-        for _b in _l["buildings"]:
-            if _b["label"].startswith("PAD:fastfood:mcd"):
-                _f = _b["label"].split(":")[3]; _cx, _cy = (_b["x0"] + _b["x1"]) / 2, (_b["y0"] + _b["y1"]) / 2; _dx, _dy = {"s": (0, -1), "n": (0, 1), "e": (1, 0), "w": (-1, 0)}[_f]
-                WORLD["shops"].append({"id": "mcd", "kind": "mcd", "name": "McDonald's", "door": [_cx + _dx * 7.6, _cy + _dy * 7.6], "out": [_cx + _dx * 10.2, _cy + _dy * 10.2], "take": [320, 640], "col": "#d6332a", "ch": "M"})
+if ARC: WORLD["crew"] = LP.get("crew", [])
+if ARC: WORLD["shops"] = LP.get("shops", [])                                                                          # round 61 (phase 2): shops you can walk into and hold up (viewer/rob.js); listed in the layout
 WORLD["breakables"] = BRK; WORLD["ramps"] = RAMPS                                                                    # round 51: knock-over props drawn + simulated by the page (breakables.js)
 OUTD = OUT
 json.dump(FOOT, open(os.path.join(OUTD, f"foot_{WN}.json"), "w")); json.dump(COL, open(os.path.join(OUTD, f"colliders_{WN}.json"), "w")); json.dump(PROPS, open(os.path.join(OUTD, f"props_{WN}.json"), "w")); json.dump(CARS, open(os.path.join(OUTD, f"cars_{WN}.json"), "w")); json.dump(WORLD, open(os.path.join(OUTD, f"world_{WN}.json"), "w"))

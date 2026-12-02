@@ -37,7 +37,7 @@ export function createRob(D) {
   const gun = { out: false, cool: 0 }, kinds = {};
   let inn = null, busy = false, lastPilot = null, aim = null, bankT = 0, hadStars = false, hintT = 0;
   game.loot = game.loot || 0;
-  const pilot = () => D.pilot(), stars = () => (D.cops ? D.cops.W.stars : 0), locked = () => !!(D.cops && D.cops.W.lock) || (D.busy && D.busy());
+  const mate = () => (D.mate ? D.mate() : null), pilot = () => D.pilot(), stars = () => (D.cops ? D.cops.W.stars : 0), locked = () => !!(D.cops && D.cops.W.lock) || (D.busy && D.busy());
   function parts(P) { if (!P.parts) return; const on = (k, v) => { if (P.parts[k]) P.parts[k].visible = v; }; on('char_gun', gun.out && P === pilot()); on('char_mask', gun.out && P === pilot()); on('char_bag', game.loot > 0 && P === pilot()); on('char_bagcash', game.loot > 0 && P === pilot()); }
   function setGun(v) { if (v === gun.out) return; gun.out = v; parts(pilot()); D.onGun(v); if (v && inn && !inn.holdup) startHoldup(); if (!v) aimRing.visible = false; }
   function toggleGun() { if (D.hmode() !== 'foot' || busy) return; setGun(!gun.out); }
@@ -46,13 +46,13 @@ export function createRob(D) {
     if (kinds[k]) return kinds[k];
     const [g, info] = await Promise.all([loadGlb(`interior_${k}.glb`), fetch(D.asset(`interior_${k}.json`)).then(r => r.json())]);
     const root = g.scene; root.position.set(IN0[0], 0, IN0[1]); root.traverse(o => { if (o.isMesh) { o.receiveShadow = true; o.castShadow = false; o.raycast = () => {}; } }); root.visible = false; scene.add(root);
-    const mk = (role, i) => { const p = makePerson(role === 'clerk' ? { jacket: '#c8201c', kit: ['char_cap', 'char_apron', 'char_logo'] } : { kit: i % 2 ? ['char_hair2'] : [] }); p.root.visible = false; return { p, role, i }; };
-    const npcs = [mk('clerk', 0), ...info.customers.map((c, i) => mk('cust', i))];
+    const mk = (role, i, look) => { const p = makePerson(look || { kit: i % 2 ? ['char_hair2'] : [] }); p.root.visible = false; return { p, role, i }; };
+    const npcs = [mk('clerk', 0, info.look), ...info.customers.map((c, i) => mk('cust', i)), ...(info.staff || []).map((c, i) => mk('staff', i, c[3]))];      // staff: other workers (the pharmacist), they just get down
     return (kinds[k] = { root, info, npcs });
   }
   function setState(n, st) { if (n.state === st) return; n.state = st; n.st = 0; const clip = { idle: 'idle', hands: 'handsup', cower: 'cower', bag: 'bagfill', phone: 'phone' }[st]; if (clip) play(n.p, clip, { fade: .12 }); }
   function resetNpcs(K, shop) {
-    K.npcs.forEach(n => { const s = n.role === 'clerk' ? K.info.clerk : K.info.customers[n.i], [x, z] = L2W(s[0], s[1]);
+    K.npcs.forEach(n => { const s = n.role === 'clerk' ? K.info.clerk : n.role === 'staff' ? K.info.staff[n.i] : K.info.customers[n.i], [x, z] = L2W(s[0], s[1]);
       Object.assign(n, { x, z, state: '', st: 0, react: .25 + Math.random() * .55, gave: false, cash: 15 + Math.floor(Math.random() * 45) }); n.p.root.position.set(x, 0, z); n.p.root.rotation.y = s[2] * Math.PI / 180; n.p.root.visible = true; n.p.act.fall.stop(); n.flash = 0; for (const m of n.p.mats) m.emissive.setScalar(0); setState(n, 'idle'); });
   }
   async function enter(shop) {
@@ -80,7 +80,7 @@ export function createRob(D) {
   function startHoldup() { const I = inn; if (!I || I.holdup) return; I.holdup = true; I.alarmT = 0; say('Keep the gun on the cashier', 4); sound('scream'); }
   function tripAlarm(I, quiet) { if (I.alarm) return; I.alarm = true; if (!quiet) { banner('SILENT ALARM'); sound('alarm'); } if (D.cops) D.cops.crime('robbery', ROB.starsRob); }
   function dropBag(I, frac) {
-    if (I.bag || I.took) return; const [lo, hi] = I.shop.take || [300, 600]; I.amount = Math.round((lo + Math.random() * (hi - lo)) * frac / 5) * 5; if (I.amount <= 0) return;
+    if (I.bag || I.took) return; const [lo, hi] = I.shop.take || [300, 600]; I.amount = Math.round((lo + Math.random() * (hi - lo)) * frac * (mate() ? D.CREWT.takeK : 1) / 5) * 5; if (I.amount <= 0) return;
     const g = new THREE.Group(), b = new THREE.Mesh(new THREE.BoxGeometry(.5, .34, .36), new THREE.MeshLambertMaterial({ color: '#6b5a3a' })), c = new THREE.Mesh(new THREE.BoxGeometry(.34, .06, .22), new THREE.MeshLambertMaterial({ color: '#4f9a4a' })); c.position.y = .19; g.add(b, c);
     const [x, z] = L2W(I.K.info.bag[0], I.K.info.bag[1]); g.position.set(x, 1.24, z); g.traverse(o => { o.raycast = () => {}; }); scene.add(g); I.bag = g; say('Grab the bag!', 6); sound('cash');
   }
@@ -95,12 +95,14 @@ export function createRob(D) {
   // ---------- aiming and shooting ----------
   function candidates() {
     if (inn) return inn.K.npcs.filter(n => n.state !== 'down').map(n => ({ n, x: n.x, z: n.z }));
-    return D.walkers().filter(w => w.on !== false && w.root.visible && (w.state === 'walk' || w.state === 'flee' || w.state === 'freeze' || w.state === 'hit')).map(w => ({ w, x: w.root.position.x, z: w.root.position.z }));
+    const L = D.walkers().filter(w => w.on !== false && w.root.visible && (w.state === 'walk' || w.state === 'flee' || w.state === 'freeze' || w.state === 'hit')).map(w => ({ w, x: w.root.position.x, z: w.root.position.z }));
+    if (D.officers) for (const o of D.officers()) L.push({ o, x: o.x, z: o.z, k: .6 });      // police on foot come first
+    return L;
   }
   function pickAim() {
     const fx = -Math.sin(foot.face), fz = -Math.cos(foot.face); let best = null, bs = 1e9;
     for (const c of candidates()) { const dx = c.x - foot.x, dz = c.z - foot.z, d = Math.hypot(dx, dz); if (d > ROB.range || d < .2) continue; const dot = (dx * fx + dz * fz) / d; if (dot < .25) continue;
-      let s = d * (1.6 - dot); if (c.n && c.n.role === 'clerk' && inn && !inn.took) s *= .45; if (aim && (aim.n || aim.w) === (c.n || c.w)) s *= .8; if (s < bs) { bs = s; best = c; } }
+      let s = d * (1.6 - dot); if (c.n && c.n.role === 'clerk' && inn && !inn.took) s *= .45; if (c.k) s *= c.k; if (aim && (aim.n || aim.w || aim.o) === (c.n || c.w || c.o)) s *= .8; if (s < bs) { bs = s; best = c; } }
     return best;
   }
   function shoot() {
@@ -110,6 +112,7 @@ export function createRob(D) {
     D.gunAnim(); shake(.3); sound('shot'); const pa = tracer.geometry.attributes.position; pa.setXYZ(0, mx, y0, mz); pa.setXYZ(1, tx, t ? 1.15 : y0, tz); pa.needsUpdate = true; tracer.visible = true; flash.position.set(mx, y0, mz); flash.visible = true; fxT = .07;
     if (t && t.n) { const I = inn, wasClerk = t.n.role === 'clerk'; knock(t.n, ux, uz); if (!I.holdup) I.holdup = true; for (const n of I.K.npcs) if (n.state === 'idle' || n.state === 'bag' || n.state === 'hands') setState(n, 'cower'); if (wasClerk) { if (I.fill > .15) dropBag(I, I.fill); else if (!I.took) say('Nobody left to open the register', 4); $bar(false); } witness(I); }
     else if (t && t.w) { D.shootWalker(t.w, ux, uz); blood(t.x, D.groundH(t.x, t.z), t.z, ux, uz); if (D.cops) { D.cops.crime('shots', ROB.starsShot); D.cops.W.shots = true; } }
+    else if (t && t.o) { D.shootOfficer(t.o, ux, uz); if (D.cops) { D.cops.W.shots = true; D.cops.crime('shots', ROB.starsShot); } }
     else if (inn) { const I = inn; if (!I.holdup) startHoldup(); }
   }
   // ---------- step ----------
@@ -134,15 +137,16 @@ export function createRob(D) {
     for (const s of shops) { const open = isOpen(s), d = Math.hypot(s.x - rig.tx, s.z - rig.tz); s.mark.visible = !inn && d < 90; if (s.open !== open) { s.open = open; s.mark.material.color.set(open ? '#ffd23f' : '#ff4a3a'); }
       if (!inn && !busy && onFoot && Math.hypot(foot.x - s.x, foot.z - s.z) < ROB.doorR) { if (!open) { if (!s.told || now - s.told > 4) { s.told = now; banner('CLOSED'); say('They were just robbed. Come back later.', 3); } } else if (locked()) { if (!s.told || now - s.told > 4) { s.told = now; say('Not now', 2); } } else enter(s); } }
     // hot money: yours once the police are off you
-    if (game.loot > 0 && !inn) { if (stars() > 0) { hadStars = true; bankT = 0; } else { bankT += dt; if (bankT > ROB.bank) { const v = game.loot; game.loot = 0; game.money += v; parts(P); banner(hadStars ? 'CLEAN GETAWAY' : 'CASH BANKED'); floatText('+$' + v, foot.x, 2.2, foot.z, '#8dff8d'); sound('cash'); hadStars = false; D.save && D.save(); } } }
+    if (game.loot > 0 && !inn) { if (stars() > 0) { hadStars = true; bankT = 0; } else { bankT += dt; if (bankT > ROB.bank) { const v = game.loot, m = mate(), cut = m ? Math.round(v * D.CREWT.cut) : 0; game.loot = 0; game.money += v - cut; parts(P); banner(hadStars ? 'CLEAN GETAWAY' : 'CASH BANKED'); floatText('+$' + (v - cut), foot.x, 2.2, foot.z, '#8dff8d'); if (m) { floatText(m.name + ' -$' + cut, foot.x, 1.5, foot.z, '#ffd27f'); D.paid(cut); } sound('cash'); hadStars = false; D.save && D.save(); } } }
     if (!inn) return;
     const I = inn, info = I.K.info; I.t += dt;
     const ly = IN0[1] - foot.z, lx = foot.x - IN0[0]; if (ly > 2.4) I.armed = true; if (I.armed && !busy && ly < info.door[1] + .25 && Math.abs(lx) < 1.15) { leave(); return; }
     const clerk = I.K.npcs[0], aimed = gun.out && aim && aim.n === clerk && clerk.state !== 'down';
-    if (I.holdup && !I.alarm) { I.alarmT += dt; if (I.alarmT > ROB.alarmT) tripAlarm(I); }
+    const M_ = mate(); if (I.holdup && !I.alarm) { I.alarmT += dt; if (I.alarmT > ROB.alarmT + (M_ ? D.CREWT.alarmPlus : 0)) tripAlarm(I); }
+    if (M_ && I.holdup) { I.wT = (I.wT === undefined ? 2 : I.wT) - dt; if (I.wT <= 0) { I.wT = D.CREWT.wallet; const n = I.K.npcs.find(n => n.role === 'cust' && n.state === 'cower' && !n.gave && n.st > .8); if (n) { n.gave = true; give(n.cash, n.x, n.z); } } }      // your partner works the room
     if (I.holdup && clerk.state !== 'down' && !I.bag && !I.took && !I.ducked) {
       if (aimed) { I.unaimed = 0; if (clerk.state !== 'bag' && clerk.st > .5) setState(clerk, 'bag'); if (clerk.state === 'bag') { I.fill = Math.min(1, I.fill + dt / ROB.fillT); if (I.fill >= 1) { setState(clerk, 'hands'); dropBag(I, 1); } } }
-      else { if (clerk.state === 'bag') setState(clerk, 'hands'); I.unaimed += dt; if (I.unaimed > 1 && hintT <= 0) say('Point the gun at the cashier!', 1.2); if (I.unaimed > ROB.patience) { I.ducked = true; setState(clerk, 'cower'); tripAlarm(I); say('The cashier hit the alarm. Get out!', 4); } }
+      else { if (clerk.state === 'bag') setState(clerk, 'hands'); I.unaimed += dt; if (I.unaimed > 1 && hintT <= 0) say('Point the gun at the cashier!', 1.2); if (I.unaimed > ROB.patience * (M_ ? D.CREWT.patienceK : 1)) { I.ducked = true; setState(clerk, 'cower'); tripAlarm(I); say('The cashier hit the alarm. Get out!', 4); } }
       $bar(true, I.fill);
     } else $bar(false);
     for (const n of I.K.npcs) { n.st += dt; if (n.flash > 0) { n.flash -= dt; if (n.flash <= 0) for (const m of n.p.mats) m.emissive.setScalar(0); }
@@ -150,8 +154,9 @@ export function createRob(D) {
       if (n.state === 'cower' && n.role === 'cust' && !n.gave && gun.out && n.st > .8 && Math.hypot(n.x - foot.x, n.z - foot.z) < 1.7) { n.gave = true; give(n.cash, n.x, n.z); }
       if (n.state === 'hands' || n.state === 'phone') { let d = face(foot.x - n.x, foot.z - n.z) - n.p.root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); n.p.root.rotation.y += d * (1 - Math.exp(-5 * dt)); } }
     if (D.cops && stars() > 0) { I.megT = (I.megT || 3) - dt; if (I.megT <= 0) { let near = 1e9; for (const c of D.cops.cops) if (c.on && c.state !== 'WRECKED') near = Math.min(near, Math.hypot(c.x - I.out.x, c.z - I.out.z)); if (near < 45) { D.caption(['Come out with your hands up!', 'We have the building surrounded!', 'Drop the bag and come out!'][Math.floor(Math.random() * 3)], false); I.megT = 7; } else I.megT = 1; } }
-    if (I.bag) { I.bag.rotation.y += dt * 1.5; if (Math.hypot(I.bag.position.x - foot.x, I.bag.position.z - foot.z) < 1.25) { scene.remove(I.bag); I.bag = null; I.took = I.amount; give(I.amount, foot.x, foot.z); banner('+$' + I.amount); say('Get out! Lose the police to keep it', 5); } }
+    if (I.bag) { I.bag.rotation.y += dt * 1.5; if (Math.hypot(I.bag.position.x - foot.x, I.bag.position.z - foot.z) < 1.45) { scene.remove(I.bag); I.bag = null; I.took = I.amount; give(I.amount, foot.x, foot.z); banner('+$' + I.amount); say('Get out! Lose the police to keep it', 5); } }
   }
-  function lost() { if (game.loot > 0) { game.loot = 0; parts(pilot()); } hadStars = false; if (gun.out) setGun(false); }      // busted / wasted: the bag is gone
-  return { step, push, shoot, toggleGun, setGun, lost, shops, gun, enter, leave, get inside() { return inn; }, get out() { return inn ? inn.out : null; }, get aim() { return aim; }, get busy() { return busy; }, ROB };
+  function lost() { if (game.loot > 0) { game.loot = 0; parts(pilot()); } hadStars = false; if (gun.out) setGun(false); if (D.dismissCrew) D.dismissCrew(); }      // busted / wasted: the bag is gone
+  const cover = c => L2W(c[0], c[1]);
+  return { blood, say, cover, step, push, shoot, toggleGun, setGun, lost, shops, gun, enter, leave, get inside() { return inn; }, get out() { return inn ? inn.out : null; }, get aim() { return aim; }, get busy() { return busy; }, ROB };
 }

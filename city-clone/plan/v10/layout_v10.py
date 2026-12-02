@@ -102,9 +102,15 @@ LOTS = [
     lot(160, 70, 240, 140, "h", B("P:walmart:s:9", 164, 102, 236, 138, "#2a5aa8")),
     lot(340, 70, 420, 140, "h", B("TOYOTA", 352, 106, 408, 136, "#9aa0a6")),
     lot(630, 530, 730, 610, "n", B("GARAGE", 646, 544, 714, 596, "#7a7f8a")),
-    lot(530, 356, 610, 420, "h", B("STRIP:w:3", 580, 360, 606, 416, "#d9c9a8")),   # (moved off the block the Diagonal crosses)
+    lot(530, 356, 610, 420, "h", B("STRIP:w:3:cc_7eleven", 580, 360, 606, 416, "#d9c9a8")),   # (moved off the block the Diagonal crosses)
     lot(440, 282, 510, 336, "n", B("P:cvs:w:6", 462, 286, 506, 332, "#c8201c")),
 ]
+# round 61 (phase 2): shops you can walk into and hold up (viewer/rob.js). door = the ring in front of the entrance, out = where you stand when you come back out, take = the register
+SHOPS = [dict(id="mcd", kind="mcd", name="McDonald's", door=[380.0, 297.4], out=[380.0, 294.8], take=[320, 640], col="#d6332a", ch="M"),
+         dict(id="cvs", kind="cvs", name="CVS", door=[460.3, 309.0], out=[457.6, 309.0], take=[450, 900], col="#c8201c", ch="C"),
+         dict(id="711", kind="seven", name="7-Eleven", door=[577.2, 384.8], out=[574.6, 384.8], take=[180, 420], col="#0a8a5e", ch="7")]
+# round 61 (phase 2): where each character waits when you are not playing him (at = x, y, facing deg; ride = his parked ride x, y, heading deg). viewer/crew.js
+CREW = [{"id": "marc", "at": [221.0, 603.0, 0], "ride": [217.0, 600.0, 180]}, {"id": "aaron", "at": [209.0, 398.0, 0], "ride": [206.3, 395.0, 0]}, {"id": "chris", "at": [549.5, 396.5, 0], "ride": [548.0, 393.5, 0]}]
 LAKES = [dict(x=887.0, y=441.0, rx=44.0, ry=28.0), dict(x=822.0, y=150.0, rx=20.0, ry=22.0)]
 CULS = [dict(x=868.0, y=172.0, r=11.0, drives=[[865.0, 159.0]])]                              # drives: where the circle's curb opens for a driveway (Dave's)
 ZONES = [dict(label="TRASH MOUNTAIN", poly=[[MTN["x"] - MTN["rx"], MTN["y"] - MTN["ry"]], [MTN["x"] + MTN["rx"], MTN["y"] - MTN["ry"]], [MTN["x"] + MTN["rx"], MTN["y"] + MTN["ry"]], [MTN["x"] - MTN["rx"], MTN["y"] + MTN["ry"]]], color="#8a7a52"),
@@ -116,7 +122,7 @@ out = dict(bounds=dict(xw=0, xe=1000, ys=0, yn=900), arterials=dict(x441=-1e6, x
            canals=[dict(x0=CAN1, y0=44, x1=CAN1, y1=856, w=CW), dict(x0=CAN1 + CW / 2, y0=CAN2, x1=pkx(CAN2) - 16, y1=CAN2, w=CW)],
            roads=ROADS, culs=CULS, roundabouts=[dict(x=X[LY], y=Y[SA], r=30, rank=13)], patches=PATCHES, lakes=LAKES, houses=[], zones=ZONES, lots=LOTS, cuts=[], jumps=[], breakers=[], hides=[], stars=[], bridges=[], blocks=[], routes=[],
            dave=[868.0, 147.0], publix=[205.0, 640.0], gate=[790.0, 440.0], mountain=MTN, ramps=RAMPS, no_houses=["Wynmoor Loop", "Wynmoor Blvd", "Canal Pkwy"],
-           sites=dict(school=[270, 112], stadium=[683, 388], butterfly=[155, 750], wynmoor=[887, 441], gate=[792, 440]))
+           shops=SHOPS, crew=CREW, sites=dict(school=[270, 112], stadium=[683, 388], butterfly=[155, 750], wynmoor=[887, 441], gate=[792, 440]))
 json.dump(out, open(os.path.join(HERE, "layout.json"), "w"))
 if __name__ == "__main__":
     from PIL import Image, ImageDraw

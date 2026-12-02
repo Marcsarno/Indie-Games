@@ -17,11 +17,12 @@ export function createPolice(G, deps) {
   function startOn(x, z) {                         // the street point nearest (x, z): both ways along it to its end nodes, so a cop mid-street does not drive to the far junction first
     let be = null, bj = 0, bd = 1e18; for (const e of E2) for (let j = 0; j < e.P.length; j++) { const d = (e.P[j][0] - x) ** 2 + (e.P[j][1] - z) ** 2; if (d < bd) { bd = d; be = e; bj = j; } }
     if (!be || bd > 400) return null; const len = (A) => { let L = 0; for (let k = 1; k < A.length; k++) L += Math.hypot(A[k][0] - A[k - 1][0], A[k][1] - A[k - 1][1]); return L; };
-    const toA = be.P.slice(0, bj + 1).reverse(), toB = be.P.slice(bj); return [{ n: be.a, pre: toA, L: len(toA) }, { n: be.b, pre: toB, L: len(toB) }];
+    const toA = be.P.slice(0, bj + 1).reverse(), toB = be.P.slice(bj), out = [{ n: be.a, pre: toA, L: len(toA) }, { n: be.b, pre: toB, L: len(toB) }]; out.e = be; out.j = bj; return out;
   }
   function routeTo(x, z, px, pz) {                 // to the road point nearest (px, pz), entering its street from an open end (roadblocks)
     let be = null, bj = 0, bd = 1e18; for (const e of E2) for (let j = 0; j < e.P.length; j++) { const d = (e.P[j][0] - px) ** 2 + (e.P[j][1] - pz) ** 2; if (d < bd) { bd = d; be = e; bj = j; } }
     const st = startOn(x, z) || [{ n: nearestNode(x, z), pre: [], L: 0 }]; if (!be) return route(st[0].n, nearestNode(px, pz));
+    if (st.e === be && !(CLOSED && CLOSED.has(be.k))) return st.j <= bj ? be.P.slice(st.j, bj + 1) : be.P.slice(bj, st.j + 1).reverse();      // phase 2: already on that street: straight along it (it used to go out to a junction and back, and circled there for ever when you stood far off the road)
     let best = null;
     for (const o of st) { route(o.n, -1); const la = o.L + dist[be.a] + bj * 10 + (CLOSED && CLOSED.get(be.k) === be.a ? 1e4 : 0), lb = o.L + dist[be.b] + (be.P.length - bj) * 10 + (CLOSED && CLOSED.get(be.k) === be.b ? 1e4 : 0);
       if (!best || la < best.c) best = { c: la, o, end: 'a' }; if (lb < best.c) best = { c: lb, o, end: 'b' }; }
@@ -110,6 +111,7 @@ export function createPolice(G, deps) {
     siren.g.gain.setTargetAtTime(on ? .035 * near : 0, t, .2); siren.o.frequency.setTargetAtTime(on ? (Math.sin(t * 5.5) > 0 ? 960 : 720) : 600, t, .03);
   }
   function say(kind, vol = 1, pan = 0, force = false) {      // one line at a time; megaphone lines keep 5-9 s apart, radio lines 10 s
+    if (lastP && lastP.onFoot && ['pull', 'warn', 'pit', 'box', 'block', 'taunt', 'goods'].includes(kind)) { if (!VO.foot) { VO.foot = ['bust1']; } kind = 'foot'; }      // phase 2: you are on foot, so no "stop the vehicle" lines
     const A = audio(); if (!A) return false; const radio = kind === 'spot' || kind === 'down' || kind === 'lost' || kind === 'goal' || kind === 'jump';
     if (!force && (SFX.sayT > 0 || (radio && SFX.radioT > 0))) return false;
     const list = (VO[kind] || []).filter(n => SFX.buf['cop_' + n] && n !== SFX.last); if (!list.length) return false; const n = list[Math.floor(Math.random() * list.length)], buf = SFX.buf['cop_' + n];
@@ -269,7 +271,8 @@ export function createPolice(G, deps) {
         else if (d > 22) {
           c.repath -= dt;
           if (!c.path || c.repath <= 0) { const A = smart ? aimPoint(c, P, d) : [P.x, P.z]; c.path = routeTo(c.x, c.z, A[0], A[1]); c.pi = closestOn(c.path, c.x, c.z); c.repath = 1.2; }
-          const f = follow(c); if (f) { tx = f[0]; tz = f[1]; corner = f[2]; }
+          const E = c.path && c.path.length ? c.path[c.path.length - 1] : null;
+          if (!(E && d < 90 && Math.hypot(E[0] - c.x, E[1] - c.z) < 14)) { const f = follow(c); if (f) { tx = f[0]; tz = f[1]; corner = f[2]; } }      // phase 2: at the road point nearest you and you are still far off (a parking lot, a lawn): leave the road and come straight at you
         }
         let want_ = Math.atan2(-(tx - c.x), -(tz - c.z)); if (c.blocking && Math.hypot(c.bx - c.x, c.bz - c.z) < 4) want_ = c.bth; let da = want_ - c.th; da = Math.atan2(Math.sin(da), Math.cos(da));
         if (c.rev > 0) {                          // backing off a wall like a driver: reverse, the nose swinging toward where it wants to go
@@ -293,7 +296,8 @@ export function createPolice(G, deps) {
         const fx = -Math.sin(c.th), fz = -Math.cos(c.th); let nx = c.x + fx * c.v * dt, nz = c.z + fz * c.v * dt;
         if ((W.force > 0 || W.stars >= 2) && P.th !== undefined) hitYou(c, P, d, fx, fz);                // ramming: checked before the push-out below, which would stop the cop at your bumper
         const plough = smart; if (plough && c.v > 2) shove(c, nx, nz, fx, fz);
-        const q = pushCircle(nx, nz, 1.5, B => B === c.col || B.water || (plough && B.ai)); if (inWater && inWater(nx, nz)) c.v = Math.min(c.v, 6.5);      // water: they wade in after you at a crawl      // scripted chase: traffic does not stop a cop, it gets shoved aside if (Math.abs(q[0] - nx) + Math.abs(q[1] - nz) > .03) { c.v *= .85; c.stuck += dt; } else c.stuck = Math.max(0, c.stuck - dt);
+        const q = pushCircle(nx, nz, 1.5, B => B === c.col || B.water || (plough && B.ai)); if (inWater && inWater(nx, nz)) c.v = Math.min(c.v, 6.5);      /* water: they wade in after you at a crawl; scripted chase: traffic does not stop a cop, it gets shoved aside */
+        if (Math.abs(q[0] - nx) + Math.abs(q[1] - nz) > .03) { c.v *= .85; c.stuck += dt; } else c.stuck = Math.max(0, c.stuck - dt);      // (round 61: this line had been swallowed by the comment above, so a wedged cop never backed off)
         if (c.stuck > (plough ? .6 : 1.5)) { if (plough) c.rev = 1.1; else c.th += Math.PI * .6; c.stuck = 0; c.path = null; }     // wedged on a wall: back off (scripted chase: reverse out), else turn away
         c.x = q[0]; c.z = q[1];
         if (d < (c.dims[0] + P.L) / 2 + .6) { if (!W.force && W.stars < 2) c.v = Math.min(c.v, 2); if (Math.hypot(P.vx, P.vz) < 1 && d < (c.dims[0] + P.L) / 2 + .3) pinning = true; }
@@ -309,7 +313,8 @@ export function createPolice(G, deps) {
       c.col.cx = c.x; c.col.cz = c.z; c.col.r = Math.hypot(c.dims[0], c.dims[1]) / 2 + .2; c.col.vx = -Math.sin(c.th) * c.v; c.col.vz = -Math.cos(c.th) * c.v;
     }
     // losing them / getting busted
-    if (P.inside) { pinning = false; seen = seen || nearest < 120; }      // phase 2: you are inside a shop, they wait outside (no arrest through the wall)
+    if (P.inside) { pinning = false; seen = seen || nearest < 120; }
+    if (W.shots && P.onFoot) pinning = false;                             // phase 2: you shot someone, so on foot they shoot back instead of arresting you (footcops.js)      // phase 2: you are inside a shop, they wait outside (no arrest through the wall)
     if (W.stars > 0) {
       W.unseen = seen || W.lock ? 0 : W.unseen + dt; if (W.unseen > POL.loseAfter) { setStars(W.stars - 1); W.heat = POL.heatFor[W.stars]; W.unseen = 0; if (onStars) onStars(W); }
       W.bust = pinning ? W.bust + dt : Math.max(0, W.bust - dt * 2); if (W.bust > POL.bustTime) { W.bust = 0; W.bustedNow = true; say('bust', 1, 0, true); if (onBusted) onBusted(); clear(); }

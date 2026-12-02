@@ -227,6 +227,8 @@ import { createPolice, POL } from './police.js';
 import { createMissions } from './missions.js';
 import { createDave, DAVE } from './dave.js';
 import { createRob } from './rob.js';
+import { createCrew, CREWT } from './crew.js';
+import { createFootCops } from './footcops.js';
 import { createMusic } from './music.js';
 import { createLauncher } from './rocket.js';
 import { stepLightbars } from './lightbar.js';
@@ -1402,7 +1404,7 @@ if (graph) for (const C of CHARS.slice(1)) {        // Aaron and Chris start out
   const k = Math.floor(e.pts.length / 2), p = e.pts[k], q = e.pts[k + 1]; startRoam(C, p[0], -p[1], Math.atan2(-(q[0] - p[0]), q[1] - p[1]), 6);
 }
 { const box = $('chars'); CHARS.forEach((C, i) => { const b = document.createElement('button'); b.dataset.ci = i; b.setAttribute('aria-label', 'Play as ' + C.name); b.innerHTML = `<img src="img/${C.id}.jpg" alt="">`; if (i === 0) b.classList.add('on'); b.addEventListener('pointerdown', e => { e.preventDefault(); switchTo(i); }); box.appendChild(b); }); }
-let busy = false, rob = null;      // rob: shops, the gun and hold-ups (rob.js, phase 2)
+let busy = false, rob = null, crew = null, fcops = null;      // rob: shops, the gun and hold-ups (rob.js, phase 2)
 const setHidden = (el, v) => { if (el.hidden !== v) el.hidden = v; };
 
 /* ---------- on foot: walk / run / punch / get into any car ---------- */
@@ -1638,16 +1640,26 @@ for (const t of ['pointerup', 'pointercancel']) cv.addEventListener(t, e => ptr.
 cv.addEventListener('wheel', e => { e.preventDefault(); if (rig.mode === 'drive') return; rig.dist = clamp(rig.dist * (1 + Math.sign(e.deltaY) * .08), 10, 70); syncSliders(); }, { passive: false });
 
 /* ---------- HUD: cash, health, minimap ---------- */
-const game = { money: world.money, hp: 100, loot: 0 };
+const game = { money: world.money, hp: 100, loot: 0 }, CRP = { x: 0, z: 0, speed: 0, driving: false }, FCP = { x: 0, z: 0, speed: 0, driving: false, inside: false };
 if (world.shops && cops) {
   rob = createRob({ THREE, scene, world, loadGlb, makePerson: o => makePerson(o), play: (a, n, o) => play(a, n, o), foot, game, rig, camera, groundH, cops, banner: t => banner(t), hint: t => { $('robhint').textContent = t; }, floatText, shake: v => { rig.shake = Math.min(1, rig.shake + v); },
     sound: k => robSound(k), pilot: () => pilot, hmode: () => hmode, busy: () => busy || respawning, setBusy: v => { busy = v; }, onGun: v => { $('b-gun').classList.toggle('on', v); $('b-gun').textContent = v ? 'Put away' : 'Gun'; $('b-punch').classList.toggle('gun', v); $('b-punch').textContent = v ? 'Shoot' : 'Punch'; },
-    asset: u => A(u), fade: v => $('fade').classList.toggle('on', v), wait, snapCam: () => {}, bar: (v, k) => { const b = $('robbar'); if (b.hidden === v) b.hidden = !v; if (v) b.firstChild.style.transform = `scaleX(${k.toFixed(3)})`; }, caption: (t, radio) => copLine(t, radio), walkers: () => walkers, shootWalker, gunAnim, save: () => saveGame() });
+    asset: u => A(u), fade: v => $('fade').classList.toggle('on', v), wait, snapCam: () => {}, bar: (v, k) => { const b = $('robbar'); if (b.hidden === v) b.hidden = !v; if (v) b.firstChild.style.transform = `scaleX(${k.toFixed(3)})`; }, caption: (t, radio) => copLine(t, radio), walkers: () => walkers, shootWalker, gunAnim, save: () => saveGame(), CREWT, mate: () => (crew ? crew.mate : null), paid: c => { if (crew) crew.paid(c); }, dismissCrew: () => { if (crew) crew.dismiss(); }, officers: () => (fcops ? fcops.list() : []), shootOfficer: (o, ux, uz) => { if (fcops) fcops.down(o, ux, uz); } });
 }
 const mini = $('mini'), mx = mini.getContext('2d'); let miniT = 0, lastCash = -1, lastHp = -1;
 if (!world.map) $('minibox').hidden = true;
 const LMK = world.landmarks ? world.landmarks.map(([n, x, y, col, ch]) => ({ n, x, y, col, ch })) : [['Publix', 868, 372, '#2e8b3e', 'P'], ['Casino', 1180, 495, '#c8901e', '$'], ['City Hall', 930, 620, '#2f6fb3', 'H'], ['Police', 1030, 640, '#1d3f8a', '★'], ['Promenade', 1120, 960, '#c2457a', 'M'], ['Stadium', 1015, 735, '#5a7d2a', 'S'], ['Trash Mountain', 997, 183, '#7a5a2a', '▲']].map(([n, x, y, col, ch]) => ({ n, x: (x - 690) * .43, y: -(y - 545) * .43, col, ch }));     // reference-map px -> Blender metres
 if (!rob) $('b-gun').style.display = 'none';
+if (rob) fcops = createFootCops({ THREE, scene, makePerson: o => makePerson(o), play: (a, n, o) => play(a, n, o), groundH, pushCircle, cops, floatText, sound: k => robSound(k), blood: (x, y, z, dx, dz) => rob.blood(x, y, z, dx, dz), hurt: (n, dx, dz) => DENV.hurt(n, dx, dz),      // phase 2: police on foot who shoot back, only after you shot someone (footcops.js)
+  flash: () => { const h = $('hurt'); if (h) { h.classList.add('on'); setTimeout(() => h.classList.remove('on'), 180); } }, respawning: () => respawning, mate: () => (crew ? crew.mate : null), matePos: () => crew.M, busted: () => busted(), caption: t => copLine(t, false),
+  pp: () => { const dr = drive && hmode === 'driving', O = rob.inside ? rob.out : null; FCP.x = dr ? drive.x : O ? O.x : foot.x; FCP.z = dr ? drive.z : O ? O.z : foot.z; FCP.speed = dr ? Math.hypot(drive.vx, drive.vz) : Math.hypot(foot.vx, foot.vz); FCP.driving = !!dr || hmode === 'busy'; FCP.inside = !!O; return FCP; } });
+if (rob && world.crew) {                          // phase 2: Aaron and Chris wait at their hangouts and join you for a robbery (crew.js)
+  crew = createCrew({ THREE, scene, world, CHARS, foot, play: (a, n, o) => play(a, n, o), banner: t => banner(t), say: (t, secs) => rob.say(t, secs), groundH, pushCircle,
+    placeRide: (ci, x, z, th) => { const C = CHARS[ci]; stopRoam(C); const v = vehs[C.ride]; if (!v || v === drive) return; removeCarCollider(v); Object.assign(v, { x, z, th, vx: 0, vz: 0, w: 0, mode: 'parked' }); placeOnGround(v.car.group, x, z, th); v.car.group.visible = true; delete v.car.occupants.FL; setCarCollider(v); },
+    cur: () => cur, missionActive: () => !!(missions && missions.active), switching: () => SW.on || respawning || busy, stars: () => cops.W.stars, inside: () => rob.inside, gunOut: () => rob.gun.out, cover: c => rob.cover(c), pushIn: (x, z, r) => rob.push(x, z, r),
+    ppos: () => { const dr = drive && hmode === 'driving'; CRP.x = dr ? drive.x : foot.x; CRP.z = dr ? drive.z : foot.z; CRP.speed = dr ? Math.hypot(drive.vx, drive.vz) : Math.hypot(foot.vx, foot.vz); CRP.driving = !!dr || hmode === 'busy'; return CRP; } });
+  for (const h of world.crew) { const C = CHARS.find(c => c.id === h.id); if (C && C !== CHARS[0]) LMK.push({ n: C.name, x: h.at[0], y: h.at[1], col: C.dot, ch: C.name[0] }); }
+}
 if (rob) for (const sh of rob.shops) LMK.push({ n: sh.name, x: sh.door[0], y: sh.door[1], col: sh.col || '#d6332a', ch: sh.ch || '$' });      // shops you can walk into, on the minimap
 const ROUTE = { t: 0, key: '', pts: null };
 // round 50 (user: the GPS "will show to go forward and backwards at the same time... like a U-turn"): it used to start at the junction nearest you and end at the junction
@@ -1826,13 +1838,13 @@ function update(dt, draw = true) {
     AIX.peds = ppl ? ppl.people : null; ai.step(dta, AIX);
   }
   if (cops) {
-    if (drive && hmode === 'driving') CPX.p = AIX.p; else { const F = AIX.f, O = rob && rob.inside ? rob.out : null; F.x = O ? O.x : foot.x; F.z = O ? O.z : foot.z; F.vx = O ? 0 : foot.vx; F.vz = O ? 0 : foot.vz; F.L = .6; F.W = .6; F.inside = !!O; CPX.p = F; }
+    if (drive && hmode === 'driving') CPX.p = AIX.p; else { const F = AIX.f, O = rob && rob.inside ? rob.out : null; F.x = O ? O.x : foot.x; F.z = O ? O.z : foot.z; F.vx = O ? 0 : foot.vx; F.vz = O ? 0 : foot.vz; F.L = .6; F.W = .6; F.inside = !!O; F.onFoot = true; CPX.p = F; }
     cops.step(dta, CPX.p);
   }
   if (missions) { const dr = drive && hmode === 'driving'; const O = rob && rob.inside ? rob.out : foot; MPX.x = dr ? drive.x : O.x; MPX.z = dr ? drive.z : O.z; MPX.speed = dr ? Math.hypot(drive.vx, drive.vz) : 0; MPX.vx = dr ? drive.vx : foot.vx; MPX.vz = dr ? drive.vz : foot.vz; MPX.th = dr ? drive.th : foot.face; MPX.driving = dr; missions.step(dta, MPX); }
   if (launcher) { launcher.step(dta); launcherHud(); } jumpHud(dta); slamHud(dta); stepLightbars(performance.now() / 1000);
   PF.mark('traffic');
-  footStep(dta); combatStep(dta); if (rob) rob.step(dta);
+  footStep(dta); combatStep(dta); if (rob) rob.step(dta); if (crew) crew.step(dta); if (fcops) fcops.step(dta);
   if (ppl) { if (!(drive && hmode === 'driving')) AIX.player = null; ppl.step(dta, AIX); }
   else for (const w of walkers) {                                               // pedestrians: walk a sidewalk loop, or react to being hit
     if (w.state === 'walk') { w.pos += w.dir * w.speed * dta; if (w.path) { if (!w.path.closed) { if (w.pos > w.path.L) { w.pos = w.path.L; w.dir = -1; } else if (w.pos < 0) { w.pos = 0; w.dir = 1; } } } else { if (w.pos > w.seg.hi) w.pos = w.seg.lo; if (w.pos < w.seg.lo) w.pos = w.seg.hi; } const f = Math.exp(-.8 * dta); w.off.x *= f; w.off.z *= f; }
@@ -1901,7 +1913,7 @@ function update(dt, draw = true) {
       else if (speed > 1.5 && TUNE.camRev > 0 && !input.hand) { ty = th; upd.yawK = TUNE.camRev; }      // backing up: the camera stays behind the car too (slower), so the view never ends up sideways
     } else rig.ySnap = 0;
     const yk = upd.yawK || 1; upd.yawK = 1; const cap = rad(TUNE.yawCap) * yk * dt; rig.yaw = wrapA(rig.yaw + clamp(wrapA(ty - rig.yaw) * (1 - Math.exp(-TUNE.yawRate * yk * dt)), -cap, cap)); }
-  const p = (rig.pitch - (CCW && rig.mode === 'drive' && playView && !CINE.shots && !SW.on ? 7 : 0)) * Math.PI / 180, slamK = (() => { const u = (performance.now() - slamCam.t0) / SLAM.ms; return u >= 0 && u < 1 ? Math.sin(Math.PI * Math.min(1, u * 1.6) ** .7) : 0; })(), dist = rig.dist * (1 + upd.speedZoom) * (1 - .42 * slamK);   // (slam: the camera leans in) new map: a little flatter so you see further up the road
+  const p = (rig.pitch - (CCW && rig.mode === 'drive' && playView && !CINE.shots && !SW.on ? 7 : 0)) * Math.PI / 180, slamK = (() => { const u = (performance.now() - slamCam.t0) / SLAM.ms; return u >= 0 && u < 1 ? Math.sin(Math.PI * Math.min(1, u * 1.6) ** .7) : 0; })(), footK = (upd.footK = (upd.footK || 1) + ((CCW && hmode === 'foot' && playView && !CINE.shots && !SW.on && !(rob && rob.inside) ? .72 : 1) - (upd.footK || 1)) * Math.min(1, dt * 3)), dist = rig.dist * (1 + upd.speedZoom) * (1 - .42 * slamK) * footK;      // phase 2: on foot outdoors the camera comes a bit closer (people were tiny at the driving distance)   // (slam: the camera leans in) new map: a little flatter so you see further up the road
   rig.shake = Math.max(0, rig.shake - dt * 2.2); const sh = rig.shake * rig.shake * 1.1;
   upd.gy = (upd.gy || 0) + (groundH(rig.tx, rig.tz) - (upd.gy || 0)) * Math.min(1, dt * 4);
   camera.position.set(rig.tx + Math.sin(rig.yaw) * Math.cos(p) * dist + (Math.random() - .5) * sh, upd.gy + Math.sin(p) * dist + (Math.random() - .5) * sh * .5, rig.tz + Math.cos(rig.yaw) * Math.cos(p) * dist + (Math.random() - .5) * sh); camera.lookAt(rig.tx, upd.gy, rig.tz);
@@ -1921,6 +1933,6 @@ let timeK = 1;                                                 // slow motion (t
 function frame(t) { const t0 = performance.now(); const dt_ = Math.min(clock.getDelta(), .05); if (!manual && !paused) { update(dt_ * timeK); if (!titleShown) showTitle(); } else if (paused) renderer.render(scene, camera); if (frameHook) frameHook(t, performance.now() - t0); requestAnimationFrame(frame); }
 syncSliders(); setView('drive'); requestAnimationFrame(frame);
 window.__DAVE = DAVE;
-window.__city = { get rob() { return rob; }, slam: () => doSlam(), slamPick: () => slamPick(), gps: routeTo, BRKS, missions, cops, DENV, CINE, cine, cineStop, titleShots, dstickIn, track, vehs, get ride() { return ride; }, CHARS, switchTo, SW, get cur() { return cur; }, get pilotP() { return pilot; }, world, game, rig, renderer, scene, camera, setView, demo, allCars, vehs, hero, victim, walkers, input, stickIn, foot, combat, TUNE, colliders, resetCar, interact, startPunch, nearestDoor, pilot, get drive() { return drive; }, get hmode() { return hmode; }, tick: update, step: physicsStep, polyOf: carPoly, sat, setManual: v => { manual = v; }, stats: () => ({ skCount, hits: drive ? drive.hits : 0, hardest: drive ? drive.hardest : 0 }), PF, q, resize, cityRoot: city.scene, instances, traffic, ai, ppl, cops, missions, sun, setFrameHook: f => { frameHook = f; }, upd };
+window.__city = { get rob() { return rob; }, get crew() { return crew; }, get fcops() { return fcops; }, slam: () => doSlam(), slamPick: () => slamPick(), gps: routeTo, BRKS, missions, cops, DENV, CINE, cine, cineStop, titleShots, dstickIn, track, vehs, get ride() { return ride; }, CHARS, switchTo, SW, get cur() { return cur; }, get pilotP() { return pilot; }, world, game, rig, renderer, scene, camera, setView, demo, allCars, vehs, hero, victim, walkers, input, stickIn, foot, combat, TUNE, colliders, resetCar, interact, startPunch, nearestDoor, pilot, get drive() { return drive; }, get hmode() { return hmode; }, tick: update, step: physicsStep, polyOf: carPoly, sat, setManual: v => { manual = v; }, stats: () => ({ skCount, hits: drive ? drive.hits : 0, hardest: drive ? drive.hardest : 0 }), PF, q, resize, cityRoot: city.scene, instances, traffic, ai, ppl, cops, missions, sun, setFrameHook: f => { frameHook = f; }, upd };
 if (/[?&](hud|bench)=/.test(location.search)) import('./hud.js?v=' + (MAN['hud.js'] || '1')).then(m => m.start(window.__city, THREE)).catch(e => console.error('hud', e));
 </script>
