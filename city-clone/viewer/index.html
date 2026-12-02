@@ -176,6 +176,7 @@ body.cine #b-fire, body.cine #reticle, body.cine #b-jump { visibility: hidden; }
   <button class="btn mbig" id="m-resume">Resume</button>
   <div class="mgrid"><button class="btn" id="snd" aria-pressed="true">Sound: on</button><button class="btn" id="m-ctrl">Controls: arrows</button><button class="btn" id="m-cam">Camera: follows car</button><button class="btn" id="m-tune">Tune the car</button><button class="btn" id="m-view">Camera</button><button class="btn" id="m-fps">Show FPS: off</button><button class="btn" id="m-track">Test track</button><button class="btn" id="m-mission">Restart mission</button><button class="btn" id="m-new">New game</button></div>
   <p class="msub">Test build</p>
+  <p class="msub" style="font-size:11px;opacity:.75">Sound: car engine loop by qubodup (CC BY 3.0), racing engine loops by domasx2 (CC0), both from OpenGameArt.org; siren by Heggyhomolit (CC0). Details: sfx/CREDITS.md</p>
 </div></div>
 
 <div class="chip panel" id="p-view" hidden>
@@ -1032,7 +1033,10 @@ function ensureAudio() {
     const wn = noise(), wf = ctx.createBiquadFilter(); wf.type = 'bandpass'; wf.frequency.value = 700; wf.Q.value = .5; const wg = ctx.createGain(); wg.gain.value = 0; wn.connect(wf); wf.connect(wg); wg.connect(master);
     // city bed: distant traffic rumble, always on, quiet
     const cn = noise(), cf = ctx.createBiquadFilter(); cf.type = 'lowpass'; cf.frequency.value = 320; const cg = ctx.createGain(); cg.gain.value = .05; cn.connect(cf); cf.connect(cg); cg.connect(master);
-    audio = { ctx, master, eng, eng2, eg, lp, lfo, sg, bp, wg, nb, gear: 1, shiftT: 0, birdT: 3, hornT: 8 };
+    // round 69: recorded engine loops (sfx/CREDITS.md). Each loaded loop runs silently from the start; updateAudio picks one by vehicle and drives its pitch and level.
+    const slp = ctx.createBiquadFilter(); slp.type = 'lowpass'; slp.frequency.value = 900; slp.Q.value = .7; slp.connect(master); const smp = {};
+    for (const n of ['car', 'race']) fetch('sfx/engine_' + n + '.wav').then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => ctx.decodeAudioData(b, buf => { const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = buf; s.loop = true; g.gain.value = 0; s.connect(g); g.connect(slp); s.start(); smp[n] = { s, g }; }, () => {})).catch(() => {});
+    audio = { ctx, master, eng, eng2, e2g, eg, lp, lfo, lfoG, sg, bp, wg, nb, smp, slp, gear: 1, shiftT: 0, birdT: 3, hornT: 8 };
   } catch (e) { audio = null; }
 }
 function chirp() {                                // a Florida bird somewhere: a couple of quick falling whistles
@@ -1074,14 +1078,30 @@ function crashSound(power) {
   const s = ctx.createBufferSource(); s.buffer = nb; const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500 + power * 60; const e = ctx.createGain(); e.gain.setValueAtTime(g, t); e.gain.exponentialRampToValueAtTime(.001, t + .35); s.connect(f); f.connect(e); e.connect(master); s.start(t, Math.random()); s.stop(t + .4);
   const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(40, t + .25); const oe = ctx.createGain(); oe.gain.setValueAtTime(g * .9, t); oe.gain.exponentialRampToValueAtTime(.001, t + .3); o.connect(oe); oe.connect(master); o.start(t); o.stop(t + .32);
 }
+// round 69: which engine each vehicle has. buf = the recorded loop (car = a real car engine, CC-BY; race = a raspier racing loop, CC0), lo..hi = playback rate from idle to the red line,
+// vol = level; ev = electric (a rising whine from the synth, no gears). Anything not listed is ENG.def.
+const ENG = { def: { buf: 'car', lo: .55, hi: 1.55, vol: 1 }, jeep: { buf: 'car', lo: .5, hi: 1.4, vol: 1.1 }, tesla: { ev: true }, golfcart: { ev: true }, moto: { buf: 'race', lo: .95, hi: 2.3, vol: .8 },
+  vortex: { buf: 'race', lo: .7, hi: 1.9, vol: .95 }, stingray: { buf: 'race', lo: .65, hi: 1.8, vol: .95 }, muscle: { buf: 'car', lo: .42, hi: 1.25, vol: 1.3 }, coupe: { buf: 'car', lo: .6, hi: 1.7, vol: 1 }, convertible: { buf: 'car', lo: .6, hi: 1.65, vol: 1 },
+  lifted: { buf: 'car', lo: .42, hi: 1.2, vol: 1.25 }, pickup: { buf: 'car', lo: .48, hi: 1.3, vol: 1.1 }, schoolbus: { buf: 'car', lo: .36, hi: .95, vol: 1.3 }, bus: { buf: 'car', lo: .36, hi: .95, vol: 1.3 }, firetruck: { buf: 'car', lo: .36, hi: 1, vol: 1.35 },
+  boxtruck: { buf: 'car', lo: .4, hi: 1.05, vol: 1.2 }, garbage: { buf: 'car', lo: .36, hi: .95, vol: 1.3 }, mailtruck: { buf: 'car', lo: .5, hi: 1.25, vol: 1 }, icecream: { buf: 'car', lo: .46, hi: 1.15, vol: 1.1 }, limo: { buf: 'car', lo: .45, hi: 1.25, vol: .9 } };
 function updateAudio(dt, speed, slip) {
   if (!audio) return; const A = audio, t = A.ctx.currentTime, k = .08, driving = hmode === 'driving';
+  const E = (driving && drive && ENG[drive.car.kind]) || ENG.def, S = !E.ev && A.smp[E.buf] ? A.smp[E.buf] : null;      /* S: the recorded loop to use now (null = the synth: electric cars, or the file has not loaded) */
   const G = [0, 7, 13, 19, 25, 99]; let g = 1; while (g < 5 && speed > G[g]) g++;                            // 5-speed box by road speed
   if (g !== A.gear) { A.shiftT = g > A.gear ? .18 : .1; A.gear = g; } A.shiftT = Math.max(0, A.shiftT - dt);
   const frac = clamp((speed - G[g - 1]) / Math.max(1, G[g] - G[g - 1]), 0, 1), rpm = .22 + frac * .78 * (A.shiftT > 0 ? .55 : 1) + (gasOn ? .06 : 0);
-  const f = 38 + rpm * 78; A.eng.frequency.setTargetAtTime(f, t, k); A.eng2.frequency.setTargetAtTime(f * .5 * 1.01, t, k); A.lfo.frequency.setTargetAtTime(f * .25, t, k);
-  A.lp.frequency.setTargetAtTime(260 + rpm * 900 + (gasOn ? 300 : 0), t, k);
-  A.eg.gain.setTargetAtTime(driving && !muted ? .05 + rpm * .03 + (gasOn ? .03 : 0) : 0, t, k);
+  if (E.ev) {                                       /* electric: one clean tone that climbs with road speed, a little louder under power, no gearbox and no rumble */
+    if (A.evOn !== true) { A.evOn = true; A.eng.type = 'triangle'; A.eng2.type = 'sine'; A.e2g.gain.value = .5; A.lfoG.gain.value = 0; }
+    const f = 150 + Math.min(speed, 45) * 17 + (gasOn ? 25 : 0); A.eng.frequency.setTargetAtTime(f, t, .12); A.eng2.frequency.setTargetAtTime(f * 2.01, t, .12); A.lp.frequency.setTargetAtTime(1400 + speed * 40, t, k);
+    A.eg.gain.setTargetAtTime(driving && !muted ? Math.min(.05, .006 + speed * .0011 + (gasOn ? .012 : 0)) : 0, t, k);
+  } else {
+    if (A.evOn !== false) { A.evOn = false; A.eng.type = 'sawtooth'; A.eng2.type = 'square'; A.e2g.gain.value = .45; A.lfoG.gain.value = .35; }
+    const f = 38 + rpm * 78; A.eng.frequency.setTargetAtTime(f, t, k); A.eng2.frequency.setTargetAtTime(f * .5 * 1.01, t, k); A.lfo.frequency.setTargetAtTime(f * .25, t, k);
+    A.lp.frequency.setTargetAtTime(260 + rpm * 900 + (gasOn ? 300 : 0), t, k);
+    A.eg.gain.setTargetAtTime(driving && !muted && !S ? .05 + rpm * .03 + (gasOn ? .03 : 0) : 0, t, k);
+  }
+  for (const n in A.smp) { const q = A.smp[n], on = q === S && driving && !muted; q.g.gain.setTargetAtTime(on ? (.08 + rpm * .06 + (gasOn ? .05 : 0)) * E.vol : 0, t, on ? k : .05); if (on) q.s.playbackRate.setTargetAtTime(E.lo + (E.hi - E.lo) * rpm, t, k); }
+  if (S) A.slp.frequency.setTargetAtTime(700 + rpm * 2600 + (gasOn ? 1500 : 0), t, k);
   A.sg.gain.setTargetAtTime(muted ? 0 : clamp(slip, 0, 1) * .14, t, .05); A.bp.frequency.setTargetAtTime(1700 + clamp(slip, 0, 1) * 600, t, .05);
   A.wg.gain.setTargetAtTime(muted || !driving ? 0 : clamp((speed - 8) / 25, 0, 1) * .05, t, .2);
   if (!muted && !paused) { A.birdT -= dt; A.hornT -= dt; if (A.birdT <= 0) { A.birdT = 4 + Math.random() * 9; chirp(); } if (A.hornT <= 0) { A.hornT = 12 + Math.random() * 20; farHorn(); } }
@@ -1742,7 +1762,7 @@ function lotStep(dt) {
   if (!onF) return; let n = 0;
   for (const L of LOTCARS) { if (L.gone || LOT.live.has(L) || Math.abs(L.x - px) > LOT.near || Math.abs(L.z - pz) > LOT.near || Math.hypot(L.x - px, L.z - pz) > LOT.near) continue; if (LOT.live.size >= LOT.max || n >= LOT.perTick) break; lotShow(L, false); LOT.live.set(L, spawnCar('lot' + L.i, L.kind, L.color, L.x, L.z, L.th)); n++; }
 }
-const hotwire = CCW ? createHotwire({ alarm: () => { if (cops) cops.crime('cartheft', 1); banner('CAR ALARM'); }, beep: () => { ensureAudio(); hornSound(); }, started: () => { banner('ENGINE ON'); } }) : null;
+const hotwire = CCW ? createHotwire({ started: () => { banner('ENGINE ON'); } }) : null;      /* round 69: no alarm, no clock: the hot-wire is a gesture, not a test */
 if (garage && rob && world.crew && world.home && world.garage && graph) {                 // phase 4: the ten jobs (jobs.js)
   jobs = createJobs({ THREE, scene, world, game, cops, rob, CHARS, groundH, graph, banner: t => banner(t), makeCar: (k, c) => makeCar(k, c), roamPath, roamAt, RADJ, colliders, carPoly: (x, z, th, d) => carPoly(x, z, th, d), placeOnGround, floatText, noSave: () => noSave,
     shake: v => { rig.shake = Math.min(1, rig.shake + v); }, puff: (x, y, z) => { puff(x, y, z, 3, 0x555555, .5, .6, 2.5); crashSound(14); }, sound: k => robSound(k), play: (a, n, o) => play(a, n, o), spawnCar, removeCar, veh: n => vehs[n] || null,
@@ -2045,6 +2065,7 @@ let timeK = 1;                                                 // slow motion (t
 function frame(t) { const t0 = performance.now(); const dt_ = Math.min(clock.getDelta(), .05); if (!manual && !paused) { update(dt_ * timeK); if (!titleShown) showTitle(); } else if (paused) renderer.render(scene, camera); if (frameHook) frameHook(t, performance.now() - t0); requestAnimationFrame(frame); }
 syncSliders(); setView('drive'); requestAnimationFrame(frame);
 window.__DAVE = DAVE;
+window.__audio = () => audio;
 window.__city = { LOT, LOTCARS, hotwire, THREE_: THREE, makeCar: (k, c) => makeCar(k, c), get rob() { return rob; }, get crew() { return crew; }, get garage() { return garage; }, get jobs() { return jobs; }, spawnCar, vehs, GARX, doAction, actionPick, swapRide, get fcops() { return fcops; }, slam: () => doSlam(), slamPick: () => slamPick(), gps: routeTo, BRKS, missions, cops, DENV, CINE, cine, cineStop, titleShots, dstickIn, track, vehs, get ride() { return ride; }, CHARS, switchTo, SW, get cur() { return cur; }, get pilotP() { return pilot; }, world, game, rig, renderer, scene, camera, setView, demo, allCars, vehs, hero, victim, walkers, input, stickIn, foot, combat, TUNE, colliders, resetCar, interact, startPunch, nearestDoor, pilot, get drive() { return drive; }, get hmode() { return hmode; }, tick: update, step: physicsStep, polyOf: carPoly, sat, setManual: v => { manual = v; }, stats: () => ({ skCount, hits: drive ? drive.hits : 0, hardest: drive ? drive.hardest : 0 }), PF, q, resize, cityRoot: city.scene, instances, traffic, ai, ppl, cops, missions, sun, setFrameHook: f => { frameHook = f; }, upd };
 if (/[?&](hud|bench)=/.test(location.search)) import('./hud.js?v=' + (MAN['hud.js'] || '1')).then(m => m.start(window.__city, THREE)).catch(e => console.error('hud', e));
 </script>

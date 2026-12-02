@@ -11,28 +11,25 @@ const { chromium } = require('playwright');
   await pg.evaluate(() => { window.__city.interact(); }); await pg.waitForFunction(() => window.__city.hmode === 'foot', null, { timeout: 20000 });
   // walk to a scenery car near the McDonald's
   const L = await pg.evaluate(() => { const C = window.__city; let b = null, bd = 1e9; for (const L of C.LOTCARS) { const d = Math.hypot(L.x - 380, L.z + 290); if (d < bd) { bd = d; b = L; } } C.foot.x = b.x + Math.cos(b.th) * 9; C.foot.z = b.z - Math.sin(b.th) * 9; return { i: b.i, x: b.x, z: b.z, th: b.th, kind: b.kind, color: b.color }; });
-  await pg.waitForTimeout(1500); await pg.screenshot({ path: __dirname + '/r65/h1_lot.png' });
+  await pg.waitForTimeout(1500); await pg.screenshot({ path: __dirname + '/r69/h1.png' });
   console.log('target', JSON.stringify(L), 'live real cars', await pg.evaluate(() => [...window.__city.LOT.live.values()].map(v => v.name + ':' + v.car.kind).join(' ')));
   await pg.evaluate(L => { const C = window.__city; C.foot.x = L.x + Math.cos(L.th) * 2.2; C.foot.z = L.z - Math.sin(L.th) * 2.2; }, L); await pg.waitForTimeout(700);
   console.log('door', await pg.evaluate(() => { const d = window.__city.nearestDoor(); return d && d.name + '/' + d.tag; }));
-  await pg.evaluate(() => { window.__city.interact(); }); await pg.waitForSelector('#hotwire:not([hidden])', { timeout: 20000 }); await pg.waitForTimeout(400); await pg.screenshot({ path: __dirname + '/r65/h2_hotwire.png' });
+  await pg.evaluate(() => { window.__city.interact(); }); await pg.waitForSelector('#hotwire:not([hidden])', { timeout: 20000 }); await pg.waitForTimeout(400); await pg.screenshot({ path: __dirname + '/r69/hot_start.png' });
   // cancel once
   await pg.click('#hotwire .hw-x'); await pg.waitForFunction(() => window.__city.hmode === 'foot', null, { timeout: 20000 }); console.log('after Get out:', await pg.evaluate(() => window.__city.hmode));
   await pg.waitForTimeout(500); await pg.evaluate(() => { window.__city.interact(); }); await pg.waitForSelector('#hotwire:not([hidden])', { timeout: 20000 });
   // two thumbs: drag each to its target
-  const tg = await pg.evaluate(() => window.__city.hotwire.S.map(q => ({ a: q.a, tgt: q.tgt }))), sens = await pg.evaluate(() => window.__city.hotwire.HOT.sens);
   const cdp = await ctx.newCDPSession(pg), y0 = 195, pts = [{ x: 120, id: 1 }, { x: 720, id: 2 }];
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pts.map(p => ({ x: p.x, y: y0, id: p.id })) });
-  for (let s = 1; s <= 10; s++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pts.map((p, k) => ({ x: p.x, y: y0 + (tg[k].tgt - tg[k].a) / sens * s / 10, id: p.id })) }); await pg.waitForTimeout(40); }
-  await pg.waitForTimeout(350); await pg.screenshot({ path: __dirname + '/r65/h3_filling.png' });
+  for (let s = 1; s <= 10; s++) { if (s === 5) await pg.screenshot({ path: __dirname + '/r69/hot_half.png' }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pts.map((p, k) => ({ x: p.x, y: y0 + (k ? 1 : -1) * 9 * s * (s <= 5 || process.env.FULL !== '0' ? 1 : 0), id: p.id })) }); await pg.waitForTimeout(40); }
+  
   await pg.waitForFunction(() => window.__city.hmode === 'driving', null, { timeout: 20000 }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   console.log('started:', JSON.stringify(await pg.evaluate(() => { const C = window.__city; return { hmode: C.hmode, car: C.drive.name, kind: C.drive.car.kind, hot: C.drive.hot, stars: C.cops.W.stars }; })));
-  await pg.waitForTimeout(1500); await pg.screenshot({ path: __dirname + '/r65/h4_drive.png' });
-  // slow hot-wire on another car = alarm
+  await pg.waitForTimeout(1500); await pg.screenshot({ path: __dirname + '/r69/h4.png' });
   await pg.evaluate(() => { window.__city.interact(); }); await pg.waitForFunction(() => window.__city.hmode === 'foot', null, { timeout: 20000 });
-  const n2 = await pg.evaluate(() => { const C = window.__city, me = C.drive; const v = [...C.LOT.live.values()].find(v => !v.hot); if (!v) return null; C.foot.x = v.x + Math.cos(v.th) * 2.2; C.foot.z = v.z - Math.sin(v.th) * 2.2; return v.name; });
-  if (n2) { await pg.waitForTimeout(700); await pg.evaluate(() => { window.__city.interact(); }); await pg.waitForSelector('#hotwire:not([hidden])', { timeout: 20000 }); await pg.evaluate(() => window.__city.hotwire.step(7.5)); await pg.waitForTimeout(600);
-    console.log('slow on', n2, JSON.stringify(await pg.evaluate(() => ({ title: document.querySelector('#hotwire .hw-t').firstChild.textContent, stars: window.__city.cops.W.stars })))); await pg.screenshot({ path: __dirname + '/r65/h5_alarm.png' }); }
+  const n2 = await pg.evaluate(() => { const C = window.__city; const v = [...C.LOT.live.values()].find(v => !v.hot); if (!v) return null; C.foot.x = v.x + Math.cos(v.th) * 2.2; C.foot.z = v.z - Math.sin(v.th) * 2.2; return v.name; });
+  if (n2) { await pg.waitForTimeout(700); await pg.evaluate(() => { window.__city.interact(); }); await pg.waitForSelector('#hotwire:not([hidden])', { timeout: 20000 }); await pg.evaluate(() => window.__city.hotwire.step(30)); console.log('waiting 30 s on', n2, '-> no alarm, stars', await pg.evaluate(() => window.__city.cops.W.stars), 'still open', await pg.evaluate(() => window.__city.hotwire.active)); }
   // walk away: untouched real cars go back to scenery
   await pg.evaluate(() => { const C = window.__city; C.hotwire.cancel(); }); await pg.waitForFunction(() => window.__city.hmode === 'foot', null, { timeout: 20000 });
   const before = await pg.evaluate(() => window.__city.LOT.live.size); await pg.evaluate(() => { const C = window.__city; C.foot.x += 80; }); await pg.waitForTimeout(1500);
