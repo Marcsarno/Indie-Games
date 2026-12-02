@@ -281,7 +281,7 @@ const rad = d => d * Math.PI / 180;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 let renderer;
-try { renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' }); }
+try { renderer = new THREE.WebGLRenderer(Object.assign({ canvas: $('view'), antialias: true }, matchMedia('(pointer: coarse)').matches ? {} : { powerPreference: 'high-performance' })); }      /* round 72: phones have one GPU, and on iPhones before the August 2024 WebKit fix (bug 276959) 'high-performance' plus antialias ran several times slower */
 catch (e) { $('err').hidden = false; $('loading').hidden = true; throw e; }
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -480,6 +480,7 @@ const CARENV = (() => { try {
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); s.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
   const sunb = new THREE.Mesh(new THREE.SphereGeometry(5, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff })); sunb.position.set(18, 36, 14); s.add(sunb);
   const pm = new THREE.PMREMGenerator(renderer), tex = pm.fromScene(s, .03).texture; pm.dispose(); return tex; } catch (e) { return null; } })();
+const PEDSHADOW = 30; const SHADG = {}, SHADM = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });      /* per kind: the whole car as one position-only mesh, drawn only into the shadow map */
 function makeCar(kind, color) {
   const G = KG[kind] || KG.sedan, src = G.scene.clone(true); const mats = new Map(), paint = [], tailM = [], headM = []; const dims = (G.scene.children[0] && G.scene.children[0].userData.dims) || [4.5, 1.8, 2.7];
   function cm(m) { if (!mats.has(m)) { const c = m.clone(); if (m.name.startsWith('paint_')) { c.color.set(color); paint.push({ m: c, base: c.color.clone() }); } if (CARENV && c.isMeshStandardMaterial) { c.envMap = CARENV; c.envMapIntensity = /^(gloss_|paint_|glass)/.test(m.name) ? 1.1 : .3; } if (/tail/i.test(m.name)) { c.emissiveIntensity = TAIL_IDLE; tailM.push(c); } else if (/head/i.test(m.name)) { c.userData.e0 = c.emissiveIntensity; headM.push(c); } mats.set(m, c); } return mats.get(m); }
@@ -494,6 +495,9 @@ function makeCar(kind, color) {
     m = /_(bumper_F|bumper_R|hood|trunk)$/.exec(o.name); if (m) car.parts[m[1]] = { node: o, p0: o.position.clone(), r0: o.rotation.clone(), gone: false };
     if (/_driver$/.test(o.name)) { car.driver = o; o.visible = false; }      // open cars (convertible, golf cart) carry a driver figure, shown only while somebody is at the wheel
   });
+  /* round 72 (draw calls): a car is about 17 separate pieces, and every piece was drawn a second time for the shadow map. One merged, unseen copy of the whole car casts the shadow instead (same outline, one draw); the pieces themselves cast nothing */
+  if (!SHADG[kind]) { src.updateMatrixWorld(true); const pos = [], v3 = new THREE.Vector3(); src.traverse(o => { if (!o.isMesh || /_driver$/.test(o.name) || (o.parent && /_driver$/.test(o.parent.name))) return; const P = o.geometry.attributes.position, I = o.geometry.index, n = I ? I.count : P.count; for (let i = 0; i < n; i++) { v3.fromBufferAttribute(P, I ? I.getX(i) : i).applyMatrix4(o.matrixWorld); pos.push(v3.x, v3.y, v3.z); } }); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeBoundingSphere(); SHADG[kind] = g; }
+  src.traverse(o => { if (o.isMesh) o.castShadow = false; }); const shadow = new THREE.Mesh(SHADG[kind], SHADM); shadow.castShadow = true; shadow.name = 'shadow_proxy'; group.add(shadow); car.shadow = group.userData.shadow = shadow;
   car.setDoor = (tag, open) => { if (car.doors[tag]) car.doors[tag].target = open === true ? 1 : open === false ? 0 : open; };
   car.setAll = open => { for (const t in car.doors) car.setDoor(t, open); };
   car.setDamage = d => { const burnt = new THREE.Color(0x2b2321); for (const p of car.paint) p.m.color.copy(p.base).lerp(burnt, clamp(d, 0, 1) * .75); };
@@ -1797,6 +1801,7 @@ const openPanel = id => { setPaused(false); $('p-view').hidden = id !== 'p-view'
 $('m-tune').addEventListener('click', () => openPanel('p-tune')); $('m-view').addEventListener('click', () => openPanel('p-view'));
 for (const id of ['p-view', 'p-tune']) { const b = document.createElement('button'); b.className = 'btn'; b.textContent = 'Done'; b.addEventListener('click', () => { $(id).hidden = true; }); $(id).appendChild(b); }
 let showFps = false; try { showFps = localStorage.getItem('gtcc-fps') === '1'; } catch (e) { /* ok */ }
+const PERFQ = /[?&]perf\b/.test(location.search); if (PERFQ) { showFps = true; $('fps').style.cssText = 'position: fixed; left: calc(8px + env(safe-area-inset-left, 0px)); top: calc(72px + env(safe-area-inset-top, 0px)); z-index: 40; max-width: 46vw; white-space: normal; font: 600 11px/1.35 ui-monospace, Menlo, monospace; letter-spacing: 0; text-transform: none; text-align: left;'; }      /* round 72: add ?perf to the address for a small readout (frames a second, draw calls, resolution, milliseconds of game code and of drawing) to screenshot on the phone */
 const fpsLabel = () => { $('m-fps').textContent = 'Show FPS: ' + (showFps ? 'on' : 'off'); $('fps').hidden = !showFps; };
 $('m-fps').addEventListener('click', () => { showFps = !showFps; try { localStorage.setItem('gtcc-fps', showFps ? '1' : '0'); } catch (e) { /* ok */ } fpsLabel(); });
 const trackLabel = () => { $('m-track').textContent = track.active ? 'Leave test track' : 'Test track'; };
@@ -2042,7 +2047,11 @@ let lastStickMode = -1;
 const q = { ratio: Math.min(devicePixelRatio || 1, 2), slow: 0, lock: false };
 const CPX = { p: null };
 const AIX = { cx: 0, cz: 0, player: null, foot: null, p: { x: 0, z: 0, vx: 0, vz: 0, L: 4.5, W: 1.8, th: 0 }, peds: null, f: { x: 0, z: 0, vx: 0, vz: 0, L: .6, W: .6 } };
-const PF = { on: false, last: 0, ms: { phys: 0, traffic: 0, anim: 0, misc: 0, render: 0 }, mark(k) { if (!this.on) return; const t = performance.now(); this.ms[k] = t - this.last; this.last = t; } };   // per-system ms for the ?hud=1 panel (hud.js)
+/* round 72 (CPU): three.js re-computes the position matrix of every object in the scene before each frame, hidden ones included, and about two thirds of ours are hidden (pooled traffic, police, people, shop interiors).
+   While the frame is being drawn, hidden branches are skipped; a branch that was skipped is fully refreshed the first time it is drawn again. Calls made anywhere else behave as before. */
+const MX = { skip: false, orig: THREE.Object3D.prototype.updateMatrixWorld }; THREE.Object3D.prototype._mxs = false;
+if (!/[?&]nomx\b/.test(location.search)) THREE.Object3D.prototype.updateMatrixWorld = function (force) { if (MX.skip && !this.visible) { this._mxs = true; return; } if (this._mxs) { this._mxs = false; force = true; } MX.orig.call(this, force); };
+const PF = { on: PERFQ, last: 0, ms: { phys: 0, traffic: 0, anim: 0, misc: 0, render: 0 }, mark(k) { if (!this.on) return; const t = performance.now(); this.ms[k] = t - this.last; this.last = t; } };   // per-system ms for the ?hud=1 panel (hud.js)
 const clock = new THREE.Clock(); let fpsN = 0, fpsT = 0, manual = false, lastStat = '';
 const SPAN = 42, upd = { speedZoom: 0 };
 /* distance culling of static scenery: the play camera never sees farther than ~90 m, so far tiles of roads, buildings and vegetation are switched off (frustum culling alone keeps the whole far trapezoid) */
@@ -2131,9 +2140,10 @@ function update(dt, draw = true) {
   if (hero) { punchT += dta; if (punchT > 2.2) { punchT = 0; hero.act.punch.reset().play(); hit = 1; }
     hit = Math.max(0, hit - dta * 2); victim.root.position.x = fightAt.x - .55 - .25 * Math.sin(Math.min(1, (1 - hit) * 2) * Math.PI) * (hit > 0 ? 1 : 0); }
   for (const m of mixers) if (m.getRoot().visible) m.update(dta); PF.mark('anim');
+  if (ppl) for (const w of ppl.people) { if (!w.on) continue; const sh = Math.hypot(w.x - rig.tx, w.z - rig.tz) < PEDSHADOW; if (w.shOn !== sh) { w.shOn = sh; w.root.traverse(o => { if (o.isMesh) o.castShadow = sh; }); } }      /* round 72: a passer-by is about seven pieces, each drawn again for the shadow map; past 30 m that shadow is a couple of pixels, so only the near ones cast */
   for (const c of [...Object.values(allCars), ...(demo ? [demo.sedan, demo.taxi] : [])]) {                  // draw only nearby cars, and only those close by cast shadows
     const dd = Math.hypot(c.group.position.x - rig.tx, c.group.position.z - rig.tz); c.group.visible = dd < 125 || c === (drive && drive.car);
-    const sh = dd < 32 || c === (drive && drive.car); if (c.shadowOn !== sh) { c.shadowOn = sh; c.group.traverse(o => { if (o.isMesh) o.castShadow = sh; }); }      // only nearby cars cast shadows (halves the far-car draw calls)
+    const sh = dd < 32 || c === (drive && drive.car); if (c.shadowOn !== sh) { c.shadowOn = sh; if (c.shadow) c.shadow.visible = sh; }      // only nearby cars cast shadows (halves the far-car draw calls)
     if (c.group.visible) updateDoors(c, dt);
   }
   for (const w of walkers) { const dd = Math.hypot(w.root.position.x - rig.tx, w.root.position.z - rig.tz); const vis = dd < 80 && w.on !== false; if (vis !== w.root.visible) w.root.visible = vis; const near = dd < 38; if (near !== w.shadowOn) { w.shadowOn = near; w.root.traverse(o => { if (o.isMesh) o.castShadow = near; }); } }
@@ -2195,9 +2205,9 @@ function update(dt, draw = true) {
   const cash = Math.round(game.money), hpv = Math.round(game.hp); if (cash !== lastCash) { $('cash').textContent = '$' + cash.toLocaleString('en-US'); lastCash = cash; } if (game.loot !== upd.lastLoot) { upd.lastLoot = game.loot; $('loot').hidden = !(game.loot > 0); $('loot').textContent = 'BAG $' + Math.round(game.loot).toLocaleString('en-US'); }
   if (hpv !== lastHp) { $('hp').style.transform = `scaleX(${hpv / 100})`; carHud(hpv, lastHp); lastHp = hpv; } carHudShow();
   miniT += dt; if (world.map && miniT > .1 && draw) { miniT = 0; if (rob && rob.inside) drawMini(rob.out.x, -rob.out.z, foot.face); else drawMini(fx, -fz, hmode === 'foot' ? foot.face : (drive ? drive.th : 0)); }
-  PF.mark('misc'); if (draw) renderer.render(scene, camera); PF.mark('render');
+  PF.mark('misc'); if (draw) { MX.skip = true; renderer.render(scene, camera); MX.skip = false; } PF.mark('render');
   fpsN++; fpsT += dt; if (fpsT > .5) {
-    const f = fpsN / fpsT; upd.fps = f; $('fps').textContent = Math.round(f) + ' fps'; fpsN = 0; fpsT = 0;
+    const f = fpsN / fpsT; upd.fps = f; $('fps').textContent = Math.round(f) + ' fps' + (PERFQ ? ' · ' + renderer.info.render.calls + ' draws · res ' + q.ratio.toFixed(2) + ' · code ' + (PF.ms.phys + PF.ms.traffic + PF.ms.anim + PF.ms.misc).toFixed(1) + ' ms · draw ' + PF.ms.render.toFixed(1) + ' ms' : ''); fpsN = 0; fpsT = 0;
     if (!manual && !q.lock && draw) { q.slow = f < 27 ? q.slow + 1 : 0; if (q.slow >= 4 && q.ratio > .7) { q.ratio = Math.max(.7, q.ratio - .15); renderer.setPixelRatio(q.ratio); resize(); q.slow = 0; } }       // adaptive resolution: shed pixels when the frame rate is low
   }
 }
@@ -2206,7 +2216,7 @@ let timeK = 1;                                                 // slow motion (t
 function frame(t) { const t0 = performance.now(); const dt_ = Math.min(clock.getDelta(), .05); if (!manual && !paused) { update(dt_ * timeK); if (!titleShown) showTitle(); } else if (paused) renderer.render(scene, camera); if (frameHook) frameHook(t, performance.now() - t0); requestAnimationFrame(frame); }
 syncSliders(); setView('drive'); requestAnimationFrame(frame);
 window.__DAVE = DAVE;
-window.__audio = () => audio; window.__auto = { AUTO, on: () => autoOn(), off: () => autoOff(), nearCols: (x, z, r) => nearCols(x, z, r), autoPath: (v, x, z) => autoPath(v, x, z) }; window.__zone = (v, x, z, sp) => zoneHit(v, x, z, sp); window.__loose = LOOSEP; window.__radio = RADIO;
+window.__audio = () => audio; window.__auto = { AUTO, on: () => autoOn(), off: () => autoOff(), nearCols: (x, z, r) => nearCols(x, z, r), autoPath: (v, x, z) => autoPath(v, x, z) }; window.__zone = (v, x, z, sp) => zoneHit(v, x, z, sp); window.__mx = MX; window.__loose = LOOSEP; window.__radio = RADIO;
 window.__city = { LOT, LOTCARS, hotwire, THREE_: THREE, makeCar: (k, c) => makeCar(k, c), get rob() { return rob; }, get crew() { return crew; }, get garage() { return garage; }, get jobs() { return jobs; }, spawnCar, vehs, GARX, doAction, actionPick, swapRide, get fcops() { return fcops; }, slam: () => doSlam(), slamPick: () => slamPick(), gps: routeTo, BRKS, missions, cops, DENV, CINE, cine, cineStop, titleShots, dstickIn, track, vehs, get ride() { return ride; }, CHARS, switchTo, SW, get cur() { return cur; }, get pilotP() { return pilot; }, world, game, rig, renderer, scene, camera, setView, demo, allCars, vehs, hero, victim, walkers, input, stickIn, foot, combat, TUNE, colliders, resetCar, interact, startPunch, nearestDoor, pilot, get drive() { return drive; }, get hmode() { return hmode; }, tick: update, step: physicsStep, polyOf: carPoly, sat, setManual: v => { manual = v; }, stats: () => ({ skCount, hits: drive ? drive.hits : 0, hardest: drive ? drive.hardest : 0 }), PF, q, resize, cityRoot: city.scene, instances, traffic, ai, ppl, cops, missions, sun, setFrameHook: f => { frameHook = f; }, upd };
 if (/[?&](hud|bench)=/.test(location.search)) import('./hud.js?v=' + (MAN['hud.js'] || '1')).then(m => m.start(window.__city, THREE)).catch(e => console.error('hud', e));
 </script>

@@ -1,6 +1,6 @@
 # City-clone notes: "Grand Theft Coconut Creek" (GTCC)
 
-Last updated 2026-12-01. **Start here.** `HANDOFF.md` is only the original brief (pixel-art plan, now superseded).
+Last updated 2026-12-02. **Start here.** `HANDOFF.md` is only the original brief (pixel-art plan, now superseded).
 
 ## What this is
 A top-down open-city crime game for portrait phones in the browser, set in Coconut Creek, Florida. Real 3D (Three.js) with every model made by Python scripts in headless Blender.
@@ -21,7 +21,36 @@ Tune panel for the car handling. Controls are touch (stick/pads) with keyboard f
 5. Test in headless Chromium with Playwright (software GL): load `?`/`#chinatown`, `window.__city.setManual(true)`, `tick(dt, draw=false)` for logic tests (drawing each frame is ~1 s), `step(dt)` = physics only. Scripted tests live only in the session scratchpad; rewrite from the hooks.
 6. Show the user before/after or concept-vs-ours sheets and animated GIFs captured with the stepped sim; commit and push to `main` after each round.
 
-## ROUND 71 BUILT (user picked from a quality-of-life list: wheels that turn + brake lights; "I hate the giant health bars over the car. I want more obvious modular damage. Smaller health bar at bottom of the screen. I play portrait mode")  READ FIRST after a compact
+## ROUND 72 BUILT (user: "From the very start. Give the jeep rockets. But have them come out of the roof in an animation, transformer style. Add emp to the Tesla. Also add autodrive, that perfectly drives the mission and avoids all police. Add jump to the bike. Also, do a giant optimization research pass")  READ FIRST after a compact
+
+THE USER PLAYS IN PORTRAIT, SOUND ON. Nobody has play-tested any of this on a phone yet.
+
+**Built-in abilities** (`HAS` in index.html: `HAS.rockets()` = garage upgrade OR driving the Jeep, `HAS.emp()` = OR the Tesla, `HAS.jump()` = OR the motorcycle). The garage upgrades still exist and still give them to any other car.
+- **Jeep rockets from the roof**: `blender/scripts/launcher.py` -> `viewer/launcher.glb` (root `launcher` > `base`, `hatch_L/R` (material `ln_hatch`, takes the car's paint), `lift` > `yaw` > `pitch` > `core`, `arm_L/R` > `tube_0..3` > `muzzle_0..3`, `sight`).
+  `rocket.js` `pose()` unfolds in five stages over `ROCKET.deployT` 1.5 s (`STAGES`): roof doors swing open, mast rises, pods swing out, barrels slide forward, sight flips up; a servo sound and a small shake at each stage. `mount` dep puts it in the Jeep's roof (`[0, 1.795, .92, 1]`).
+  It deploys when you are wanted (or on a runner job) and folds away after. Fixed along the way: `want !== launcher.want` compared true with 1 (deployed every frame), and the folded launcher showed on the roof for one frame (pose at attach).
+- **Tesla EMP** and **bike Jump** (the bike's own `b-jump` button is always shown on it).
+
+**Autodrive** (Tesla only, my reading of "add emp to the Tesla. Also add autodrive"; `b-auto` button above SLAM, pulses blue while on; touching any driving control hands the wheel back with "YOU HAVE THE WHEEL").
+- `AUTO`, `autoTarget`, `autoStep`, `autoPath`, `autoBlocked`, `autoSolid`, `autoFlee` in index.html, hooks `window.__auto`.
+- Target: the mission marker (`missions.target()`), or the job marker when the step is a place to drive to (`goto`, `deliver`, `checkpoints`, `partner`); a job step it cannot drive (rob, leave) ends it with "ARRIVED".
+- On streets: `routeTo` every 0.6 s, pure pursuit in the right-hand lane, top 21 m/s (75 km/h), slows for bends, probes ahead for traffic / people / walls, pulls out to pass after 1.6 s held up, backs out when wedged.
+- Off the streets (the route's last leg is a straight spur from the street to the door, through whatever is parked there): `autoPath` = A* on a 1.25 m grid of the static colliders, re-planned every 1.5 s, at up to 5.5 m/s. It stops 2.6 m from the centre of the ring (rings are 4.5 m).
+- **No marker and wanted = it runs** (`autoFlee`): makes for the junction farthest from every police car, re-picked every 5 s. Banner "LOST THEM" when the stars go.
+- Police while it is on (`P.auto` in police.js): no tactics, no ramming, no roadblocks, no arrest, new cars spawn behind you, and cars within 20 m match your speed. While it is running from them (`P.flee`) the ones within 15 m back off and none can keep up. This is a cheat button by design.
+- Tests (`.work/auto72.js <case>`): `slush` (start to the 7-Eleven ring) 62 to 104 s, 0 to 14 light touches (hardest 27 km/h), job step advanced; `home` (3 locked stars, CVS to home) 47 to 53 s, 1 to 4 touches (hardest 46 km/h, hp 98 to 100), job passed;
+  `flee` (3 stars, no marker) lost them in 54 and 78 s, but it crawls for 30 to 40 s first while it works out of the pack. So "perfectly" is not true yet: it bumps things and it is slow in car parks. `.work/autodbg72.js` + `autodbg_draw.py` draw a map of colliders, route and track.
+
+**Optimization research: `city-clone/PERF.md`** (measured profile of our game, what was applied, ranked plan, research summary and sources). Short version:
+- Before: 550 to 950 draw calls a frame (phones want 100 to 250); a car is about 20 calls, a person about 7, and everything was drawn again for shadows. Triangles are not the problem (175 k).
+- Applied (same picture): one merged hidden mesh casts each car's shadow (`SHADG` / `shadow_proxy` in `makeCar`; traffic.js toggles `group.userData.shadow.visible` now), people cast shadows only within 30 m (`PEDSHADOW`), hidden objects are not re-positioned while the frame is drawn (`MX`, kill switch `?nomx`; 0.92 -> 0.27 ms on the test machine), no `powerPreference` on phones. Shadow-pass calls 333 -> 77 in a 4-star chase; totals 437 to 758 now.
+- **`?perf` on the address** shows fps, draw calls, resolution, code ms and draw ms under the Jobs button. ASK THE USER FOR A SCREENSHOT OF IT: it decides the next step (far cars as one piece, or cheaper materials / shadows / resolution).
+- Tools: `.work/perf72.js` (calls by owner, main and shadow pass), `perf72b.js` (materials, matrix time), `shad72.js` (shadow before/after), `perfq72.js` (the readout).
+
+Regression run on the final code: `jobs66.js` (jobs 2 to 10 pass), `dave65.js`, `hot65.js`, `gar1.js`, `rob1.js`, `dmg71.js`, `launch72.js`, `auto72.js home / slush`. Pictures: `.work/r72/` (`roof_unfold.jpg`, `auto_shot.jpg`, `shadow_ab.jpg`, `perf_readout.png`).
+Still waiting on the user: three Suno MP3s (`viewer/music/marc.mp3`, `aaron.mp3`, `chris.mp3`), and a `?perf` screenshot from the phone.
+
+## ROUND 71 BUILT (user picked from a quality-of-life list: wheels that turn + brake lights; "I hate the giant health bars over the car. I want more obvious modular damage. Smaller health bar at bottom of the screen. I play portrait mode")
 
 THE USER PLAYS IN PORTRAIT (phone upright). Earlier notes saying "sideways" are out of date: check portrait first. They skipped "separate health per car / garage for any character" and "clean pause menu / full-screen install".
 - **Car models have parts now.** Both generators emit separate objects: `<name>_wheel_<F|M|R><L|R>` (origin at the hub, `r` prop), `<name>_bumper_F/_R`, `<name>_hood`, `<name>_trunk` (ordinary

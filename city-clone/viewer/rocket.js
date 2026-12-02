@@ -14,14 +14,14 @@ export function createLauncher(D) {
       L.parts.tz = L.parts.tubes.map(t => t.position.z); L.hatchM = []; L.root.traverse(o => { if (o.isMesh && o.material && o.material.name === 'ln_hatch') { o.material = o.material.clone(); L.hatchM.push(o.material); } });
     }
     if (L.car !== car) { car.group.add(L.root); L.car = car; const m = mount && mount(car); L.root.position.set(m ? m[0] : 0, m ? m[1] : carHeight(car) - .1, m ? m[2] : .35); L.root.scale.setScalar(m ? m[3] : 1.1);
-      const pc = car.paint && car.paint[0] ? car.paint[0].m.color : null; for (const hm of L.hatchM) { if (pc) hm.color.copy(pc); } }      /* the roof doors take the car's paint */
+      const pc = car.paint && car.paint[0] ? car.paint[0].m.color : null; for (const hm of L.hatchM) { if (pc) hm.color.copy(pc); } pose(); }      /* the roof doors take the car's paint; posed at once, or the folded launcher shows on the roof for one frame */
     return true;
   }
   const STAGES = [.28, .52, .76, .9, 1];                   // where each stage of the unfold ends (a clunk and a little shake there)
   function pose() {                                        // k 0..1, transformer style: roof doors swing open, the mast rises, the two pods swing down and out, the barrels slide forward, the scope flips up
     const P = L.parts, seg = (a, b) => Math.max(0, Math.min(1, (L.k - a) / (b - a))), e = t => t * t * (3 - 2 * t), back = t => { const c = 1.9, u = t - 1; return 1 + (c + 1) * u * u * u + c * u * u; };      /* back = a little overshoot, like a part snapping home */
     const a = back(seg(0, .28)), b = e(seg(.16, .52)), c = back(seg(.5, .76)), d = back(seg(.74, .9)), f = back(seg(.84, 1));
-    P.hatchL.rotation.z = a * 1.95; P.hatchR.rotation.z = -a * 1.95; P.lift.position.y = -.9 + .9 * b;
+    P.hatchL.rotation.z = a * 1.95; P.hatchR.rotation.z = -a * 1.95; P.lift.position.y = -1.2 + 1.2 * b; P.lift.visible = L.k > .07;      /* folded, the pods are taller than the gap under the roof: nothing shows until the doors are open */
     if (P.armL) { P.armL.rotation.z = -1.5 * (1 - c); P.armR.rotation.z = 1.5 * (1 - c); P.tubes.forEach((t, i) => { if (t) t.position.z = P.tz[i] + .17 * (1 - d); }); if (P.sight) P.sight.rotation.x = -1.5 * (1 - f); }
     P.yaw.rotation.y = L.yaw * c; P.pitch.rotation.x = L.pitch * c; P.pitch.position.z = L.recoil * .12;
     L.root.visible = L.k > .001;
