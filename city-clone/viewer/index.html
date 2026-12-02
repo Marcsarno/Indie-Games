@@ -1042,7 +1042,7 @@ function ensureAudio() {
     // city bed: distant traffic rumble, always on, quiet
     const cn = noise(), cf = ctx.createBiquadFilter(); cf.type = 'lowpass'; cf.frequency.value = 320; const cg = ctx.createGain(); cg.gain.value = .05; cn.connect(cf); cf.connect(cg); cg.connect(master);
     // round 69: recorded engine loops (sfx/CREDITS.md). Each loaded loop runs silently from the start; updateAudio picks one by vehicle and drives its pitch and level.
-    const slp = ctx.createBiquadFilter(); slp.type = 'lowpass'; slp.frequency.value = 900; slp.Q.value = .7; slp.connect(master); const smp = {};
+    const slp = ctx.createBiquadFilter(); slp.type = 'lowpass'; slp.frequency.value = 600; slp.Q.value = 1.1; const sbass = ctx.createBiquadFilter(); sbass.type = 'lowshelf'; sbass.frequency.value = 240; sbass.gain.value = 9; slp.connect(sbass); sbass.connect(master); const smp = {};      /* low-pass then a bass lift */
     for (const n of ['car', 'race']) fetch('sfx/engine_' + n + '.wav').then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => ctx.decodeAudioData(b, buf => { const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = buf; s.loop = true; g.gain.value = 0; s.connect(g); g.connect(slp); s.start(); smp[n] = { s, g }; }, () => {})).catch(() => {});
     audio = { ctx, master, eng, eng2, e2g, eg, lp, lfo, lfoG, sg, bp, wg, nb, smp, slp, gear: 1, shiftT: 0, birdT: 3, hornT: 8 };
   } catch (e) { audio = null; }
@@ -1088,10 +1088,10 @@ function crashSound(power) {
 }
 // round 69: which engine each vehicle has. buf = the recorded loop (car = a real car engine, CC-BY; race = a raspier racing loop, CC0), lo..hi = playback rate from idle to the red line,
 // vol = level; ev = electric (a rising whine from the synth, no gears). Anything not listed is ENG.def.
-const ENG = { def: { buf: 'car', lo: .55, hi: 1.55, vol: 1 }, jeep: { buf: 'car', lo: .5, hi: 1.4, vol: 1.1 }, tesla: { ev: true }, golfcart: { ev: true }, moto: { buf: 'race', lo: .95, hi: 2.3, vol: .8 },
-  vortex: { buf: 'race', lo: .7, hi: 1.9, vol: .95 }, stingray: { buf: 'race', lo: .65, hi: 1.8, vol: .95 }, muscle: { buf: 'car', lo: .42, hi: 1.25, vol: 1.3 }, coupe: { buf: 'car', lo: .6, hi: 1.7, vol: 1 }, convertible: { buf: 'car', lo: .6, hi: 1.65, vol: 1 },
-  lifted: { buf: 'car', lo: .42, hi: 1.2, vol: 1.25 }, pickup: { buf: 'car', lo: .48, hi: 1.3, vol: 1.1 }, schoolbus: { buf: 'car', lo: .36, hi: .95, vol: 1.3 }, bus: { buf: 'car', lo: .36, hi: .95, vol: 1.3 }, firetruck: { buf: 'car', lo: .36, hi: 1, vol: 1.35 },
-  boxtruck: { buf: 'car', lo: .4, hi: 1.05, vol: 1.2 }, garbage: { buf: 'car', lo: .36, hi: .95, vol: 1.3 }, mailtruck: { buf: 'car', lo: .5, hi: 1.25, vol: 1 }, icecream: { buf: 'car', lo: .46, hi: 1.15, vol: 1.1 }, limo: { buf: 'car', lo: .45, hi: 1.25, vol: .9 } };
+const ENG = { def: { buf: 'car', lo: .4, hi: 1.12, vol: 1 }, jeep: { buf: 'car', lo: .36, hi: 1.0, vol: 1.15 }, tesla: { ev: true }, golfcart: { ev: true }, moto: { buf: 'race', lo: .7, hi: 1.7, vol: .8 },
+  vortex: { buf: 'race', lo: .5, hi: 1.4, vol: .95 }, stingray: { buf: 'race', lo: .48, hi: 1.32, vol: .95 }, muscle: { buf: 'car', lo: .32, hi: .9, vol: 1.3 }, coupe: { buf: 'car', lo: .44, hi: 1.25, vol: 1 }, convertible: { buf: 'car', lo: .44, hi: 1.2, vol: 1 },
+  lifted: { buf: 'car', lo: .32, hi: .88, vol: 1.25 }, pickup: { buf: 'car', lo: .36, hi: .98, vol: 1.1 }, schoolbus: { buf: 'car', lo: .28, hi: .72, vol: 1.3 }, bus: { buf: 'car', lo: .28, hi: .72, vol: 1.3 }, firetruck: { buf: 'car', lo: .28, hi: .76, vol: 1.35 },
+  boxtruck: { buf: 'car', lo: .3, hi: .8, vol: 1.2 }, garbage: { buf: 'car', lo: .28, hi: .72, vol: 1.3 }, mailtruck: { buf: 'car', lo: .38, hi: .95, vol: 1 }, icecream: { buf: 'car', lo: .34, hi: .88, vol: 1.1 }, limo: { buf: 'car', lo: .34, hi: .95, vol: .9 } };      // round 70 (user: "not deep engine sounding enough"): every range moved down about a third
 // ---------- round 69: the car radio. Three songs the user makes in Suno go in viewer/music/ as marc.mp3, aaron.mp3 and chris.mp3 (music/README.md). Each character's own song comes
 // on first when you drive as him, then the others in turn. It plays only while you are driving (not in the Dave mission, which has its own chase music). A missing file is skipped.
 const RADIO = { files: ['marc', 'aaron', 'chris'], el: null, i: -1, on: true, have: [null, null, null], vol: .45, tryAt: 0, lastCur: -1, want: false };
@@ -1122,15 +1122,15 @@ function updateAudio(dt, speed, slip) {
     A.eg.gain.setTargetAtTime(driving && !muted ? Math.min(.05, .006 + speed * .0011 + (gasOn ? .012 : 0)) : 0, t, k);
   } else {
     if (A.evOn !== false) { A.evOn = false; A.eng.type = 'sawtooth'; A.eng2.type = 'square'; A.e2g.gain.value = .45; A.lfoG.gain.value = .35; }
-    const f = 38 + rpm * 78; A.eng.frequency.setTargetAtTime(f, t, k); A.eng2.frequency.setTargetAtTime(f * .5 * 1.01, t, k); A.lfo.frequency.setTargetAtTime(f * .25, t, k);
+    const f = (S ? 30 : 38) + rpm * (S ? 52 : 78); A.eng.frequency.setTargetAtTime(f, t, k); A.eng2.frequency.setTargetAtTime(f * .5 * 1.01, t, k); A.lfo.frequency.setTargetAtTime(f * .25, t, k);
     A.lp.frequency.setTargetAtTime(260 + rpm * 900 + (gasOn ? 300 : 0), t, k);
-    A.eg.gain.setTargetAtTime(driving && !muted && !S ? .05 + rpm * .03 + (gasOn ? .03 : 0) : 0, t, k);
+    A.eg.gain.setTargetAtTime(driving && !muted ? (S ? .045 + rpm * .02 + (gasOn ? .025 : 0) : .05 + rpm * .03 + (gasOn ? .03 : 0)) : 0, t, k);      /* round 70: the synth growl now always runs under the recording (it carries the low end) */
   }
-  for (const n in A.smp) { const q = A.smp[n], on = q === S && driving && !muted; q.g.gain.setTargetAtTime(on ? (.08 + rpm * .06 + (gasOn ? .05 : 0)) * E.vol : 0, t, on ? k : .05); if (on) q.s.playbackRate.setTargetAtTime(E.lo + (E.hi - E.lo) * rpm, t, k); }
-  if (S) A.slp.frequency.setTargetAtTime(700 + rpm * 2600 + (gasOn ? 1500 : 0), t, k);
+  for (const n in A.smp) { const q = A.smp[n], on = q === S && driving && !muted; q.g.gain.setTargetAtTime(on ? (.11 + rpm * .07 + (gasOn ? .06 : 0)) * E.vol : 0, t, on ? k : .05); if (on) q.s.playbackRate.setTargetAtTime(E.lo + (E.hi - E.lo) * rpm, t, k); }
+  if (S) A.slp.frequency.setTargetAtTime(420 + rpm * 1250 + (gasOn ? 650 : 0), t, k);
   A.sg.gain.setTargetAtTime(muted ? 0 : clamp(slip, 0, 1) * .14, t, .05); A.bp.frequency.setTargetAtTime(1700 + clamp(slip, 0, 1) * 600, t, .05);
   A.wg.gain.setTargetAtTime(muted || !driving ? 0 : clamp((speed - 8) / 25, 0, 1) * .05, t, .2);
-  if (!muted && !paused) { A.birdT -= dt; A.hornT -= dt; if (A.birdT <= 0) { A.birdT = 4 + Math.random() * 9; chirp(); } if (A.hornT <= 0) { A.hornT = 12 + Math.random() * 20; farHorn(); } }
+  if (!muted && !paused) { A.hornT -= dt; if (A.hornT <= 0) { A.hornT = 12 + Math.random() * 20; farHorn(); } }
 }
 
 const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));

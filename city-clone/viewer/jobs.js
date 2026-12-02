@@ -23,21 +23,21 @@ export function createJobs(D) {
   const S711 = shop('711'), SCVS = shop('cvs'), SMCD = shop('mcd'), TRASH = (() => { const t = LM('Trash Mountain'); let b = t, bd = 1e18; for (const e of D.graph.edges) for (const p of e.pts) { const d = (p[0] - t[0]) ** 2 + (p[1] - t[1]) ** 2; if (d < bd) { bd = d; b = [p[0], p[1]]; } } return b; })(), door = s => [s.door[0], s.door[1]], out = s => [s.out[0], s.out[1]], pick = s => [s.out[0] + (s.out[0] - s.door[0]) * 2.5, s.out[1] + (s.out[1] - s.door[1]) * 2.5];      // pick: where a car pulls up for someone at the door (6.5 m out from the shop front, on the tarmac)
   const JOBS = [
     { id: 'dave', n: 1, name: 'Groceries for Dave', from: 'Dave', text: 'Dave is hungry. Pick his groceries up at Publix and get them to his house.', pay: 0, dave: true },
-    { id: 'slush', n: 2, name: 'Slush Fund', from: 'Chris', text: 'The 7-Eleven by my spot keeps a fat register. Walk in, pull the gun, keep it on the cashier. Then lose the cops.', pay: 800, as: 0, steps: [
+    { id: 'slush', n: 2, name: 'Slush Fund', from: 'Chris', text: 'The 7-Eleven by my spot keeps a fat register. Walk in, pull the gun, keep it on the cashier. Then lose the cops.', pay: 800, steps: [
       { t: 'goto', at: out(S711), txt: 'Go to the 7-Eleven' }, { t: 'rob', shop: '711', txt: 'Hold up the 7-Eleven and take the bag' }, { t: 'leave', txt: 'Get out' }, { t: 'lose', txt: 'Lose the police to keep the cash', sub: 'Get well away from them until the stars stop blinking. Or respray at Maaco' }] },
-    { id: 'repo', n: 3, name: 'Repo Man', from: 'Aaron', text: 'A guy at the casino owes me. His blue muscle car is in the car park. Take it to Maaco in one piece.', pay: 1500, as: 0, steps: [
+    { id: 'repo', n: 3, name: 'Repo Man', from: 'Aaron', text: 'A guy at the casino owes me. His blue muscle car is in the car park. Take it to Maaco in one piece.', pay: 1500, steps: [
       { t: 'steal', name: 'job_muscle', kind: 'muscle', color: '#2a55c8', at: [226, 400, 180], txt: 'Take the blue muscle car at the casino' }, { t: 'call', fn: J => { D.setHp(100); cops.crime('job', 4); } },
       { t: 'deliver', name: 'job_muscle', at: MAACO, minHp: 45, txt: 'Drive it to Maaco. Keep it in one piece', sub: 'Car health must stay above 45%' }, { t: 'call', fn: () => { cops.clear(); } }] },
-    { id: 'mail', n: 4, name: 'Special Delivery', from: 'Dave', text: 'The mailman quit and my packages are stuck. His truck is at Publix. Hit every stop before the clock runs out.', pay: 2000, as: 0, steps: [
+    { id: 'mail', n: 4, name: 'Special Delivery', from: 'Dave', text: 'The mailman quit and my packages are stuck. His truck is at Publix. Hit every stop before the clock runs out.', pay: 2000, steps: [
       { t: 'steal', name: 'job_mail', kind: 'mailtruck', color: '#f4f4f2', at: [226, 588, 90], txt: 'Get in the mail truck at Publix' },
       { t: 'checkpoints', name: 'job_mail', pts: [[250, 520], [330, 330], [430, 250], [620, 330], [620, 520], [520, 710], [330, 710], [250, 620]], pace: 10.5, txt: 'Hit every stop' }] },
-    { id: 'pharm', n: 5, name: 'Pharmacy Run', from: 'Aaron', text: 'CVS keeps real money up front. Too big for one. Pick up me or Chris first, then hit it and get home with the bag.', pay: 3000, as: 0, steps: [
-      { t: 'partner', txt: 'Pick up Aaron (casino) or Chris (7-Eleven)' }, { t: 'goto', at: out(SCVS), txt: 'Go to the CVS' }, { t: 'rob', shop: 'cvs', txt: 'Hold up the CVS and take the bag' }, { t: 'leave', txt: 'Get out' },
+    { id: 'pharm', n: 5, name: 'Pharmacy Run', from: 'Aaron', text: 'CVS keeps real money up front. Too big for one. Pick up me or Chris first, then hit it and get home with the bag.', pay: 3000, steps: [
+      { t: 'partner', txt: 'Pick up a partner', sub: 'One of the other two. The map shows the nearest' }, { t: 'goto', at: out(SCVS), txt: 'Go to the CVS' }, { t: 'rob', shop: 'cvs', txt: 'Hold up the CVS and take the bag' }, { t: 'leave', txt: 'Get out' },
       { t: 'call', fn: () => { cops.crime('job', 8); cops.lock(true); } }, { t: 'goto', at: HOME, r: 6, txt: 'Get home with the bag', sub: 'The police will not give up' }, { t: 'call', fn: () => { cops.lock(false); cops.clear(); } }, { t: 'lose', txt: 'Home free' }],
       cps: [{ i: 4, pre: m => [{ t: 'call', fn: () => { D.putFoot(out(SCVS)[0], -out(SCVS)[1]); rob.give(m.loot || 600); } }] }] },
-    { id: 'ice', n: 6, name: 'Ice Cold', from: 'Chris', text: 'The ice cream guy has been skimming. He is out on his round. Run him off the road: ram him until the truck quits.', pay: 4000, as: 0, steps: [
+    { id: 'ice', n: 6, name: 'Ice Cold', from: 'Chris', text: 'The ice cream guy has been skimming. He is out on his round. Run him off the road: ram him until the truck quits.', pay: 4000, steps: [
       { t: 'runner', kind: 'icecream', color: '#f6f2ea', from: [430, 620], speed: 13, hp: 8, txt: 'Ram the ice cream truck until it stops' }] },
-    { id: 'fleet', n: 7, name: 'Fleet Week', from: 'Aaron', text: 'They impounded my Tesla last month. Wreck five police cars. Slam them, shoot them, I do not care.', pay: 6000, as: 0, steps: [
+    { id: 'fleet', n: 7, name: 'Fleet Week', from: 'Aaron', text: 'They impounded my Tesla last month. Wreck five police cars. Slam them, shoot them, I do not care.', pay: 6000, steps: [
       { t: 'call', fn: () => { cops.crime('job', 8); } }, { t: 'wreck', n: 5, time: 240, stars: 3, txt: 'Wreck 5 police cars' }, { t: 'lose', txt: 'Now lose them', sub: 'Get well away from them until the stars stop blinking. Or respray at Maaco' }] },
     { id: 'getaway', n: 8, name: 'Getaway Driver', from: 'Aaron', two: true, text: 'Two of us this time. You hit the McDonald\'s. When it goes loud I come and get you. You will be driving as me.', pay: 8000, as: 0, keep: true, steps: [
       { t: 'goto', at: out(SMCD), txt: 'Marc: go to the McDonald\'s' }, { t: 'rob', shop: 'mcd', txt: 'Marc: hold it up and take the bag' }, { t: 'leave', txt: 'Marc: get out' },
@@ -111,6 +111,7 @@ export function createJobs(D) {
   function restoreRunner(J_, m, s) { const R = J_.runner = makeRunner(s); if (m && m.run) { R.path = m.run.path; R.u = m.run.u; } R.hp = 0; R.stopped = true; R.sp = 0; R.met = true; runnerStep(R, 0, D.ppos()); return R; }
   function killRunner(R) { if (!R) return; const i = D.colliders.indexOf(R.col); if (i >= 0) D.colliders.splice(i, 1); scene.remove(R.car.group); }
   // ---------- running a job ----------
+  let auto = false;                                 // round 70: bring the next job's card up as soon as the game is free
   let J = null;                                     // { job, i, t (step time), T (countdown or null), st (per-step state), runner, cars: [names], failed }
   const cur = () => (J ? J.job.steps[J.i] : null);
   function say(txt, sub, extra) { chip.hidden = !txt; document.body.classList.toggle('jobon', !!txt); if (txt) chip.innerHTML = `<b>${J.job.n}. ${J.job.name}</b>${txt}${extra || ''}${sub ? `<em>${sub}</em>` : ''}`; }
@@ -134,7 +135,8 @@ export function createJobs(D) {
     return null;
   }
   function step(dt) {
-    if (!done.includes('dave') && D.daveDone()) { done.push('dave'); saveDone(); }
+    if (!done.includes('dave') && D.daveDone()) { done.push('dave'); saveDone(); auto = true; }
+    if (auto && !J && !D.busy() && card.hidden && list.hidden && !document.querySelector('#mres:not([hidden])')) { auto = false; const n = next(); if (n && !n.dave && unlocked(n)) start(n.id); }      /* round 70 (user: "the missions should be automatic progression") */
     btn.hidden = !!J || D.busy() || !D.onMap(); btn.classList.toggle('new', !J && !!next() && !done.includes(next().id));
     if (!J || J.failed) { if (!J) { ring.visible = beam.visible = false; } return; }
     const s = cur(), P = D.ppos(); J.t += dt; if (J.runner) runnerStep(J.runner, dt, P);
@@ -165,7 +167,7 @@ export function createJobs(D) {
     const go = () => showCard(`<small>Job ${job.n}</small><h3 class="bad">MISSION FAILED</h3><p>${why}.</p>`, [['Quit', 'alt', () => { J = null; }], [cp ? 'Retry from checkpoint' : 'Retry', '', () => { J = null; start(job.id, true, cp); }]]);
     if (D.respawning()) { const iv = setInterval(() => { if (!D.respawning()) { clearInterval(iv); go(); } }, 200); } else go(); }
   function pass() { const job = J.job, first = !done.includes(job.id), pay = Math.round(job.pay * (first ? 1 : JOBT.replay)); cleanup(); if (job.keep) D.crewHome(); J = null; if (first) { done.push(job.id); saveDone(); } game.money += pay; D.sound('cash'); D.save();
-    const nx = next(); showCard(`<small>Job ${job.n}</small><h3 class="good">MISSION PASSED</h3><p class="pay">+${money(pay)}${first ? '' : ' (replay)'}</p>${first && nx && nx.n === job.n + 1 ? `<p>New job: <b>${nx.name}</b>. Tap JOBS.</p>` : job.n === 10 && first ? '<p>That was the last one. The city is yours.</p>' : ''}`, [['OK', '', () => {}]]); }
+    const nx = next(); showCard(`<small>Job ${job.n}</small><h3 class="good">MISSION PASSED</h3><p class="pay">+${money(pay)}${first ? '' : ' (replay)'}</p>${first && nx && nx.n === job.n + 1 ? `<p>Next job: <b>${nx.name}</b></p>` : job.n === 10 && first ? '<p>That was the last one. The city is yours.</p>' : ''}`, [[first && nx && nx.n === job.n + 1 ? 'Next' : 'OK', '', () => { if (first) auto = true; }]]); }
   const daveDone = () => done.includes('dave') || D.daveDone();
   function next() { for (const j of JOBS) if (!(j.dave ? daveDone() : done.includes(j.id))) return j; return null; }
   const unlocked = j => j.n === 1 || JOBS.slice(0, j.n - 1).every(q => (q.dave ? daveDone() : done.includes(q.id)));
@@ -173,7 +175,8 @@ export function createJobs(D) {
     const job = JOBS.find(j => j.id === id); if (!job || J || D.busy()) return false; if (job.dave) { list.hidden = true; D.pause(false); D.startDave(); return true; }
     const go = () => { J = { job, base: job, i: 0, t: 0, T: null, st: {}, runner: null, cars: [], failed: false, said: '', cp: null, memo: null }; cops.clear(); let steps = job.steps, as = job.as; if (cp) { steps = cp.pre(cp.memo || {}).concat(job.steps.slice(cp.i)); as = cp.as ?? job.as; J.cp = cp; J.memo = cp.memo; }
       if (as != null && D.cur() !== as) steps = [{ t: 'switch', to: as, txt: (cp ? 'Back to ' : 'This one starts as ') + CHARS[as].name }].concat(steps); if (steps !== job.steps) J.job = Object.assign({}, job, { steps }); if (!job.keep && job.id !== 'pharm' && D.crew() && D.crew().with) D.crew().dismiss(); enter(); banner(job.name.toUpperCase()); };
-    if (quiet) go(); else showCard(`<small>Job ${job.n} · from ${job.from}${job.two ? ' · two characters' : ''}</small><h3>${job.name}</h3><p>${job.text}</p><p class="pay">Pays ${money(done.includes(job.id) ? job.pay * JOBT.replay : job.pay)}${job.id === 'truck' ? ' + $25,000 in the truck' : ''}</p>`, [['Later', 'alt', () => {}], ['Start', '', go]]);
+    const from = job.from === CHARS[D.cur()].name ? CHARS.find(c => c.name !== job.from).name : job.from;
+    if (quiet) go(); else showCard(`<small>Job ${job.n} · from ${from}${job.two ? ' · two characters' : ''}</small><h3>${job.name}</h3><p>${job.text}</p><p class="pay">Pays ${money(done.includes(job.id) ? job.pay * JOBT.replay : job.pay)}${job.id === 'truck' ? ' + $25,000 in the truck' : ''}</p>`, [['Later', 'alt', () => {}], ['Start', '', go]]);
     return true;
   }
   function openList() { if (J || D.busy()) return; if (daveDone() && !done.includes('dave')) { done.push('dave'); saveDone(); } const L = list.querySelector('.jl'); L.textContent = '';

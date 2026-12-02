@@ -265,7 +265,10 @@ def make_vehicle(kind="sedan", color=None, name="car"):
             def panel(m, z0_, z1_, inset=0.0, y0_=yr, y1_=yh): x = s * .0; d.box(m, min(0, s * .05), max(0, s * .05), y0_ - yh + inset, y1_ - yh - inset, z0_, z1_)
             panel(dm, z0 + .05, belt if kindb != "cart" else z0 + .3)
             if kindb == "bus": panel(glass, belt, top)
-            elif not opn: panel(glass, belt, top - .05, .06)
+            elif not opn:                                   # round 70 (user: "like the cars have two sets of windows at different angles"): the door glass leans with the cabin instead of standing straight up outside it
+                lean = {"car": .14, "pickup": .07, "tow": .07, "flatbed": .07, "box": .07, "garbage": .07, "super": .24}.get(kindb, 0); zt_ = top - .05; sh = -s * lean * (zt_ - belt) / max(.05, roof - .06 - belt)
+                a0, a1 = sorted((s * -.045, s * .012)); fr = .2 if (lean and row == "F") else 0; rr = .16 if (lean and row == "R") else 0
+                d.prism(glass, (a0, a1, yr - yh + .06, -.06), (a0 + sh, a1 + sh, yr - yh + .06 + rr, -.06 - fr), belt, zt_)
             if kind == "police" and row == "F": d.box(M("veh_police_door", "#ffffff", tex="sign_police_door", fit=True), min(0, s * .055), max(0, s * .055), yr - yh + .05, -.05, belt - .45, belt - .12)
             if kind == "taxi": pass
             if kindb != "cart": d.box(dark, min(0, s * .07), max(0, s * .07), yr - yh + .08, yr - yh + .26, belt - .16, belt - .1)

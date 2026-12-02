@@ -118,7 +118,7 @@ def car(kind, S):
         d = join(f"{kind}_door_{tag}", [pn, hd, slab("dw", win, glass, sd)]); set_origin(d, (x, y1, 0)); d.parent = root; d["side"] = sd; d["max_open_deg"] = 62; d["tag"] = tag; doors.append(d)
     # ---- wheels, lights, trim, extras
     for y, fr in ((ax[0], "F"), (ax[1], "R")):
-        for sd in (-1, 1): fixed += wheel("w", r, S["tw"], sd * (hw - S["tw"] / 2 - .01), y, tire, rim, dark, S["spokes"], S["rim_r"], sd, S["wheel"])
+        for sd in (-1, 1): fixed += wheel("w", r, S["tw"], sd * (hw - S["tw"] / 2 - S.get("wheel_in", .02)), y, tire, rim, dark, S["spokes"], S["rim_r"], sd, S["wheel"])
     fixed += S["extras"](dict(kind=kind, hw=hw, yf=yf, yr=yr, belt=belt, r=r, ax=ax, plan=plan, paint=paint, glass=glass, dark=dark, head=head, tail=tail, chrome=chrome, plate=plate, rim=rim, inner=inner))
     b = join(kind + "_body", fixed); b.parent = root
     for tag, (sx, sy) in S["seats"].items(): empty(f"{kind}_seat_{tag}", root, (sx, sy, 0)); empty(f"{kind}_stand_{tag}", root, ((1 if tag[1] == "R" else -1) * S["stand"], sy, 0))
@@ -169,7 +169,7 @@ SPECS = {
    doors={"FL": (-.16, .88, .44, [(-.1, 1.1), (.74, 1.1), (.44, 1.67), (-.12, 1.67)]), "FR": (-.16, .88, .44, [(-.1, 1.1), (.74, 1.1), (.44, 1.67), (-.12, 1.67)]),
           "RL": (-1.21, -.18, .44, [(-1.14, 1.1), (-.26, 1.1), (-.28, 1.67), (-1.15, 1.67)]), "RR": (-1.21, -.18, .44, [(-1.14, 1.1), (-.26, 1.1), (-.28, 1.67), (-1.15, 1.67)])},
    seats={"FL": (-.42, .28), "FR": (.42, .28), "RL": (-.42, -.72), "RR": (.42, -.72)}, stand=1.45, extras=jeep_extras),
- "tesla": dict(dims=[4.74, 1.95, 2.86], r=.35, tw=.26, belt=.95, ztop=1.44, tumble=.8, inset=.04, bevel=.12, taper=(.13, .08, 1.25), paint="#0d0e10", paint_name="gloss_tesla_black", rim="#9299a1", spokes=10, rim_r=.74, wheel="disc", handles="chrome", glass="#07090c",
+ "tesla": dict(dims=[4.74, 1.95, 2.86], r=.35, tw=.26, belt=.95, ztop=1.44, tumble=.8, inset=.04, bevel=.085, taper=(.09, .025, 1.55), wheel_in=.05, paint="#0d0e10", paint_name="gloss_tesla_black", rim="#9299a1", spokes=10, rim_r=.74, wheel="disc", handles="chrome", glass="#07090c",
    low=[(-2.3, .4), (-2.37, .58), (-2.36, .9), (-2.2, 1.0), (-1.4, .98), (.9, .93), (1.5, .89), (2.0, .82), (2.27, .72), (2.36, .58), (2.37, .42), (2.26, .2), (-2.2, .2)],
    green=[(.98, .9), (.2, 1.4), (-.4, 1.44), (-1.15, 1.37), (-2.1, .98), (-2.15, .92)],
    pillars=[((.98, .92), (.2, 1.41), .1), ((-.16, .94), (-.2, 1.44), .09), ((-1.2, .96), (-1.16, 1.37), .11), ((.2, 1.41), (-.4, 1.45), .07), ((-.4, 1.45), (-1.16, 1.38), .07), ((-1.16, 1.38), (-2.1, .99), .09)], pillar_mat=True,

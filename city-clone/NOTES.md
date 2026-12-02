@@ -21,7 +21,25 @@ Tune panel for the car handling. Controls are touch (stick/pads) with keyboard f
 5. Test in headless Chromium with Playwright (software GL): load `?`/`#chinatown`, `window.__city.setManual(true)`, `tick(dt, draw=false)` for logic tests (drawing each frame is ~1 s), `step(dt)` = physics only. Scripted tests live only in the session scratchpad; rewrite from the hooks.
 6. Show the user before/after or concept-vs-ours sheets and animated GIFs captured with the stepped sim; commit and push to `main` after each round.
 
-## ROUND 69 BUILT (user: three Suno songs, better open-source engine sounds, a visual upgrade of the three main cars, hot-wire with no challenge)  READ FIRST after a compact
+## ROUND 70 BUILT (user, with two phone photos: hates the bird chirp, engine "not deep enough", Tesla's left tyres "stick out", cars look like they have "two sets of windows at different angles", could not do mission 2 as Aaron, "missions should be automatic progression")  READ FIRST after a compact
+
+The user DOES play with sound on now, and these photos were taken with the phone held UPRIGHT (portrait), so check both orientations.
+- **Bird chirps removed** (`chirp()` is no longer called; the far-off horn stays).
+- **Engine deeper:** every `ENG` range moved down about a third (def .4-1.12, Jeep .36-1.0, trucks .28-.76), the recording goes through a low-pass (420 + revs * 1250 Hz) and a +9 dB
+  low shelf at 240 Hz, and the old synth growl (saw + square, 30-82 Hz) now always runs underneath. Still tuned blind: ask the user how it sounds.
+- **Double windows (every ordinary car, vehicles.py):** the door glass was a vertical slab standing outside the sloped cabin, so from the low camera each car showed two sets of
+  side windows. It now leans with the cabin (`lean` per body type, top edge pulled in under the A / C pillar). All 27 `car_<kind>.glb` re-exported
+  (`SHEET=0 OUT=../viewer blender -b --python scripts/vehicles.py`, then delete `viewer/vehicle_kinds.json`).
+- **Tesla wheels:** the body narrowed 8 % toward the tail with a big bevel while the wheels sat flush with the widest point, so from behind they stuck out. Taper now (.09, .025
+  from 1.55 m), bevel .085, wheels 5 cm inboard (`wheel_in`). Picture `.work/r70/windows_wheels_before_after.jpg` (`shot70.js`).
+- **Jobs as whoever you are:** jobs 2-7 no longer force Marc (`as` removed); the job card never names you as your own client; job 5 says "Pick up a partner". Jobs 8-10 still
+  switch characters because their stories need specific people.
+- **Automatic progression (jobs.js `auto`):** after a first-time MISSION PASSED the button says "Next" and the next job's card opens by itself; after Dave's delivery it opens as
+  soon as you have picked Aaron or Chris and the switch has finished. "Later" on that card still lets you roam; the Jobs button remains. Tests: `AS=1 node jobs66.js slush pharm`,
+  `dave65.js` (checks the automatic card).
+- Mistake to avoid: slicing index.html between two markers removed the radio block that sat between them. Check what lies between markers before cutting.
+
+## ROUND 69 BUILT (user: three Suno songs, better open-source engine sounds, a visual upgrade of the three main cars, hot-wire with no challenge)
 
 - **Hot-wire (hotwire.js rewritten):** user: "it shouldn't be any challenge or game to it ... put your fingers in a direction, you make it happen, you go". No target zones, nothing
   drains, no clock, no alarm. A thumb on each half of the screen; each half fills with how far that thumb has slid in ANY direction (`HOT.px` 70 px); both full = engine on.

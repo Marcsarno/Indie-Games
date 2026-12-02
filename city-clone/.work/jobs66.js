@@ -11,6 +11,7 @@ const FAILS = {}; for (const p of (process.env.FAIL || '').split(';')) { const [
     await pg.waitForFunction(() => window.__city && document.getElementById('loading').hidden, null, { timeout: 240000 });
     const pump = (n, cond) => pg.evaluate(async ([n, cond]) => { const C = window.__city, f = cond ? new Function('C', 'return ' + cond) : null; let i = 0; for (; i < n && !(f && f(C)); i++) { C.tick(1 / 30, false); if (i % 3 === 0) await new Promise(r => setTimeout(r, 1)); } C.tick(1 / 30, true); return i; }, [n, cond]);
     await pg.evaluate(() => { const C = window.__city; C.setManual(true); try { localStorage.removeItem('gtcc-rob-arcade'); } catch (e) {} }); await pump(20);
+    if (process.env.AS) { await pg.evaluate(a => { window.__city.switchTo(+a); }, process.env.AS); await pump(400, 'C.cur === ' + (+process.env.AS) + ' && !C.SW.on'); console.log('playing as', await pg.evaluate(() => window.__city.CHARS[window.__city.cur].name)); }
     const ok = await pg.evaluate(id => window.__city.jobs.start(id, true), id); console.log(id, 'started', ok); let last = '', guard = 0, t0 = Date.now(), shots = 0;
     for (;;) {
       const st = await pg.evaluate(() => { const C = window.__city, Jb = C.jobs, J = Jb.J, s = Jb.cur; return { on: !!J, failed: J ? J.failed : null, i: J ? J.i : -1, t: s ? s.t : null, txt: s ? s.txt : null, card: document.getElementById('jobcard').hidden ? null : document.getElementById('jobcard').innerText.replace(/\n+/g, ' | '), hmode: C.hmode, cur: C.cur, stars: C.cops.W.stars, loot: C.game.loot, money: C.game.money, inside: !!C.rob.inside, chip: document.getElementById('jobchip').innerText.replace(/\n+/g, ' / ') }; });
@@ -41,7 +42,7 @@ const FAILS = {}; for (const p of (process.env.FAIL || '').split(';')) { const [
         else if (t === 'runner') { const R = J.runner; if (!R) return; put(R.x - 14, R.z); R.col.push(6, 0); await tick(34); }
         else if (t === 'hold') { const R = J.runner; if (!R) return; for (let k = 0; k < 20 && Jb.J && !Jb.J.failed && Jb.cur && Jb.cur.t === 'hold'; k++) { const a = k * 1.3; put(R.x + Math.cos(a) * 8, R.z + Math.sin(a) * 8); if (C.drive) { C.drive.vx = 5; } C.game.hp = 100; await tick(12); } }
         else if (t === 'wreck') { C.game.hp = 100; for (const c of C.cops.cops) if (c.on && c.state !== 'WRECKED') { C.cops.blowUp(c.x, c.z, 3); break; } await tick(60); }
-        else if (t === 'partner') { await getOut(); const h = C.crew.homes.aaron; C.foot.x = h.x + 2; C.foot.z = h.z + 2; await tick(20); }
+        else if (t === 'partner') { await getOut(); const h = tg ? { x: tg[0], z: -tg[1] } : C.crew.homes.aaron; C.foot.x = h.x + 2; C.foot.z = h.z + 2; await tick(20); }
         else await tick(30);
       }, st.t);
     }

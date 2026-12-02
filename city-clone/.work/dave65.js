@@ -18,5 +18,7 @@ const { chromium } = require('playwright');
   await pg.click('#mres .who button:nth-child(1)');
   await pg.waitForFunction(() => window.__city.cur === 1 && !window.__city.SW.on, null, { timeout: 60000 }); await pg.waitForTimeout(1500); console.log('after pick', JSON.stringify(await st()), 'jobs button', await pg.evaluate(() => !document.getElementById('b-jobs').hidden), 'marc at', JSON.stringify(await pg.evaluate(() => { const p = window.__city.CHARS[0].person.root.position; return [Math.round(p.x), Math.round(-p.z)]; })));
   await pg.screenshot({ path: __dirname + '/r65/d3_aaron.png' });
+  await pg.waitForSelector('#jobcard:not([hidden])', { timeout: 30000 }).catch(() => console.log('NO automatic job card')); console.log('auto card:', (await pg.evaluate(() => document.getElementById('jobcard').innerText)).replace(/\n+/g, ' | ').slice(0, 160));
+  await pg.locator('#jobcard button', { hasText: 'Start' }).click(); await pg.waitForTimeout(2500); console.log('after Start:', JSON.stringify(await st()), '| chip:', (await pg.evaluate(() => document.getElementById('jobchip').innerText)).replace(/\n+/g, ' / ')); await pg.screenshot({ path: __dirname + '/r70/auto_job2.png' });
   await b.close();
 })();
