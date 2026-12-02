@@ -158,5 +158,5 @@ export function createRob(D) {
   }
   function lost() { if (game.loot > 0) { game.loot = 0; parts(pilot()); } hadStars = false; if (gun.out) setGun(false); if (D.dismissCrew) D.dismissCrew(); }      // busted / wasted: the bag is gone
   const cover = c => L2W(c[0], c[1]);
-  return { blood, say, cover, step, push, shoot, toggleGun, setGun, lost, shops, gun, enter, leave, get inside() { return inn; }, get out() { return inn ? inn.out : null; }, get aim() { return aim; }, get busy() { return busy; }, ROB };
+  return { give: v => { game.loot += v; parts(pilot()); }, blood, say, cover, step, push, shoot, toggleGun, setGun, lost, shops, gun, enter, leave, get inside() { return inn; }, get out() { return inn ? inn.out : null; }, get aim() { return aim; }, get busy() { return busy; }, ROB };
 }

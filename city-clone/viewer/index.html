@@ -231,6 +231,7 @@ import { createRob } from './rob.js';
 import { createCrew, CREWT } from './crew.js';
 import { createFootCops } from './footcops.js';
 import { createGarage } from './garage.js';
+import { createJobs } from './jobs.js';
 import { createMusic } from './music.js';
 import { createLauncher } from './rocket.js';
 import { stepLightbars } from './lightbar.js';
@@ -1376,7 +1377,7 @@ function relayTo(ci, burnOld) {                     // the relay (round 33): tak
 }          // mission roadblocks: traffic stops at them (as 'others'), the minimap route avoids shut roads
 function switchTo(ci, scripted) {
   if (rob && (rob.inside || rob.busy)) return;      // no switching inside a shop
-  if (!scripted && missions && missions.active && missions.stage !== 'intro') { banner('NOT NOW'); return; }
+  if (!scripted && ((missions && missions.active && missions.stage !== 'intro') || (jobs && jobs.active))) { banner('NOT NOW'); return; }
   if (SW.on || ci === cur || busy || hmode === 'busy' || track.active || respawning || !CHARS[ci].person) return;
   const C = CHARS[cur]; SW.on = true; SW.t = 0; SW.ci = ci; SW.d0 = rig.dist; SW.p0 = rig.pitch;
   if (hmode === 'driving' && drive === vehs[C.ride]) { const d = drive, sp = Math.max(0, d.vx * -Math.sin(d.th) + d.vz * -Math.cos(d.th)); drive = null; unseatRider(); startRoam(C, d.x, d.z, d.th, sp); if (!C.roam) parkVehicle(vehs[C.ride]); }
@@ -1579,7 +1580,7 @@ for (const [btn, panel, other] of [['t-view', 'p-view', 'p-tune'], ['t-tune', 'p
 let paused = false;
 /* title screen (also unlocks sound on iPhone: it needs a tap), full map, first-run controls hint */
 const titleOn = !/[?&](notitle|hud|bench)/.test(location.search);
-function startPlay() { $('title').hidden = true; paused = false; cineStop(); ensureAudio(); if (missions && missions.start && !/[?&]nomission/.test(location.search)) setTimeout(() => missions.start(), 150); let seen = false; try { seen = localStorage.getItem('gtcc-hint') === '1'; } catch (e) { /* ok */ } if (!seen) { $('hint').hidden = false; setTimeout(() => { $('hint').hidden = true; }, 7000); try { localStorage.setItem('gtcc-hint', '1'); } catch (e) { /* ok */ } } }
+function startPlay() { $('title').hidden = true; paused = false; cineStop(); ensureAudio(); if (missions && missions.start && !/[?&]nomission/.test(location.search) && !(jobs && jobs.done.includes('dave'))) setTimeout(() => missions.start(), 150);      /* once Dave has his groceries the game opens in free roam: the JOBS button has the rest */ let seen = false; try { seen = localStorage.getItem('gtcc-hint') === '1'; } catch (e) { /* ok */ } if (!seen) { $('hint').hidden = false; setTimeout(() => { $('hint').hidden = true; }, 7000); try { localStorage.setItem('gtcc-hint', '1'); } catch (e) { /* ok */ } } }
 $('t-play').addEventListener('click', startPlay);
 let coldOpen = true; try { coldOpen = localStorage.getItem('gtcc-cold') !== '0'; } catch (e) { /* ok */ }      // the showcase cold open (round 31): on by default, a toggle on the title screen
 const coldLabel = () => { $('t-cold').textContent = 'Cold open: ' + (coldOpen ? 'on' : 'off'); $('t-cold').setAttribute('aria-pressed', String(coldOpen)); }; coldLabel(); $('t-cold').style.display = 'none';
@@ -1668,7 +1669,7 @@ for (const t of ['pointerup', 'pointercancel']) cv.addEventListener(t, e => ptr.
 cv.addEventListener('wheel', e => { e.preventDefault(); if (rig.mode === 'drive') return; rig.dist = clamp(rig.dist * (1 + Math.sign(e.deltaY) * .08), 10, 70); syncSliders(); }, { passive: false });
 
 /* ---------- HUD: cash, health, minimap ---------- */
-const game = { money: world.money, hp: 100, loot: 0 }, CRP = { x: 0, z: 0, speed: 0, driving: false }, FCP = { x: 0, z: 0, speed: 0, driving: false, inside: false };
+const JBP = { x: 0, z: 0, speed: 0, driving: false, veh: null }, game = { money: world.money, hp: 100, loot: 0 }, CRP = { x: 0, z: 0, speed: 0, driving: false }, FCP = { x: 0, z: 0, speed: 0, driving: false, inside: false };
 if (world.shops && cops) {
   rob = createRob({ THREE, scene, world, loadGlb, makePerson: o => makePerson(o), play: (a, n, o) => play(a, n, o), foot, game, rig, camera, groundH, cops, banner: t => banner(t), hint: t => { $('robhint').textContent = t; }, floatText, shake: v => { rig.shake = Math.min(1, rig.shake + v); },
     sound: k => robSound(k), pilot: () => pilot, hmode: () => hmode, busy: () => busy || respawning, setBusy: v => { busy = v; }, onGun: v => { $('b-gun').classList.toggle('on', v); $('b-gun').textContent = v ? 'Put away' : 'Gun'; $('b-punch').classList.toggle('gun', v); $('b-punch').textContent = v ? 'Shoot' : 'Punch'; },
@@ -1687,15 +1688,25 @@ function swapRide(kind, color) {                  // phase 3: your own car becom
   if (was) { car.occupants.FL = pilot; seatRider(v); } else if (parked) setCarCollider(v); swapped = true; if (old.driver) old.driver.visible = false;
 }
 const RIDECOL = { vortex: '#f2c21c', stingray: '#e2231a', muscle: '#2a55c8', convertible: '#e8508a', wagon: '#7a5a34', limo: '#101014', lifted: '#2f9a3a', schoolbus: '#f2b61c', firetruck: '#d01f1f', mailtruck: '#f4f4f2', icecream: '#f6f2ea', golfcart: '#f4f4f2', jeep: '#f4f4f2' };
-let garage = null, swapped = false;
+let garage = null, swapped = false, jobs = null;
 if (CCW && (world.garage || world.home) && cops) {
   garage = createGarage({ THREE, scene, world, game, groundH, banner: t => banner(t), say: (t, secs) => { if (rob) rob.say(t, secs); }, sound: k => robSound(k), rideKind: () => vehs.player.car.kind, swapRide, apply: o => Object.assign(GARX, o), noSave: () => noSave,
     paint: c => { for (const p of vehs.player.car.paint) { p.m.color.set(c); p.base.set(c); } }, carHp: () => game.hp, repair: () => { game.hp = 100; const c = vehs.player.car; c.setDamage(0); clearMarks(c); }, heal: () => { game.hp = 100; },
     stars: () => cops.W.stars, clearWanted: () => cops.clear(), save: () => saveGame(), pause: on => { paused = on; if (on) { for (const k in input) input[k] = false; dstickIn.x = dstickIn.y = 0; stickIn.x = stickIn.y = 0; } },
-    busy: () => busy || respawning || SW.on || !!CINE.shots || !!(missions && missions.active) || paused, inside: () => !!(rob && rob.inside),
+    busy: () => busy || respawning || SW.on || !!CINE.shots || !!(missions && missions.active) || !!(jobs && jobs.active) || paused, inside: () => !!(rob && rob.inside),
     copsNear: r => { if (!cops.W.stars) return false; const P = hmode === 'driving' && drive ? drive : foot; return cops.cops.some(c => c.on && c.state !== 'WRECKED' && Math.hypot(c.x - P.x, c.z - P.z) < r); },
     ppos: () => { const dr = drive && hmode === 'driving'; CRP.x = dr ? drive.x : foot.x; CRP.z = dr ? drive.z : foot.z; CRP.speed = dr ? Math.hypot(drive.vx, drive.vz) : Math.hypot(foot.vx, foot.vz); CRP.driving = !!dr && drive === vehs.player; return CRP; } });
   if (world.garage) LMK.push({ n: world.garage.name || 'Garage', x: world.garage.at[0], y: world.garage.at[1], col: '#1f8fd6', ch: 'G' }); if (world.home) LMK.push({ n: 'Home', x: world.home.at[0], y: world.home.at[1], col: '#2f9a4a', ch: 'H' });
+}
+function spawnCar(name, kind, color, x, z, th) { removeCar(name); const car = makeCar(kind, color); placeOnGround(car.group, x, z, th); allCars[name] = car; const v = makeVeh(name, car); Object.assign(v, { x, z, th }); setCarCollider(v); return v; }      // a parked car you can get into (job cars)
+function removeCar(name) { const v = vehs[name]; if (!v || v === drive) return false; removeCarCollider(v); scene.remove(v.car.group); delete allCars[name]; delete vehs[name]; return true; }
+if (garage && rob && world.crew && world.home && world.garage && graph) {                 // phase 4: the ten jobs (jobs.js)
+  jobs = createJobs({ THREE, scene, world, game, cops, rob, CHARS, groundH, graph, banner: t => banner(t), makeCar: (k, c) => makeCar(k, c), roamPath, roamAt, RADJ, colliders, carPoly: (x, z, th, d) => carPoly(x, z, th, d), placeOnGround, floatText, noSave: () => noSave,
+    shake: v => { rig.shake = Math.min(1, rig.shake + v); }, puff: (x, y, z) => { puff(x, y, z, 3, 0x555555, .5, .6, 2.5); crashSound(14); }, sound: k => robSound(k), play: (a, n, o) => play(a, n, o), spawnCar, removeCar, veh: n => vehs[n] || null,
+    ppos: () => { const dr = drive && hmode === 'driving', O = rob.inside ? rob.out : foot; JBP.x = dr ? drive.x : O.x; JBP.z = dr ? drive.z : O.z; JBP.speed = dr ? Math.hypot(drive.vx, drive.vz) : Math.hypot(foot.vx, foot.vz); JBP.driving = !!dr; JBP.veh = dr ? drive : null; return JBP; },
+    cur: () => cur, switchTo: ci => switchTo(ci, true), switching: () => SW.on || hmode === 'switch', busy: () => busy || respawning || SW.on || !!CINE.shots || !!(missions && missions.active) || paused || track.active || !titleShown || !$('title').hidden, onMap: () => rig.mode === 'drive',
+    respawning: () => respawning, lastDeath: () => DENV.lastDeath, wrecks: () => DENV.wrecks, setHp: v => { game.hp = v; }, crew: () => crew, crewHome: () => { for (const C of CHARS) if (C !== CHARS[cur]) crew.sendHome(C); }, placeRide: (ci, x, z, th) => crew.placeRide(ci, x, z, th),
+    daveDone: () => !!(missions && missions.stage === 'done'), startDave: () => { if (missions && missions.start) missions.start(); }, pause: on => { paused = on; if (on) { for (const k in input) input[k] = false; dstickIn.x = dstickIn.y = 0; stickIn.x = stickIn.y = 0; } }, save: () => saveGame() });
 }
 if (rob) fcops = createFootCops({ THREE, scene, makePerson: o => makePerson(o), play: (a, n, o) => play(a, n, o), groundH, pushCircle, cops, floatText, sound: k => robSound(k), blood: (x, y, z, dx, dz) => rob.blood(x, y, z, dx, dz), hurt: (n, dx, dz) => DENV.hurt(n, dx, dz),      // phase 2: police on foot who shoot back, only after you shot someone (footcops.js)
   flash: () => { const h = $('hurt'); if (h) { h.classList.add('on'); setTimeout(() => h.classList.remove('on'), 180); } }, respawning: () => respawning, mate: () => (crew ? crew.mate : null), matePos: () => crew.M, busted: () => busted(), caption: t => copLine(t, false),
@@ -1703,7 +1714,7 @@ if (rob) fcops = createFootCops({ THREE, scene, makePerson: o => makePerson(o), 
 if (rob && world.crew) {                          // phase 2: Aaron and Chris wait at their hangouts and join you for a robbery (crew.js)
   crew = createCrew({ THREE, scene, world, CHARS, foot, play: (a, n, o) => play(a, n, o), banner: t => banner(t), say: (t, secs) => rob.say(t, secs), groundH, pushCircle,
     placeRide: (ci, x, z, th) => { const C = CHARS[ci]; stopRoam(C); const v = vehs[C.ride]; if (!v || v === drive) return; removeCarCollider(v); Object.assign(v, { x, z, th, vx: 0, vz: 0, w: 0, mode: 'parked' }); placeOnGround(v.car.group, x, z, th); v.car.group.visible = true; delete v.car.occupants.FL; setCarCollider(v); },
-    cur: () => cur, missionActive: () => !!(missions && missions.active), switching: () => SW.on || respawning || busy, stars: () => cops.W.stars, inside: () => rob.inside, gunOut: () => rob.gun.out, cover: c => rob.cover(c), pushIn: (x, z, r) => rob.push(x, z, r),
+    cur: () => cur, keep: () => !!(jobs && jobs.keep), missionActive: () => !!(missions && missions.active), switching: () => SW.on || respawning || busy, stars: () => cops.W.stars, inside: () => rob.inside, gunOut: () => rob.gun.out, cover: c => rob.cover(c), pushIn: (x, z, r) => rob.push(x, z, r),
     ppos: () => { const dr = drive && hmode === 'driving'; CRP.x = dr ? drive.x : foot.x; CRP.z = dr ? drive.z : foot.z; CRP.speed = dr ? Math.hypot(drive.vx, drive.vz) : Math.hypot(foot.vx, foot.vz); CRP.driving = !!dr || hmode === 'busy'; return CRP; } });
   for (const h of world.crew) { const C = CHARS.find(c => c.id === h.id); if (C && C !== CHARS[0]) LMK.push({ n: C.name, x: h.at[0], y: h.at[1], col: C.dot, ch: C.name[0] }); }
 }
@@ -1775,7 +1786,7 @@ function drawMini(px, py, face) {                 // map around the player (px, 
     mx.strokeStyle = '#6a6c70'; mx.lineJoin = 'round'; mx.lineCap = 'butt';
     for (const rd of world.roads || []) { mx.lineWidth = Math.max(2, rd.w * k); mx.beginPath(); rd.pts.forEach((p, j) => j ? mx.lineTo(X(p[0]), Y(p[1])) : mx.moveTo(X(p[0]), Y(p[1]))); if (rd.closed) mx.closePath(); mx.stroke(); }
     rects(false);
-    const tg = missions && missions.target();          // route line to the mission goal, recomputed once a second
+    const tg = (missions && missions.target()) || (jobs && jobs.target());          // route line to the mission goal, recomputed once a second
     if (tg) { ROUTE.t -= .1; const key = tg.join(); if (ROUTE.t <= 0 || ROUTE.key !== key) { ROUTE.t = 1; ROUTE.key = key; ROUTE.pts = routeTo(px, py, tg[0], tg[1], hmode === 'driving' && drive && Math.hypot(drive.vx, drive.vz) > 2 ? face : undefined); }
       if (ROUTE.pts) { mx.strokeStyle = '#b06cff'; mx.lineWidth = 7; mx.lineCap = 'round'; mx.beginPath(); ROUTE.pts.forEach((p, j) => j ? mx.lineTo(X(p[0]), Y(p[1])) : mx.moveTo(X(p[0]), Y(p[1]))); mx.stroke(); } }
     else ROUTE.pts = null;
@@ -1784,7 +1795,7 @@ function drawMini(px, py, face) {                 // map around the player (px, 
     for (const L of LMK) { const [x, y] = R(L.x, L.y); if (Math.hypot(x - c, y - c) > c - 8) continue; mx.fillStyle = L.col; mx.strokeStyle = '#fff'; mx.lineWidth = 2; mx.beginPath(); mx.roundRect(x - 10, y - 10, 20, 20, 5); mx.fill(); mx.stroke(); mx.fillStyle = '#fff'; mx.fillText(L.ch, x, y + 1); }
   }
   const dot = (x, y, col, r) => { const [qx, qy] = R(x, y); let X_ = qx - c, Y_ = qy - c; const l = Math.hypot(X_, Y_), lim = c - 9; if (l > lim) { X_ *= lim / l; Y_ *= lim / l; } mx.beginPath(); mx.arc(c + X_, c + Y_, r, 0, 7); mx.fillStyle = col; mx.fill(); mx.lineWidth = 2; mx.strokeStyle = '#0b1a10'; mx.stroke(); };
-  if (missions && !track.active) { const tg = missions.target(); if (tg) dot(tg[0], tg[1], '#3fe07b', 8); else if (!missions.active) for (const m of missions.list) if (!m.done) dot(m.a[0], m.a[1], '#ffd23f', 6); }
+  if (missions && !track.active) { const tg = missions.target() || (jobs && jobs.target()); if (tg) dot(tg[0], tg[1], '#3fe07b', 8); else if (!missions.active) for (const m of missions.list) if (!m.done) dot(m.a[0], m.a[1], '#ffd23f', 6); }
   if (!track.active) for (const C of CHARS) if (C.roam) dot(C.roam.v.x, -C.roam.v.z, C.dot, 6);
   if (BLK.cars.length && !track.active) for (const b of BLK.cars) {           // roadblocks: a red bar across the road (orange with a gap = the way in)
     const h = b.W / 2, [x0, y0] = R(b.x - b.nx * h, -(b.z - b.nz * h)), [x1, y1] = R(b.x + b.nx * h, -(b.z + b.nz * h)); if (Math.hypot((x0 + x1) / 2 - c, (y0 + y1) / 2 - c) > c - 6) continue;
@@ -1892,7 +1903,7 @@ function update(dt, draw = true) {
   if (launcher) { launcher.step(dta); launcherHud(); } jumpHud(dta); slamHud(dta); stepLightbars(performance.now() / 1000);
   PF.mark('traffic');
   { if (swapped) { swapped = false; upd.drvCar = null; } const dc = hmode === 'driving' && drive ? drive.car : null; if (dc !== upd.drvCar) { if (upd.drvCar && upd.drvCar.driver) upd.drvCar.driver.visible = false; if (dc && dc.driver) dc.driver.visible = true; upd.drvCar = dc; } }
-  footStep(dta); combatStep(dta); if (rob) rob.step(dta); if (crew) crew.step(dta); if (fcops) fcops.step(dta); if (garage) garage.step(dta);
+  footStep(dta); combatStep(dta); if (rob) rob.step(dta); if (crew) crew.step(dta); if (fcops) fcops.step(dta); if (garage) garage.step(dta); if (jobs) jobs.step(dta);
   if (ppl) { if (!(drive && hmode === 'driving')) AIX.player = null; ppl.step(dta, AIX); }
   else for (const w of walkers) {                                               // pedestrians: walk a sidewalk loop, or react to being hit
     if (w.state === 'walk') { w.pos += w.dir * w.speed * dta; if (w.path) { if (!w.path.closed) { if (w.pos > w.path.L) { w.pos = w.path.L; w.dir = -1; } else if (w.pos < 0) { w.pos = 0; w.dir = 1; } } } else { if (w.pos > w.seg.hi) w.pos = w.seg.lo; if (w.pos < w.seg.lo) w.pos = w.seg.hi; } const f = Math.exp(-.8 * dta); w.off.x *= f; w.off.z *= f; }
@@ -1981,6 +1992,6 @@ let timeK = 1;                                                 // slow motion (t
 function frame(t) { const t0 = performance.now(); const dt_ = Math.min(clock.getDelta(), .05); if (!manual && !paused) { update(dt_ * timeK); if (!titleShown) showTitle(); } else if (paused) renderer.render(scene, camera); if (frameHook) frameHook(t, performance.now() - t0); requestAnimationFrame(frame); }
 syncSliders(); setView('drive'); requestAnimationFrame(frame);
 window.__DAVE = DAVE;
-window.__city = { makeCar: (k, c) => makeCar(k, c), get rob() { return rob; }, get crew() { return crew; }, get garage() { return garage; }, GARX, doAction, actionPick, swapRide, get fcops() { return fcops; }, slam: () => doSlam(), slamPick: () => slamPick(), gps: routeTo, BRKS, missions, cops, DENV, CINE, cine, cineStop, titleShots, dstickIn, track, vehs, get ride() { return ride; }, CHARS, switchTo, SW, get cur() { return cur; }, get pilotP() { return pilot; }, world, game, rig, renderer, scene, camera, setView, demo, allCars, vehs, hero, victim, walkers, input, stickIn, foot, combat, TUNE, colliders, resetCar, interact, startPunch, nearestDoor, pilot, get drive() { return drive; }, get hmode() { return hmode; }, tick: update, step: physicsStep, polyOf: carPoly, sat, setManual: v => { manual = v; }, stats: () => ({ skCount, hits: drive ? drive.hits : 0, hardest: drive ? drive.hardest : 0 }), PF, q, resize, cityRoot: city.scene, instances, traffic, ai, ppl, cops, missions, sun, setFrameHook: f => { frameHook = f; }, upd };
+window.__city = { THREE_: THREE, makeCar: (k, c) => makeCar(k, c), get rob() { return rob; }, get crew() { return crew; }, get garage() { return garage; }, get jobs() { return jobs; }, spawnCar, vehs, GARX, doAction, actionPick, swapRide, get fcops() { return fcops; }, slam: () => doSlam(), slamPick: () => slamPick(), gps: routeTo, BRKS, missions, cops, DENV, CINE, cine, cineStop, titleShots, dstickIn, track, vehs, get ride() { return ride; }, CHARS, switchTo, SW, get cur() { return cur; }, get pilotP() { return pilot; }, world, game, rig, renderer, scene, camera, setView, demo, allCars, vehs, hero, victim, walkers, input, stickIn, foot, combat, TUNE, colliders, resetCar, interact, startPunch, nearestDoor, pilot, get drive() { return drive; }, get hmode() { return hmode; }, tick: update, step: physicsStep, polyOf: carPoly, sat, setManual: v => { manual = v; }, stats: () => ({ skCount, hits: drive ? drive.hits : 0, hardest: drive ? drive.hardest : 0 }), PF, q, resize, cityRoot: city.scene, instances, traffic, ai, ppl, cops, missions, sun, setFrameHook: f => { frameHook = f; }, upd };
 if (/[?&](hud|bench)=/.test(location.search)) import('./hud.js?v=' + (MAN['hud.js'] || '1')).then(m => m.start(window.__city, THREE)).catch(e => console.error('hud', e));
 </script>

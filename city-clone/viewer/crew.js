@@ -21,7 +21,7 @@ export function createCrew(D) {
   function paid(cut) { if (!mate) return; bye = 4; say(`${mate.name}: "Nice. Come find me for the next one."`, 4); }
   function step(dt) {
     const cur = D.cur(), active = D.missionActive(), pp = D.ppos();
-    if (cur !== lastCur) { if (mate === CHARS[cur]) { gear(mate, false); mate = null; } if (lastCur >= 0 && !active) { if (mate) dismiss(); sendHome(CHARS[lastCur]); } CHARS[cur].atHome = false; lastCur = cur; }
+    if (cur !== lastCur) { if (mate === CHARS[cur]) { gear(mate, false); mate = null; } if (lastCur >= 0 && !active && !(D.keep && D.keep())) { if (mate) dismiss(); sendHome(CHARS[lastCur]); } CHARS[cur].atHome = false; lastCur = cur; }
     if (active !== wasActive) { wasActive = active; if (active) { if (mate) dismiss(); } else for (const C of CHARS) if (C !== CHARS[cur] && C !== mate) sendHome(C); }
     for (const C of CHARS) if (C.mark) C.mark.visible = !!C.atHome && !mate && !active && C !== CHARS[cur] && Math.hypot(C.mark.position.x - pp.x, C.mark.position.z - pp.z) < 90;
     if (!mate) { if (!active && !D.switching() && D.stars() === 0 && !D.inside() && pp.speed < 2) for (const C of CHARS) if (C.atHome && C !== CHARS[cur] && Math.hypot(homes[C.id].x - pp.x, homes[C.id].z - pp.z) < CREWT.joinR) { join(C); break; } return; }
@@ -45,5 +45,5 @@ export function createCrew(D) {
     play(P, M.sp < .3 ? (gun ? 'aim' : 'idle') : M.sp < 3 ? 'walk' : 'run', { timeScale: M.sp < .3 ? 1 : M.sp < 3 ? Math.max(.6, M.sp / 1.4) : Math.max(.7, M.sp / 4.2) });
     P.root.position.set(M.x, ins ? 0 : groundH(M.x, M.z), M.z); P.root.rotation.set(0, M.face, 0);
   }
-  return { step, paid, dismiss, sendHome, homes, M, get mate() { return mate && bye <= 0 ? mate : null; }, get with() { return mate; }, CREWT };
+  return { placeRide: (ci, x, z, th) => D.placeRide(ci, x, z, th), step, paid, dismiss, sendHome, homes, M, get mate() { return mate && bye <= 0 ? mate : null; }, get with() { return mate; }, CREWT };
 }
