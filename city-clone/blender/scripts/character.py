@@ -8,7 +8,7 @@ JOINTS = {  # name: (parent, local offset)
     "legL": ("pelvis", (-.10, 0, -.10)), "shinL": ("legL", (0, 0, -.40)), "legR": ("pelvis", (.10, 0, -.10)), "shinR": ("legR", (0, 0, -.40)),
 }
 
-def make_character(name="ped", jacket="#3f6b3a", pants="#26303f", skin="#d9a577", hair="#1c1612", shoe="#1a1a1c", detail="plain"):
+def make_character(name="ped", jacket="#3f6b3a", pants="#26303f", skin="#d9a577", hair="#1c1612", shoe="#1a1a1c", detail="plain", kit=False):
     jk = M("char_jacket", jacket); pt = M("char_pants", pants); sk = M("char_skin", skin); hr = M("char_hair", hair); sh = M("char_shoe", shoe)
     root = bpy.data.objects.new(name, None); bpy.context.scene.collection.objects.link(root)
     def part(jn, fn):
@@ -21,16 +21,33 @@ def make_character(name="ped", jacket="#3f6b3a", pants="#26303f", skin="#d9a577"
         b.box(M("char_belt", "#15151a"), -.215, .215, -.125, .125, -.01, .06)
         if detail == "apron": b.box(M("char_apron", "#e8e4da"), -.2, .2, .121, .135, -.05, .45)
         if detail == "suit": b.box(M("char_tie", "#7a1212"), -.035, .035, .121, .135, .1, .5); b.box(M("char_shirt", "#e8e8ea"), -.07, .07, .12, .13, .38, .56)
+        if kit:
+            ap = M("char_apron", "#e8e4da"); b.box(ap, -.2, .2, .121, .14, -.05, .42); b.box(ap, -.2, -.14, .121, .14, .42, .56); b.box(ap, .14, .2, .121, .14, .42, .56)   # bib apron
+            b.box(M("char_badge", "#e8c040"), -.16, -.08, .121, .135, .36, .46); b.box(M("char_badge", "#e8c040"), -.215, .215, -.127, .127, .05, .075)       # badge + duty belt stripe
+            b.box(M("char_logo", "#f2c418"), .06, .16, .121, .133, .36, .46)                                                                       # chest logo patch (shop staff)
     part("torso", torso)
     def head(b):
         b.box(sk, -.05, .05, -.05, .05, 0, .09); b.box(sk, -.11, .11, -.11, .11, .09, .33)
         if detail == "cop": b.box(M("char_cap", "#14203f"), -.125, .125, -.125, .125, .27, .37); b.box(M("char_cap", "#14203f"), -.125, .125, .08, .2, .27, .30)
         else: b.box(hr, -.12, .12, -.12, .10, .24, .36); b.box(hr, -.12, .12, -.125, -.04, .09, .30)
         if detail == "shades": b.box(M("char_shades", "#0a0a0c"), -.1, .1, .105, .115, .19, .25)
+        if kit:                                                                                   # round 61: a face, and optional parts on their own materials (the viewer shows them per person)
+            for ex in (-.05, .05): b.box(sh, ex - .022, ex + .022, .109, .118, .2, .245)          # eyes
+            b.box(M("char_belt", "#15151a"), -.04, .04, .109, .116, .125, .14)
+            cap = M("char_cap", "#c8201c"); b.box(cap, -.128, .128, -.128, .118, .29, .385); b.box(cap, -.11, .11, .1, .25, .29, .315)          # cap with a brim
+            b.box(M("char_mask", "#141416"), -.116, .116, .0, .121, .085, .185)                                                             # bandana over the mouth and nose
+            b.box(M("char_hair2", hair), -.125, .125, -.135, -.03, -.06, .3); b.box(M("char_hair2", hair), -.125, .125, -.03, .04, .0, .12)     # long hair to the shoulders
     part("head", head)
     for s, n in ((-1, "L"), (1, "R")):
         part("arm" + n, lambda b, s=s: b.box(jk, s * .06 - .06, s * .06 + .06, -.065, .065, -.28, .04))
-        part("fore" + n, lambda b: (b.box(jk, -.055, .055, -.06, .06, -.26, 0), b.box(sk, -.05, .05, -.055, .055, -.34, -.26)))
+        def fore(b, s=s):
+            b.box(jk, -.055, .055, -.06, .06, -.26, 0); b.box(sk, -.05, .05, -.055, .055, -.34, -.26)
+            if kit and s > 0:                                                                     # right hand: pistol (drawn oversize so it reads from the game camera) / phone
+                g = M("char_gun", "#17171a"); b.box(g, -.035, .035, -.06, .05, -.5, -.3); b.box(g, -.04, .04, -.02, .36, -.5, -.41); b.box(M("char_gun", "#17171a"), -.02, .02, .3, .36, -.41, -.38)
+                b.box(M("char_phone", "#101014"), -.07, -.045, -.05, .05, -.4, -.22)
+            if kit and s < 0:                                                                     # left hand: loot bag
+                bg = M("char_bag", "#6b5a3a"); b.box(bg, -.16, .16, -.13, .13, -.78, -.42); b.box(bg, -.03, .03, -.02, .02, -.42, -.33); b.box(M("char_bagcash", "#4f9a4a"), -.1, .1, -.08, .08, -.42, -.39)
+        part("fore" + n, fore)
         part("leg" + n, lambda b: b.box(pt, -.075, .075, -.08, .08, -.40, 0))
         part("shin" + n, lambda b: (b.box(pt, -.07, .07, -.075, .075, -.36, 0), b.box(sh, -.075, .075, -.10, .17, -.40, -.30)))
     return root
@@ -119,7 +136,28 @@ FALL = keyed([(0.0, {}, (0, 0, 0)),
               (1.0, {"torso": (0, 0, 0), "head": (-.15, 0, 0), "pelvis": (1.57, 0, 0), "armL": (0.1, 0, -.9), "armR": (0.1, 0, .9), "legL": (.05, 0, -.08), "legR": (0, 0, .12)}, (0, -.62, -.74))])
 def getup_fn(t): return FALL(1 - t)
 
-CLIPS = {"idle": (idle, 48, True), "walk": (walk, 24, True), "run": (run, 16, True), "punch": (punch, 20, False), "punch2": (mirror_pose(punch), 20, False), "hit": (HIT, 11, False), "fall": (FALL, 18, False), "getup": (getup_fn, 26, False), "enter_L": (enter_fn(-1), 58, False), "enter_R": (enter_fn(1), 58, False), "exit_L": (exit_fn(-1), 58, False), "exit_R": (exit_fn(1), 58, False)}
+# ---- round 61: robbery clips (gun, hands up, cowering, the clerk filling the bag, a phone call) -------------------------------
+def aim(t):
+    s = math.sin(2 * math.pi * t)
+    return {"armR": (1.5 + .02 * s, 0, -.06), "foreR": (.06, 0, 0), "torso": (0, 0, -.22), "pelvis": (0, 0, .12), "head": (0, 0, .1), "armL": (.1, 0, .08), "foreL": (.3, 0, 0), "legL": (.16, 0, 0), "legR": (-.14, 0, 0)}, .003 * s
+def shoot(t):
+    k = math.sin(math.pi * min(1, t * 1.6)) * (1 - t); p, o = aim(0); p = dict(p)
+    p["armR"] = (1.5 + .55 * k, 0, -.06); p["foreR"] = (.06 + .3 * k, 0, 0); p["torso"] = (.08 * k, 0, -.22); return p, o
+def handsup(t):
+    s = math.sin(2 * math.pi * t * 3) * .03
+    return {"armL": (2.75 + s, 0, -.32), "armR": (2.75 - s, 0, .32), "foreL": (.35, 0, 0), "foreR": (.35, 0, 0), "torso": (.05, 0, 0), "head": (-.08, 0, s)}, 0
+def cower(t):
+    s = math.sin(2 * math.pi * t * 4) * .025
+    return {"legL": (1.2, 0, -.12), "legR": (1.2, 0, .12), "shinL": (-2.2, 0, 0), "shinR": (-2.2, 0, 0), "pelvis": (-.25, 0, 0), "torso": (-.55 + s, 0, 0), "head": (-.45, 0, s),
+            "armL": (2.3, 0, -.5), "armR": (2.3, 0, .5), "foreL": (1.75, 0, 0), "foreR": (1.75, 0, 0)}, (0, 0, -.44)
+def bagfill(t):
+    s = math.sin(2 * math.pi * t)
+    return {"torso": (-.38, 0, .12 * s), "head": (-.2, 0, 0), "armL": (1.0 + .45 * s, 0, 0), "armR": (1.0 - .45 * s, 0, 0), "foreL": (.55 - .3 * s, 0, 0), "foreR": (.55 + .3 * s, 0, 0)}, -.02
+def phone(t):
+    s = math.sin(2 * math.pi * t)
+    return {"armR": (.35, 0, .3), "foreR": (2.45, 0, 0), "head": (0, .12, .12 + .04 * s), "torso": (-.12, 0, .05 * s), "armL": (.6, 0, 0), "foreL": (1.2, 0, 0)}, 0
+
+CLIPS = {"aim": (aim, 24, True), "shoot": (shoot, 9, False), "handsup": (handsup, 24, True), "cower": (cower, 24, True), "bagfill": (bagfill, 14, True), "phone": (phone, 48, True), "idle": (idle, 48, True), "walk": (walk, 24, True), "run": (run, 16, True), "punch": (punch, 20, False), "punch2": (mirror_pose(punch), 20, False), "hit": (HIT, 11, False), "fall": (FALL, 18, False), "getup": (getup_fn, 26, False), "enter_L": (enter_fn(-1), 58, False), "enter_R": (enter_fn(1), 58, False), "exit_L": (exit_fn(-1), 58, False), "exit_R": (exit_fn(1), 58, False)}
 
 def apply_pose(root, name, clip, t):
     pose, dz = CLIPS[clip][0](t)

@@ -68,6 +68,12 @@ canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 #stars i.on { color: #ffd23f; } #stars.flash i.on { animation: starflash .5s steps(2) infinite; } @keyframes starflash { 50% { color: rgba(255, 255, 255, .25); } }
 #banner { position: fixed; left: 0; right: 0; top: 38%; text-align: center; font: 700 52px/1 var(--display); letter-spacing: .08em; color: #fff; text-shadow: 0 3px 10px rgba(0, 0, 0, .8); pointer-events: none; opacity: 0; transition: opacity .3s; z-index: 30; }
 #banner.show { opacity: 1; }
+#loot { font: 700 17px/1 var(--display); letter-spacing: .04em; color: #ffe14a; text-shadow: 0 1px 3px rgba(0, 0, 0, .8); font-variant-numeric: tabular-nums; } #loot[hidden] { display: none; }
+#robhint { position: fixed; left: 12px; right: 12px; top: 17%; text-align: center; font: 700 19px/1.2 var(--display); letter-spacing: .05em; color: #fff; text-shadow: 0 2px 6px rgba(0, 0, 0, .95); pointer-events: none; z-index: 28; }
+#robbar { position: fixed; left: 50%; top: calc(17% + 30px); width: min(52vw, 260px); height: 16px; margin-left: calc(min(52vw, 260px) / -2); border: 2px solid #fff; border-radius: 9px; background: rgba(0, 0, 0, .55); overflow: hidden; pointer-events: none; z-index: 28; } #robbar[hidden] { display: none; }
+#robbar i { display: block; height: 100%; width: 100%; transform-origin: left; background: #58d36b; } #robbar b { position: absolute; inset: 0; text-align: center; font: 700 11px/12px var(--display); letter-spacing: .12em; color: #fff; text-shadow: 0 1px 2px #000; }
+.ftxt { position: fixed; z-index: 28; pointer-events: none; font: 700 24px/1 var(--display); text-shadow: 0 2px 5px rgba(0, 0, 0, .9); transform: translate(-50%, -50%); animation: ftxt 1.3s ease-out forwards; } @keyframes ftxt { to { transform: translate(-50%, -260%); opacity: 0; } }
+#b-gun { width: 88px; height: 88px; font-size: 16px; border: 3px solid #ffd23f; margin-bottom: 4px; } #b-gun.on { background: #e23a28; border-color: #fff; color: #fff; } #b-punch.gun { background: #e23a28; color: #fff; border-color: #fff; }
 #copline { position: fixed; left: 12px; right: 12px; top: 27%; text-align: center; font: 600 17px/1.25 var(--display); letter-spacing: .04em; color: #fff; text-shadow: 0 2px 6px rgba(0, 0, 0, .9); pointer-events: none; opacity: 0; transition: opacity .25s; z-index: 29; }
 #copline.show { opacity: 1; }
 #copline b { display: inline-block; margin-right: 6px; padding: 2px 6px 1px; border-radius: 4px; font-size: 12px; letter-spacing: .1em; background: #1d3f8a; }
@@ -86,7 +92,11 @@ body.cine .hud, body.cine #chars, body.cine #mission, body.cine #place, body.cin
 #t-cold { all: unset; display: block; margin: 14px auto 0; cursor: pointer; padding: 6px 12px; border-radius: 14px; font: 600 13px var(--display); letter-spacing: .1em; text-transform: uppercase; color: #e8dff0; background: rgba(10, 4, 20, .5); border: 1px solid rgba(95, 227, 255, .5); }
 #b-fire { position: fixed; z-index: 3; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(222px + env(safe-area-inset-bottom, 0px)); width: 76px; height: 76px; border-radius: 50%; border: 0; padding: 0; font: 700 15px/1 var(--display); letter-spacing: .1em; color: #111; background: conic-gradient(#ff5a3a var(--p, 100%), rgba(40, 20, 16, .85) 0); box-shadow: 0 0 0 3px rgba(0, 0, 0, .5), 0 0 14px rgba(255, 90, 58, .6); touch-action: none; -webkit-user-select: none; user-select: none; }
 #b-fire span { display: grid; place-items: center; position: absolute; inset: 6px; border-radius: 50%; background: #ffd23f; } #b-fire.wait span { background: #4a4440; color: #bbb; } #b-fire[hidden] { display: none; }
-#b-horn, #b-hand { display: none !important; }      /* phase 1b: gone from the screen (keys still work) */
+#b-horn, #b-hand, #b-run { display: none !important; }
+@media (orientation: landscape) and (max-height: 520px) {      /* phase 2: a phone held sideways is short, so the map, speed and street name move to the left edge and the action button gets the right edge to itself */
+  #minibox { position: fixed; left: max(16px, env(safe-area-inset-left, 0px)); top: calc(66px + env(safe-area-inset-top, 0px)); }
+  #spd, #roadnow { position: fixed; left: calc(max(16px, env(safe-area-inset-left, 0px)) + 116px); text-align: left; } #spd { top: calc(86px + env(safe-area-inset-top, 0px)); } #roadnow { top: calc(106px + env(safe-area-inset-top, 0px)); margin: 0; }
+}      /* phase 1b: gone from the screen (keys still work) */
 .cr .r2 { justify-content: flex-end; }
 #b-slam { width: 88px; height: 88px; font-size: 16px; border: 3px solid #ff5a3a; opacity: .5; background: conic-gradient(rgba(255, 59, 42, .4) var(--p, 100%), rgba(10, 14, 22, .85) 0); margin-bottom: 4px; }
 #b-slam.wait { opacity: .38; }
@@ -176,7 +186,7 @@ body.cine #b-fire, body.cine #reticle, body.cine #b-jump { visibility: hidden; }
   <button class="btn" id="tunecopybtn">Copy settings + track results</button><textarea id="tunecopy" readonly hidden></textarea>
 </div>
 
-<div class="hud corner" id="corner"><div id="stars" aria-label="Wanted level"><i>★</i><i>★</i><i>★</i><i>★</i></div><div id="cash">$0</div><div class="hpbar" id="hpbox"><i id="hp"></i></div><div id="carhp" hidden aria-label="Car health"><svg viewBox="0 0 30 15"><path d="M2 10 L3 6.5 L8 6 L11 2.5 L20 2.5 L24 6 L28 7 L28.5 10 L26 10 A2.6 2.6 0 0 0 20.8 10 L10.2 10 A2.6 2.6 0 0 0 5 10 Z"/><circle cx="7.6" cy="10.6" r="2.1"/><circle cx="23.4" cy="10.6" r="2.1"/></svg><div class="segs"><i></i><i></i><i></i><i></i><i></i></div></div><div class="hpbar dmgbar" id="dmgbox" hidden><i id="dmg"></i></div><div class="mini" id="minibox"><canvas id="mini" width="200" height="200"></canvas><b id="mini-n">N</b></div><div id="spd"></div><div id="roadnow"><b id="rn-dir">N</b><span id="rn-road"></span></div></div>
+<div class="hud corner" id="corner"><div id="stars" aria-label="Wanted level"><i>★</i><i>★</i><i>★</i><i>★</i></div><div id="cash">$0</div><div id="loot" hidden></div><div class="hpbar" id="hpbox"><i id="hp"></i></div><div id="carhp" hidden aria-label="Car health"><svg viewBox="0 0 30 15"><path d="M2 10 L3 6.5 L8 6 L11 2.5 L20 2.5 L24 6 L28 7 L28.5 10 L26 10 A2.6 2.6 0 0 0 20.8 10 L10.2 10 A2.6 2.6 0 0 0 5 10 Z"/><circle cx="7.6" cy="10.6" r="2.1"/><circle cx="23.4" cy="10.6" r="2.1"/></svg><div class="segs"><i></i><i></i><i></i><i></i><i></i></div></div><div class="hpbar dmgbar" id="dmgbox" hidden><i id="dmg"></i></div><div class="mini" id="minibox"><canvas id="mini" width="200" height="200"></canvas><b id="mini-n">N</b></div><div id="spd"></div><div id="roadnow"><b id="rn-dir">N</b><span id="rn-road"></span></div></div>
 <div class="hud pad" id="pad">
   <div class="cl"><button class="pb sm" id="b-unstick" style="display:none">Un-<br>stick</button><button class="pb" id="b-left" aria-label="Steer left"><i class="l"></i></button><button class="pb" id="b-right" aria-label="Steer right"><i class="r"></i></button><div class="stick" id="dstick" aria-label="Drive: direction and speed" hidden><div class="knob" id="dknob"></div></div></div>
   <div class="cr">
@@ -187,12 +197,12 @@ body.cine #b-fire, body.cine #reticle, body.cine #b-jump { visibility: hidden; }
 <div class="hud pad" id="padf" hidden>
   <div class="cl"><div class="stick" id="stick" aria-label="Move"><div class="knob" id="knob"></div></div></div>
   <div class="cr">
-    <div class="r2"><button class="pb sm" id="b-enter">Enter<br>car</button><button class="pb sm" id="b-run">Run</button></div>
+    <div class="r2"><button class="pb sm" id="b-enter">Enter<br>car</button><button class="pb sm" id="b-run">Run</button><button class="pb" id="b-gun" aria-label="Draw or put away the gun">Gun</button></div>
     <div class="r2"><button class="pb big" id="b-punch">Punch</button></div>
   </div>
 </div>
 <div id="chars" aria-label="Switch character"></div>
-<div id="banner"></div>
+<div id="banner"></div><div id="robhint"></div><div id="robbar" hidden><i></i><b>REGISTER</b></div>
 <div id="copline" aria-live="polite"></div>
 <button id="b-fire" hidden aria-label="Fire rocket"><span>FIRE</span></button><button id="b-jump" hidden aria-label="Jump"><span>JUMP</span></button><div id="reticle"></div>
 <div id="title" hidden><div class="logo"><div class="gt">Grand Theft</div><div class="cc">Coconut Creek</div><div class="fl">Florida</div></div><div><button id="t-play">Start</button><button id="t-cold" aria-pressed="true">Cold open: on</button><p id="t-cont"></p></div></div>
@@ -216,6 +226,7 @@ import { createPeople, PT } from './people.js';
 import { createPolice, POL } from './police.js';
 import { createMissions } from './missions.js';
 import { createDave, DAVE } from './dave.js';
+import { createRob } from './rob.js';
 import { createMusic } from './music.js';
 import { createLauncher } from './rocket.js';
 import { stepLightbars } from './lightbar.js';
@@ -458,15 +469,16 @@ const trafficNames = new Set(world.traffic.map(t => t.name));
 const JACKETS = ['#3f6b3a', '#7a2f2a', '#2f4f8a', '#b08a2a', '#5a5a62', '#8a4a7a', '#2b2b30', '#a8a090'];
 const PANTS = ['#26303f', '#3a3228', '#1c1c22', '#4a4f5a'], SKINS = ['#d9a577', '#b87c52', '#f0c8a0', '#8a5a3a', '#e8b890'], HAIR = ['#1c1612', '#3a2a1c', '#0e0e10', '#6a4a2a'];
 let seed = 11; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296; const pick = a => a[Math.floor(rnd() * a.length)];
-const mixers = [];
+const mixers = [], KITPARTS = new Set(['char_cap', 'char_apron', 'char_badge', 'char_logo', 'char_mask', 'char_hair2', 'char_bag', 'char_bagcash', 'char_gun', 'char_phone']);
 function makePerson(opts = {}) {
   const root = skClone(charGltf.scene); root.scale.setScalar(.92);
   const cols = { char_jacket: opts.jacket || pick(JACKETS), char_pants: pick(PANTS), char_skin: pick(SKINS), char_hair: pick(HAIR) };
-  root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; o.material = o.material.clone(); if (cols[o.material.name]) o.material.color.set(cols[o.material.name]); } });
+  const parts = {}, kit = opts.kit || (rnd() < .3 ? ['char_hair2'] : []); cols.char_hair2 = cols.char_hair; if (opts.cap) cols.char_cap = opts.cap;
+  root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; o.material = o.material.clone(); const mn = o.material.name; if (cols[mn]) o.material.color.set(cols[mn]); if (KITPARTS.has(mn)) { parts[mn] = o; o.visible = kit.includes(mn); } } });      // round 61: optional parts (cap, apron, mask, gun, bag, long hair) are hidden unless this person wears them
   const mixer = new THREE.AnimationMixer(root); const act = {}, mats = [];
   root.traverse(o => { if (o.isMesh) mats.push(o.material); });
   for (const c of charGltf.animations) act[c.name] = mixer.clipAction(c);
-  scene.add(root); mixers.push(mixer); return { root, mixer, act, cur: null, mats };
+  scene.add(root); mixers.push(mixer); return { root, mixer, act, cur: null, mats, parts };
 }
 function play(a, name, { once = false, fade = .15, timeScale = 1 } = {}) {
   const next = a.act[name]; if (a.cur === next && !once) { next.timeScale = timeScale; return next; }
@@ -1222,7 +1234,7 @@ let copLineT = 0;
 function copLine(text, radio) { const b = $('copline'); if (!b || !text) return; b.innerHTML = '<b>' + (radio ? 'RADIO' : 'POLICE') + '</b>'; b.appendChild(document.createTextNode(text)); b.classList.toggle('radio', !!radio); b.classList.add('show'); clearTimeout(copLineT); copLineT = setTimeout(() => b.classList.remove('show'), 2600); }      // round 59: what the cop just shouted, as a caption
 function banner(txt) { const b = $('banner'); b.textContent = txt; b.classList.add('show'); clearTimeout(bannerT); bannerT = setTimeout(() => b.classList.remove('show'), 1800); }
 function showStars(W) { const st = $('stars'); st.querySelectorAll('i').forEach((el, k) => el.classList.toggle('on', k < W.stars)); st.classList.toggle('flash', W.probation > 0); }
-function busted() { if (missions && missions.intercept && missions.intercept('busted')) return; game.money = Math.max(0, Math.round(game.money * .9)); respawn('busted'); }
+function busted() { if (missions && missions.intercept && missions.intercept('busted')) return; if (rob) rob.lost(); game.money = Math.max(0, Math.round(game.money * .9)); respawn('busted'); }
 const PX2M = p => [(p[0] - 690) * .43, (p[1] - 545) * .43];     // reference-map pixel -> three (x, z)
 const RESPAWN = { wasted: [930, 600], busted: [1030, 600] };      // City Hall plaza / outside the police station
 function sidewalkNear(x, z) {                     // a sidewalk spot next to the nearest road
@@ -1264,6 +1276,7 @@ addEventListener('keydown', e => {
   if (KEYS[e.key]) { input[KEYS[e.key]] = true; ensureAudio(); e.preventDefault(); if (e.key === ' ' && !e.repeat) startPunch(); }
   else if (!e.repeat && (e.key === 'f' || e.key === 'F')) interact();
   else if (!e.repeat && (e.key === 'j' || e.key === 'J')) startPunch();
+  else if (!e.repeat && (e.key === 'g' || e.key === 'G') && rob) rob.toggleGun();
 });
 addEventListener('keyup', e => { if (e.key === 'Shift') input.run = false; if (KEYS[e.key]) input[KEYS[e.key]] = false; });
 const CHARS = [                                   // round 28: three playable characters (the same body, their own jacket and ride); the two you are not playing drive themselves around the city
@@ -1332,6 +1345,7 @@ function relayTo(ci, burnOld) {                     // the relay (round 33): tak
   for (const b of document.querySelectorAll('#chars button')) b.classList.toggle('on', +b.dataset.ci === ci);
 }          // mission roadblocks: traffic stops at them (as 'others'), the minimap route avoids shut roads
 function switchTo(ci, scripted) {
+  if (rob && (rob.inside || rob.busy)) return;      // no switching inside a shop
   if (!scripted && missions && missions.active && missions.stage !== 'intro') { banner('NOT NOW'); return; }
   if (SW.on || ci === cur || busy || hmode === 'busy' || track.active || respawning || !CHARS[ci].person) return;
   const C = CHARS[cur]; SW.on = true; SW.t = 0; SW.ci = ci; SW.d0 = rig.dist; SW.p0 = rig.pitch;
@@ -1388,7 +1402,7 @@ if (graph) for (const C of CHARS.slice(1)) {        // Aaron and Chris start out
   const k = Math.floor(e.pts.length / 2), p = e.pts[k], q = e.pts[k + 1]; startRoam(C, p[0], -p[1], Math.atan2(-(q[0] - p[0]), q[1] - p[1]), 6);
 }
 { const box = $('chars'); CHARS.forEach((C, i) => { const b = document.createElement('button'); b.dataset.ci = i; b.setAttribute('aria-label', 'Play as ' + C.name); b.innerHTML = `<img src="img/${C.id}.jpg" alt="">`; if (i === 0) b.classList.add('on'); b.addEventListener('pointerdown', e => { e.preventDefault(); switchTo(i); }); box.appendChild(b); }); }
-let busy = false;
+let busy = false, rob = null;      // rob: shops, the gun and hold-ups (rob.js, phase 2)
 const setHidden = (el, v) => { if (el.hidden !== v) el.hidden = v; };
 
 /* ---------- on foot: walk / run / punch / get into any car ---------- */
@@ -1417,15 +1431,15 @@ function footStep(dt) {
   const tgt = mag ? maxS * (punching ? .2 : 1) * (inWater(foot.x, foot.z) ? .45 : 1) : 0, k = 1 - Math.exp(-11 * dt);
   const ev = Math.pow(Math.max(.3, Math.sin(rad(rig.pitch))), .5 * TUNE.footEven);     // the tilted camera squashes up/down on screen by sin(tilt): a bit slower sideways, a bit faster up/down, so every direction looks the same speed
   foot.vx += (ux * tgt * ev - foot.vx) * k; foot.vz += (uz * tgt / ev - foot.vz) * k; const kd = Math.exp(-9 * dt); foot.lx *= kd; foot.lz *= kd;
-  const [nx, nz] = pushOut(foot.x + (foot.vx + foot.lx) * dt, foot.z + (foot.vz + foot.lz) * dt, .35); foot.x = nx; foot.z = nz;
+  let [nx, nz] = pushOut(foot.x + (foot.vx + foot.lx) * dt, foot.z + (foot.vz + foot.lz) * dt, .35); if (rob && rob.inside) [nx, nz] = rob.push(nx, nz, .35); foot.x = nx; foot.z = nz;
   const sp = Math.hypot(foot.vx, foot.vz);
   if (sp > .35 && !punching) { let d = Math.atan2(-foot.vx, -foot.vz) - foot.face; d = Math.atan2(Math.sin(d), Math.cos(d)); foot.face += d * (1 - Math.exp(-14 * dt)); }
   pilot.root.position.set(foot.x, groundH(foot.x, foot.z), foot.z); pilot.root.rotation.y = foot.face;
-  if (combat.state === 'idle') { if (sp < .25) play(pilot, 'idle'); else if (sp < 3.0) play(pilot, 'walk', { timeScale: clamp(sp / 1.4, .5, 2) }); else play(pilot, 'run', { timeScale: clamp(sp / 4.2, .7, 1.4) }); }
+  if (combat.state === 'idle') { if (sp < .25) play(pilot, rob && rob.gun.out ? 'aim' : 'idle'); else if (sp < 3.0) play(pilot, 'walk', { timeScale: clamp(sp / 1.4, .5, 2) }); else play(pilot, 'run', { timeScale: clamp(sp / 4.2, .7, 1.4) }); }
 }
 const targets = () => walkers.filter(w => w.on !== false && (w.state === 'walk' || w.state === 'hit' || w.state === 'flee' || w.state === 'freeze'));
 function startPunch() {
-  if (hmode !== 'foot') return; ensureAudio();
+  if (hmode !== 'foot') return; ensureAudio(); if (rob && rob.gun.out) { rob.shoot(); return; }
   if (combat.state === 'punch') { combat.queued = true; return; }
   const chain = simT - combat.lastEnd < .45; combat.n = chain ? combat.n + 1 : 0; combat.clip = combat.n % 2 ? 'punch2' : 'punch';
   let best = null, bd = 2.8;                      // auto-aim: turn to the nearest target in front and step in (phone friendly)
@@ -1455,6 +1469,18 @@ function applyHit(w, dx, dz, finisher) {
   w.state = down ? 'down' : 'hit'; w.st = 0; play(w, down ? 'fall' : 'hit', { once: true, fade: .03 });
   if (ppl) ppl.panic(w.root.position.x, w.root.position.z);
   if (cops) cops.crime('assault', down ? 1 : .5);
+}
+function shootWalker(w, dx, dz) {                 // a shot knocks a pedestrian down (nobody dies: they get up again like after a punch)
+  w.hp = 0; hitstop = .06; for (const m of w.mats) m.emissive.setScalar(.85); flashes.push({ w, t: .06 }); w.kb.x = dx * 3.5; w.kb.z = dz * 3.5; w.root.rotation.y = Math.atan2(dx, dz);
+  w.state = 'down'; w.st = 0; play(w, 'fall', { once: true, fade: .03 }); if (ppl) ppl.panic(w.root.position.x, w.root.position.z, 24);
+}
+function gunAnim() { pilot.root.rotation.y = foot.face; play(pilot, 'shoot', { once: true, fade: .03 }); combat.state = 'recover'; combat.t = -.2; }
+const FTV = new THREE.Vector3();
+function floatText(t, x, y, z, col) { FTV.set(x, y, z).project(camera); const el = document.createElement('div'); el.className = 'ftxt'; el.textContent = t; el.style.color = col || '#fff'; el.style.left = ((FTV.x + 1) / 2 * innerWidth) + 'px'; el.style.top = ((1 - FTV.y) / 2 * innerHeight) + 'px'; document.body.appendChild(el); setTimeout(() => el.remove(), 1350); }
+function robSound(kind) {
+  if (!audio || muted) return; const { ctx, master, nb } = audio, t = ctx.currentTime;
+  if (kind === 'shot') { const n = ctx.createBufferSource(); n.buffer = nb; const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1400; f.Q.value = .6; const e = ctx.createGain(); e.gain.setValueAtTime(.9, t); e.gain.exponentialRampToValueAtTime(.001, t + .16); n.connect(f); f.connect(e); e.connect(master); n.start(t, Math.random()); n.stop(t + .2); crashSound(7); }
+  else { const fr = kind === 'cash' ? [1320, 1760] : kind === 'alarm' ? [880, 880, 880] : []; fr.forEach((hz, i) => { const o = ctx.createOscillator(); o.type = kind === 'cash' ? 'triangle' : 'square'; o.frequency.value = hz; const g = ctx.createGain(), t0 = t + i * (kind === 'cash' ? .08 : .22); g.gain.setValueAtTime(.0001, t0); g.gain.linearRampToValueAtTime(kind === 'cash' ? .16 : .07, t0 + .01); g.gain.exponentialRampToValueAtTime(.001, t0 + (kind === 'cash' ? .22 : .16)); o.connect(g); g.connect(master); o.start(t0); o.stop(t0 + .25); }); }
 }
 function nearestDoor() {
   let best = null, bd = 4.2;
@@ -1490,6 +1516,7 @@ $('b-door').addEventListener('pointerdown', e => { e.preventDefault(); interact(
 $('b-horn').addEventListener('pointerdown', e => { e.preventDefault(); ensureAudio(); hornSound(); if (drive && ppl) ppl.horn(drive.x - Math.sin(drive.th) * 6, drive.z - Math.cos(drive.th) * 6); });
 $('b-enter').addEventListener('pointerdown', e => { e.preventDefault(); interact(); });
 $('b-punch').addEventListener('pointerdown', e => { e.preventDefault(); startPunch(); });
+$('b-gun').addEventListener('pointerdown', e => { e.preventDefault(); ensureAudio(); if (rob) rob.toggleGun(); });
 for (const [stick, knob, out] of [[$('stick'), $('knob'), stickIn], [$('dstick'), $('dknob'), dstickIn]]) { let sid = null;                 // on-screen sticks (walking, and the joystick drive mode)
   const move = e => { const r = stick.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, max = r.width / 2; let dx = e.clientX - cx, dy = e.clientY - cy; const m = Math.hypot(dx, dy), k = m > max ? max / m : 1; dx *= k; dy *= k; out.x = dx / max; out.y = dy / max; knob.style.transform = `translate(${dx}px, ${dy}px)`; };
   const end = e => { if (e.pointerId !== sid) return; sid = null; out.x = out.y = 0; knob.style.transform = 'translate(0, 0)'; };
@@ -1611,10 +1638,17 @@ for (const t of ['pointerup', 'pointercancel']) cv.addEventListener(t, e => ptr.
 cv.addEventListener('wheel', e => { e.preventDefault(); if (rig.mode === 'drive') return; rig.dist = clamp(rig.dist * (1 + Math.sign(e.deltaY) * .08), 10, 70); syncSliders(); }, { passive: false });
 
 /* ---------- HUD: cash, health, minimap ---------- */
-const game = { money: world.money, hp: 100 };
+const game = { money: world.money, hp: 100, loot: 0 };
+if (world.shops && cops) {
+  rob = createRob({ THREE, scene, world, loadGlb, makePerson: o => makePerson(o), play: (a, n, o) => play(a, n, o), foot, game, rig, camera, groundH, cops, banner: t => banner(t), hint: t => { $('robhint').textContent = t; }, floatText, shake: v => { rig.shake = Math.min(1, rig.shake + v); },
+    sound: k => robSound(k), pilot: () => pilot, hmode: () => hmode, busy: () => busy || respawning, setBusy: v => { busy = v; }, onGun: v => { $('b-gun').classList.toggle('on', v); $('b-gun').textContent = v ? 'Put away' : 'Gun'; $('b-punch').classList.toggle('gun', v); $('b-punch').textContent = v ? 'Shoot' : 'Punch'; },
+    asset: u => A(u), fade: v => $('fade').classList.toggle('on', v), wait, snapCam: () => {}, bar: (v, k) => { const b = $('robbar'); if (b.hidden === v) b.hidden = !v; if (v) b.firstChild.style.transform = `scaleX(${k.toFixed(3)})`; }, caption: (t, radio) => copLine(t, radio), walkers: () => walkers, shootWalker, gunAnim, save: () => saveGame() });
+}
 const mini = $('mini'), mx = mini.getContext('2d'); let miniT = 0, lastCash = -1, lastHp = -1;
 if (!world.map) $('minibox').hidden = true;
 const LMK = world.landmarks ? world.landmarks.map(([n, x, y, col, ch]) => ({ n, x, y, col, ch })) : [['Publix', 868, 372, '#2e8b3e', 'P'], ['Casino', 1180, 495, '#c8901e', '$'], ['City Hall', 930, 620, '#2f6fb3', 'H'], ['Police', 1030, 640, '#1d3f8a', '★'], ['Promenade', 1120, 960, '#c2457a', 'M'], ['Stadium', 1015, 735, '#5a7d2a', 'S'], ['Trash Mountain', 997, 183, '#7a5a2a', '▲']].map(([n, x, y, col, ch]) => ({ n, x: (x - 690) * .43, y: -(y - 545) * .43, col, ch }));     // reference-map px -> Blender metres
+if (!rob) $('b-gun').style.display = 'none';
+if (rob) for (const sh of rob.shops) LMK.push({ n: sh.name, x: sh.door[0], y: sh.door[1], col: sh.col || '#d6332a', ch: sh.ch || '$' });      // shops you can walk into, on the minimap
 const ROUTE = { t: 0, key: '', pts: null };
 // round 50 (user: the GPS "will show to go forward and backwards at the same time... like a U-turn"): it used to start at the junction nearest you and end at the junction
 // nearest the goal, with straight lines to both; on the new map's long streets that junction is often behind you, so the line doubled back. Now it starts on the street
@@ -1786,19 +1820,19 @@ function update(dt, draw = true) {
     const c = moveCols[i]; c.poly = carPoly(t.g.position.x, t.g.position.z, t.rz, allCars[t.name].dims); c.r = Math.hypot(allCars[t.name].dims[0], allCars[t.name].dims[1]) / 2 + .2; const cc = cen(c.poly); c.cx = cc[0]; c.cz = cc[1];
   });
   if (ai) {
-    AIX.cx = rig.tx; AIX.cz = rig.tz;
+    const LPO = rob && rob.inside ? rob.out : null; AIX.cx = LPO ? LPO.x : rig.tx; AIX.cz = LPO ? LPO.z : rig.tz;      // inside a shop the street still thinks you are at its door
     if (drive && hmode === 'driving') { const P = AIX.p; P.x = drive.x; P.z = drive.z; P.vx = drive.vx; P.vz = drive.vz; P.L = drive.car.dims[0]; P.W = drive.car.dims[1]; P.th = drive.th; P.air = drive.air > 0; AIX.player = P; } else AIX.player = null;
-    if (hmode === 'foot') { AIX.f.x = foot.x; AIX.f.z = foot.z; AIX.foot = AIX.f; } else AIX.foot = null;
+    if (hmode === 'foot') { AIX.f.x = LPO ? LPO.x : foot.x; AIX.f.z = LPO ? LPO.z : foot.z; AIX.foot = AIX.f; } else AIX.foot = null;
     AIX.peds = ppl ? ppl.people : null; ai.step(dta, AIX);
   }
   if (cops) {
-    if (drive && hmode === 'driving') CPX.p = AIX.p; else { const F = AIX.f; F.x = foot.x; F.z = foot.z; F.vx = foot.vx; F.vz = foot.vz; F.L = .6; F.W = .6; CPX.p = F; }
+    if (drive && hmode === 'driving') CPX.p = AIX.p; else { const F = AIX.f, O = rob && rob.inside ? rob.out : null; F.x = O ? O.x : foot.x; F.z = O ? O.z : foot.z; F.vx = O ? 0 : foot.vx; F.vz = O ? 0 : foot.vz; F.L = .6; F.W = .6; F.inside = !!O; CPX.p = F; }
     cops.step(dta, CPX.p);
   }
-  if (missions) { const dr = drive && hmode === 'driving'; MPX.x = dr ? drive.x : foot.x; MPX.z = dr ? drive.z : foot.z; MPX.speed = dr ? Math.hypot(drive.vx, drive.vz) : 0; MPX.vx = dr ? drive.vx : foot.vx; MPX.vz = dr ? drive.vz : foot.vz; MPX.th = dr ? drive.th : foot.face; MPX.driving = dr; missions.step(dta, MPX); }
+  if (missions) { const dr = drive && hmode === 'driving'; const O = rob && rob.inside ? rob.out : foot; MPX.x = dr ? drive.x : O.x; MPX.z = dr ? drive.z : O.z; MPX.speed = dr ? Math.hypot(drive.vx, drive.vz) : 0; MPX.vx = dr ? drive.vx : foot.vx; MPX.vz = dr ? drive.vz : foot.vz; MPX.th = dr ? drive.th : foot.face; MPX.driving = dr; missions.step(dta, MPX); }
   if (launcher) { launcher.step(dta); launcherHud(); } jumpHud(dta); slamHud(dta); stepLightbars(performance.now() / 1000);
   PF.mark('traffic');
-  footStep(dta); combatStep(dta);
+  footStep(dta); combatStep(dta); if (rob) rob.step(dta);
   if (ppl) { if (!(drive && hmode === 'driving')) AIX.player = null; ppl.step(dta, AIX); }
   else for (const w of walkers) {                                               // pedestrians: walk a sidewalk loop, or react to being hit
     if (w.state === 'walk') { w.pos += w.dir * w.speed * dta; if (w.path) { if (!w.path.closed) { if (w.pos > w.path.L) { w.pos = w.path.L; w.dir = -1; } else if (w.pos < 0) { w.pos = 0; w.dir = 1; } } } else { if (w.pos > w.seg.hi) w.pos = w.seg.lo; if (w.pos < w.seg.lo) w.pos = w.seg.hi; } const f = Math.exp(-.8 * dta); w.off.x *= f; w.off.z *= f; }
@@ -1842,7 +1876,7 @@ function update(dt, draw = true) {
   if (TUNE.stickDrive !== lastStickMode) { lastStickMode = TUNE.stickDrive; const on = !!TUNE.stickDrive; for (const id of ['b-left', 'b-right', 'b-gas']) $(id).style.display = on ? 'none' : ''; $('dstick').hidden = !on; if (!on) { dstickIn.x = dstickIn.y = 0; input.gas = false; } } setHidden($('padf'), !(playView && hmode === 'foot'));
   $('b-door').classList.toggle('dim', busy || speed > 1.6); stuckStep(dt);
   for (const id of ['b-left', 'b-right', 'b-gas', 'b-brake', 'b-hand']) $(id).classList.toggle('dim', busy);
-  if (hmode === 'foot') $('b-enter').classList.toggle('dim', !nearestDoor() || combat.state !== 'idle');
+  if (hmode === 'foot') { $('b-enter').classList.toggle('dim', !nearestDoor() || combat.state !== 'idle'); const ins = !!(rob && rob.inside); if (ins !== upd.insUI) { upd.insUI = ins; $('b-enter').style.visibility = ins ? 'hidden' : ''; } }
   // camera: follow whoever the player is (car or hero), a little look-ahead, ease out a little at speed
   let fx, fz, fvx = 0, fvz = 0, la = TUNE.camLook;
   if (hmode === 'foot') { fx = foot.x; fz = foot.z; fvx = foot.vx; fvz = foot.vz; la = .3; } else if (drive) { fx = drive.rx ?? drive.x; fz = drive.rz ?? drive.z; fvx = drive.vx; fvz = drive.vz; } else { fx = pilot.root.position.x; fz = pilot.root.position.z; }
@@ -1872,10 +1906,10 @@ function update(dt, draw = true) {
   upd.gy = (upd.gy || 0) + (groundH(rig.tx, rig.tz) - (upd.gy || 0)) * Math.min(1, dt * 4);
   camera.position.set(rig.tx + Math.sin(rig.yaw) * Math.cos(p) * dist + (Math.random() - .5) * sh, upd.gy + Math.sin(p) * dist + (Math.random() - .5) * sh * .5, rig.tz + Math.cos(rig.yaw) * Math.cos(p) * dist + (Math.random() - .5) * sh); camera.lookAt(rig.tx, upd.gy, rig.tz);
   placeSun(rig.tx, 0, rig.tz);
-  if (game.hp <= .01 && !respawning) { if (missions && missions.intercept && missions.intercept('wasted')) game.hp = 1; else { game.money = Math.max(0, game.money - 100); respawn('wasted'); } } else if (!respawning) game.hp = Math.min(100, game.hp + dt * (CCW && hmode === 'driving' ? 0 : 1.2));      // phase 1: a car does not mend itself while you drive it      // check before regen (regen used to lift 0 and Wasted never fired)     // HUD
-  const cash = Math.round(game.money), hpv = Math.round(game.hp); if (cash !== lastCash) { $('cash').textContent = '$' + cash.toLocaleString('en-US'); lastCash = cash; }
+  if (game.hp <= .01 && !respawning) { if (missions && missions.intercept && missions.intercept('wasted')) game.hp = 1; else { game.money = Math.max(0, game.money - 100); if (rob) rob.lost(); respawn('wasted'); } } else if (!respawning) game.hp = Math.min(100, game.hp + dt * (CCW && hmode === 'driving' ? 0 : 1.2));      // phase 1: a car does not mend itself while you drive it      // check before regen (regen used to lift 0 and Wasted never fired)     // HUD
+  const cash = Math.round(game.money), hpv = Math.round(game.hp); if (cash !== lastCash) { $('cash').textContent = '$' + cash.toLocaleString('en-US'); lastCash = cash; } if (game.loot !== upd.lastLoot) { upd.lastLoot = game.loot; $('loot').hidden = !(game.loot > 0); $('loot').textContent = 'BAG $' + Math.round(game.loot).toLocaleString('en-US'); }
   if (hpv !== lastHp) { $('hp').style.transform = `scaleX(${hpv / 100})`; carHud(hpv, lastHp); lastHp = hpv; } carHudShow();
-  miniT += dt; if (world.map && miniT > .1 && draw) { miniT = 0; drawMini(fx, -fz, hmode === 'foot' ? foot.face : (drive ? drive.th : 0)); }
+  miniT += dt; if (world.map && miniT > .1 && draw) { miniT = 0; if (rob && rob.inside) drawMini(rob.out.x, -rob.out.z, foot.face); else drawMini(fx, -fz, hmode === 'foot' ? foot.face : (drive ? drive.th : 0)); }
   PF.mark('misc'); if (draw) renderer.render(scene, camera); PF.mark('render');
   fpsN++; fpsT += dt; if (fpsT > .5) {
     const f = fpsN / fpsT; upd.fps = f; $('fps').textContent = Math.round(f) + ' fps'; fpsN = 0; fpsT = 0;
@@ -1887,6 +1921,6 @@ let timeK = 1;                                                 // slow motion (t
 function frame(t) { const t0 = performance.now(); const dt_ = Math.min(clock.getDelta(), .05); if (!manual && !paused) { update(dt_ * timeK); if (!titleShown) showTitle(); } else if (paused) renderer.render(scene, camera); if (frameHook) frameHook(t, performance.now() - t0); requestAnimationFrame(frame); }
 syncSliders(); setView('drive'); requestAnimationFrame(frame);
 window.__DAVE = DAVE;
-window.__city = { slam: () => doSlam(), slamPick: () => slamPick(), gps: routeTo, BRKS, missions, cops, DENV, CINE, cine, cineStop, titleShots, dstickIn, track, vehs, get ride() { return ride; }, CHARS, switchTo, SW, get cur() { return cur; }, get pilotP() { return pilot; }, world, game, rig, renderer, scene, camera, setView, demo, allCars, vehs, hero, victim, walkers, input, stickIn, foot, combat, TUNE, colliders, resetCar, interact, startPunch, nearestDoor, pilot, get drive() { return drive; }, get hmode() { return hmode; }, tick: update, step: physicsStep, polyOf: carPoly, sat, setManual: v => { manual = v; }, stats: () => ({ skCount, hits: drive ? drive.hits : 0, hardest: drive ? drive.hardest : 0 }), PF, q, resize, cityRoot: city.scene, instances, traffic, ai, ppl, cops, missions, sun, setFrameHook: f => { frameHook = f; }, upd };
+window.__city = { get rob() { return rob; }, slam: () => doSlam(), slamPick: () => slamPick(), gps: routeTo, BRKS, missions, cops, DENV, CINE, cine, cineStop, titleShots, dstickIn, track, vehs, get ride() { return ride; }, CHARS, switchTo, SW, get cur() { return cur; }, get pilotP() { return pilot; }, world, game, rig, renderer, scene, camera, setView, demo, allCars, vehs, hero, victim, walkers, input, stickIn, foot, combat, TUNE, colliders, resetCar, interact, startPunch, nearestDoor, pilot, get drive() { return drive; }, get hmode() { return hmode; }, tick: update, step: physicsStep, polyOf: carPoly, sat, setManual: v => { manual = v; }, stats: () => ({ skCount, hits: drive ? drive.hits : 0, hardest: drive ? drive.hardest : 0 }), PF, q, resize, cityRoot: city.scene, instances, traffic, ai, ppl, cops, missions, sun, setFrameHook: f => { frameHook = f; }, upd };
 if (/[?&](hud|bench)=/.test(location.search)) import('./hud.js?v=' + (MAN['hud.js'] || '1')).then(m => m.start(window.__city, THREE)).catch(e => console.error('hud', e));
 </script>

@@ -309,6 +309,7 @@ export function createPolice(G, deps) {
       c.col.cx = c.x; c.col.cz = c.z; c.col.r = Math.hypot(c.dims[0], c.dims[1]) / 2 + .2; c.col.vx = -Math.sin(c.th) * c.v; c.col.vz = -Math.cos(c.th) * c.v;
     }
     // losing them / getting busted
+    if (P.inside) { pinning = false; seen = seen || nearest < 120; }      // phase 2: you are inside a shop, they wait outside (no arrest through the wall)
     if (W.stars > 0) {
       W.unseen = seen || W.lock ? 0 : W.unseen + dt; if (W.unseen > POL.loseAfter) { setStars(W.stars - 1); W.heat = POL.heatFor[W.stars]; W.unseen = 0; if (onStars) onStars(W); }
       W.bust = pinning ? W.bust + dt : Math.max(0, W.bust - dt * 2); if (W.bust > POL.bustTime) { W.bust = 0; W.bustedNow = true; say('bust', 1, 0, true); if (onBusted) onBusted(); clear(); }
