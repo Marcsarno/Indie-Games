@@ -21,7 +21,30 @@ Tune panel for the car handling. Controls are touch (stick/pads) with keyboard f
 5. Test in headless Chromium with Playwright (software GL): load `?`/`#chinatown`, `window.__city.setManual(true)`, `tick(dt, draw=false)` for logic tests (drawing each frame is ~1 s), `step(dt)` = physics only. Scripted tests live only in the session scratchpad; rewrite from the hooks.
 6. Show the user before/after or concept-vs-ours sheets and animated GIFs captured with the stepped sim; commit and push to `main` after each round.
 
-## ROUND 65 BUILT (user: lower camera "like gta 6", enter any parked car, hot-wire mini game, the Publix exit "drives sideways", pick Aaron or Chris after Dave)  READ FIRST after a compact
+## ROUNDS 66-68 BUILT (audit steps B, C, D; user: "Fix that and move on to your other steps")  READ FIRST after a compact
+
+Everything in the round 64 audit list is now addressed. Nobody has played any of it yet: all numbers are first guesses for the user to feel.
+- **Checkpoints (jobs.js `cps`, `start(id, quiet, cp)`):** a job may list `cps: [{ i, as?, pre: memo => [steps] }]`. Reaching step `i` remembers it (`J.cp`, `J.memo` = bag
+  value and the runner's path / distance). The fail card then says "Retry from checkpoint": the job restarts as `pre(memo)` + the steps from `i` on (`J.base` is the
+  real job, `J.job` the run's copy). Set-up helpers: `D.putFoot(x, z)`, `D.putCar(x, z, th)` (own ride, repaired), `restoreRunner`. Jobs 5 (run home), 8 (boxed in, and
+  Marc aboard), 9 (Marc's robbery, his run home), 10 (the hold, the ride home). Short jobs 2, 3, 4, 6, 7 restart whole. Test `.work/jobs66.js` (forces a bust at a
+  step by text, clicks Retry, plays on): all ten pass.
+- **Runner jobs 6 and 10:** the truck can only "get away" after you have been within `JOBT.runnerMeet` 75 m of it once (it potters at .55 speed until then), so starting
+  the job across town no longer fails it. Ramming a runner costs your car `runnerHurt` .7 of a normal crash and is no crime. Rockets (`JOBT.blast` 4 squares) and the
+  EMP (`JOBT.emp` 3) now really hurt it: `jobs.blast()` is called from the launcher's `onBlast` and `doEmp`, the runner is a launcher target, the launcher is up while
+  a runner job runs, and the action button offers EMP within 14 m of it.
+- **Mail clock (job 4):** real road distance (`roadLen`, Dijkstra over the graph) / `JOBT.mailPace` 14 m/s + 12 s = 2:17 (was 2:46; the robot needs about 1:30).
+- **Placement:** real parked cars within 6 m of a shop's door spot are not created (two sat on the 7-Eleven ring); the mail truck spawns at [226, 588] (was inside
+  a parked car); the jobs' HOME ring is at the kerb (`home.at` + dir * 4.8; the home menu ring is unchanged); job 8's pick-up ring is `pick(shop)` = 6.5 m out on the
+  tarmac, r 6; the minimap route gets a dashed last stretch when the goal is more than 8 m off the street; **respawn** on the new map = `Police` landmark (busted) /
+  `City Hall` (wasted) via `sidewalkNear`, and outside jobs your own ride is parked at the kerb beside you (`curbNear`). Test `.work/resp67.js`.
+- **Staging:** job 8: after the robbery the wanted level is held at 0 (`cops.lock` with no stars, `rob.hold(true)` keeps the bag from banking), two patrol cars
+  (`job_cop0/1`) are parked on Marc at the door and he puts his hands up; Aaron drives over unwanted; 3 locked stars start at "MARC IS IN. GO". Job 9: 2 locked stars
+  on the bike (was 4) and the ring is the road point nearest Trash Mountain (`TRASH`, r 16; was 110 m off-road); Marc's run home is 3 stars (was 4). Job 10: 3 stars and
+  20 s for the hold (r 18, "keep moving"), 2 stars for Chris's ride home.
+- Left alone: job 7 still ends "Now lose them" at 3 stars (possible since round 64a). The home street and other small streets are still not in the route graph.
+
+## ROUND 65 BUILT (user: lower camera "like gta 6", enter any parked car, hot-wire mini game, the Publix exit "drives sideways", pick Aaron or Chris after Dave)
 
 The user also said of the new police escape: "the difficulty was low, but maybe that's ok" (left as is; the dial is `POL.loseT`) and "fix that and move on to your
 other steps" = audit steps B, C, D below (rounds 66-68).

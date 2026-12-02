@@ -455,6 +455,7 @@ function makeCar(kind, color) {
 }
 const updateDoors = (car, dt) => { const k = 1 - Math.exp(-dt * 9 * DOORK); for (const d of Object.values(car.doors)) { d.cur += (d.target - d.cur) * k; d.node.rotation.y = d.side * d.max * d.cur; } };
 for (const c of carList) {
+  if (/^parked/.test(c.name) && (world.shops || []).some(s => Math.hypot(c.x - s.out[0], c.y - s.out[1]) < 6)) continue;      /* round 67: the builder left real parked cars on the 7-Eleven's doorstep, right where the job ring is */
   const car = makeCar(c.kind, c.color); car.group.position.copy(b2t(c.x, c.y, 0)); car.group.rotation.y = rad(c.rz); allCars[c.name] = car;
 }
 const HERO_RIDES = ['jeep', 'tesla', 'moto'], STORE = [5000, 0];         // round 28: Marc's Jeep replaces the old player sedan; the Tesla and the motorcycle wait in storage far off the map until someone rides them
@@ -697,10 +698,11 @@ const launcher = !launcherG ? null : createLauncher({ THREE, scene, glb: launche
   targets: () => {                                  // what the launcher can aim at: police cars, rocket cops, SWAT vans
     const T = []; if (cops) for (const c of cops.cops) if (c.on && c.state !== 'WRECKED' && c.state !== 'LEAVE') T.push({ x: c.x, z: c.z, col: c.col, alive: () => c.on && c.state !== 'WRECKED' });
     if (missions && missions.RK) for (const r of missions.RK) if (r.on && !r.crash) T.push({ x: r.x, z: r.z, col: r.col, alive: () => r.on && !r.crash });
+    { const R = jobs && jobs.J && !jobs.J.failed && jobs.J.runner; if (R && !R.stopped) T.push({ x: R.x, z: R.z, col: R.col, alive: () => !R.stopped }); }      /* round 66: the job's runaway truck */
     return T;
   },
   onBlast: (x, z, r) => {                           // cops wrecked, mission cars spun out, traffic and parked cars shoved
-    if (cops) cops.blowUp(x, z, r); if (missions && missions.blast) DENV.wrecks += missions.blast(x, z, r);      // (police wrecks count themselves via onWreck)
+    if (cops) cops.blowUp(x, z, r); if (jobs) jobs.blast(x, z, r * 1.3, jobs.JOBT.blast); if (missions && missions.blast) DENV.wrecks += missions.blast(x, z, r);      // (police wrecks count themselves via onWreck)
     for (const B of colliders) { if (!B.push || !B.mass || B.missile) continue; const d = Math.hypot(B.cx - x, B.cz - z); if (d > r * 1.3) continue; const k = (r * 1.3 - d) / (r * 1.3); B.push((B.cx - x) / (d || 1) * 9 * k, (B.cz - z) / (d || 1) * 9 * k, (Math.random() - .5) * 3 * k); }
     if (drive && hmode === 'driving') { const d = Math.hypot(drive.x - x, drive.z - z); if (d < r) DENV.kick((drive.x - x) / (d || 1) * (r - d) * .6, (drive.z - z) / (d || 1) * (r - d) * .6, (Math.random() - .5) * 2); }
   },
@@ -826,7 +828,7 @@ function doSlam() {
 function slamHud(dt) {
   slamCool = Math.max(0, slamCool - dt); slamT = Math.max(0, slamT - dt); const show = CCW && hmode === 'driving' && !!drive && rig.mode === 'drive', el = $('b-slam'); setHidden(el, !show); if (!show) return;
   empCool = Math.max(0, empCool - dt); if (EMPR.t >= 0) { EMPR.t += dt; const k = Math.min(1, EMPR.t / .5); EMPR.m.scale.setScalar(1 + k * EMPX.r); EMPR.m.material.opacity = (1 - k) * .9; if (k >= 1) { EMPR.t = -1; EMPR.m.visible = false; } }
-  if (launcher && GARX.rockets && !(missions && missions.active && !world.dave.fair)) { const want = !!(cops && cops.W.stars > 0); if (want !== launcher.want) launcher.deploy(want); }      // the roof launcher comes up when you are wanted
+  if (launcher && GARX.rockets && !(missions && missions.active && !world.dave.fair)) { const want = !!(cops && cops.W.stars > 0) || !!(jobs && jobs.J && !jobs.J.failed && jobs.J.runner && !jobs.J.runner.stopped); if (want !== launcher.want) launcher.deploy(want); }      // the roof launcher comes up when you are wanted
   const a = actionPick(), t = a && a.k === 'slam' ? a.t : null, lab = a ? ACTLAB[a.k] : 'Slam'; if (lab !== upd.actLab) { upd.actLab = lab; el.textContent = lab; el.dataset.k = a ? a.k : 'slam'; }
   el.style.setProperty('--p', Math.round((1 - slamCool / GARX.slamCool) * 100) + '%'); el.classList.toggle('wait', !a && slamCool > 0); el.classList.toggle('ready', !!a);
   if (t && t.cop && !slamHinted && missions && missions.active) { slamHinted = true; banner('TAP SLAM!'); }
@@ -840,11 +842,11 @@ function actionPick() {
   const t = slamCool <= 0 ? slamPick() : null; if (t) return { k: 'slam', t };
   if (GARX.emp && empCool <= 0 && copsNear(EMPX.r) >= 2) return { k: 'emp' };
   if (GARX.rockets && launcher && launcher.up && launcher.ready && launcher.target) return { k: 'fire' };
-  if (GARX.emp && empCool <= 0 && copsNear(13) >= 1) return { k: 'emp' };
+  if (GARX.emp && empCool <= 0 && (copsNear(13) >= 1 || (() => { const R = jobs && jobs.J && !jobs.J.failed && jobs.J.runner; return R && !R.stopped && Math.hypot(R.x - drive.x, R.z - drive.z) < 14; })())) return { k: 'emp' };
   if (GARX.jump && jumpCool <= 0 && !(drive.air > 0) && Math.hypot(drive.vx, drive.vz) >= 8) return { k: 'jump' };
   return null;
 }
-function doEmp() { empCool = EMPX.cool; EMPR.t = 0; EMPR.m.position.set(drive.x, .3, drive.z); EMPR.m.visible = true; const n = cops.blowUp(drive.x, drive.z, EMPX.r); ensureAudio(); boomSound(); rig.shake = Math.min(1, rig.shake + .5); puff(drive.x, 1, drive.z, 7, 0x8fefff, .25, 0, 5, true); banner(n ? 'EMP! ' + n + ' DOWN' : 'EMP'); }
+function doEmp() { empCool = EMPX.cool; EMPR.t = 0; EMPR.m.position.set(drive.x, .3, drive.z); EMPR.m.visible = true; const n = cops.blowUp(drive.x, drive.z, EMPX.r) + (jobs && jobs.blast(drive.x, drive.z, EMPX.r, jobs.JOBT.emp) ? 1 : 0); ensureAudio(); boomSound(); rig.shake = Math.min(1, rig.shake + .5); puff(drive.x, 1, drive.z, 7, 0x8fefff, .25, 0, 5, true); banner(n ? 'EMP! ' + n + ' DOWN' : 'EMP'); }
 function doAction() { const a = actionPick(); if (!a) return doSlam(); if (a.k === 'slam') return doSlam(); if (a.k === 'emp') return doEmp(); if (a.k === 'fire') { ensureAudio(); return launcher.fire(); } if (a.k === 'jump') return startJump(); }
 $('b-slam').addEventListener('pointerdown', e => { e.preventDefault(); doAction(); });
 addEventListener('keydown', e => { if (e.code === 'KeyE' && !e.repeat) doAction(); });
@@ -1234,7 +1236,7 @@ function physicsStep(dt) {
     if (B.water || (air && (B.soft || B.mass || B.missile || B.ai || B.low))) continue;          // in the air: over cars, cops, shrubs and barricades
     if (B.soft) { if (pass === 0) brush(c, B, dt); continue; }
     if (B.tree && c === drive && hitTree(c, B)) continue;
-    const v = contact(c, B, TUNE.bounce); if (v > 0) c.inContact = true; if (v > 1.2) { onImpact(c, B.mass ? v * .7 : v); if (c === drive && B.onHit) B.onHit(v); if (c === drive && B.ai && v > 10 && cops) cops.crime('carcrash', .25); }
+    const v = contact(c, B, TUNE.bounce); if (v > 0) c.inContact = true; if (v > 1.2) { onImpact(c, (B.mass ? v * .7 : v) * (c === drive && B.hurtK ? B.hurtK : 1)); if (c === drive && B.onHit) B.onHit(v); if (c === drive && B.ai && !B.runner && v > 10 && cops) cops.crime('carcrash', .25); }
   }
   c.inSoft = c.nowSoft;
   { const wet = !air && inWater(c.x, c.z), was = (c.wetT || 0) > 0, sp = Math.hypot(c.vx, c.vz); c.wetT = wet ? .25 : Math.max(0, (c.wetT || 0) - dt);       // the triangles have small gaps: stay wet for a beat
@@ -1281,11 +1283,20 @@ function sidewalkNear(x, z) {                     // a sidewalk spot next to the
     for (const sd of [1, -1]) { const o = (e.hw || 4) + 1.6, px = a[0] + (b[0] - a[0]) * t - fz * o * sd, pz = a[1] + (b[1] - a[1]) * t + fx * o * sd, d = (px - x) ** 2 + (pz - z) ** 2; if (d < bd) { bd = d; best = [px, pz]; } } }
   return best;
 }
+function curbNear(x, z) {                          // a parking spot at the kerb of the road nearest (x, z): [x, z, heading], on the side nearer the point
+  let best = null, bd = 1e18; if (!ai) return null;
+  for (const e of ai.E) for (let u = 6; u < e.L - 6; u += 3) { let k = 1; while (k < e.cum.length - 1 && e.cum[k] < u) k++; const a = e.P[k - 1], b = e.P[k], l = e.cum[k] - e.cum[k - 1] || 1, t = (u - e.cum[k - 1]) / l, fx = (b[0] - a[0]) / l, fz = (b[1] - a[1]) / l;
+    for (const sd of [1, -1]) { const o = Math.max(1.4, (e.hw || 4) - 1.3), px = a[0] + (b[0] - a[0]) * t - fz * o * sd, pz = a[1] + (b[1] - a[1]) * t + fx * o * sd, d = (px - x) ** 2 + (pz - z) ** 2; if (d < bd) { bd = d; best = [px, pz, Math.atan2(-fx * sd, -fz * sd)]; } } }
+  return best;
+}
 let respawning = false;
 async function respawn(kind) {                    // fade out, wake up on foot at City Hall (wasted) or outside the police station (busted), fade in
   if (respawning) return; respawning = true; if (hotwire) hotwire.cancel(); DENV.lastDeath = kind; $('fade').classList.add('on'); banner(kind === 'busted' ? 'BUSTED' : 'WASTED'); await wait(1.2);
   if (cops) cops.clear(); if (drive) { const v = drive; if (v.mode === 'driving') parkVehicle(v); delete v.car.occupants.FL; } drive = null;
-  const [x, z] = sidewalkNear(...PX2M(RESPAWN[kind] || RESPAWN.wasted)); foot.x = x; foot.z = z; foot.vx = foot.vz = foot.lx = foot.lz = 0; foot.face = 0;
+  const lmk = CCW && world.landmarks ? world.landmarks.find(l => l[0] === (kind === 'busted' ? 'Police' : 'City Hall')) : null;      /* round 67: the new map's own police station (busted) and City Hall (wasted); the old pixel spots put you in a far corner of this map */
+  const [x, z] = sidewalkNear(...(lmk ? [lmk[1], -lmk[2]] : PX2M(RESPAWN[kind] || RESPAWN.wasted)));
+  if (lmk && !(jobs && jobs.J) && !(missions && missions.active)) { const pk = curbNear(x, z), own = vehs[CHARS[cur].ride]; if (pk && own && own.mode !== 'roam') { removeCarCollider(own); Object.assign(own, { x: pk[0], z: pk[1], th: pk[2], vx: 0, vz: 0, w: 0, mode: 'parked' }); placeOnGround(own.car.group, pk[0], pk[1], pk[2]); own.car.group.visible = true; delete own.car.occupants.FL; setCarCollider(own); } }      /* and your own car is waiting at the curb (not during a job) */
+  foot.x = x; foot.z = z; foot.vx = foot.vz = foot.lx = foot.lz = 0; foot.face = 0;
   pilot.root.position.set(x, 0, z); pilot.root.rotation.set(0, 0, 0); pilot.root.visible = true; play(pilot, 'idle', { fade: .05 });
   hmode = 'foot'; busy = false; game.hp = 100; rig.tx = x; rig.tz = z; await wait(.3); $('fade').classList.remove('on'); respawning = false;
 }
@@ -1710,6 +1721,10 @@ if (CCW && (world.garage || world.home) && cops) {
   if (world.garage) LMK.push({ n: world.garage.name || 'Garage', x: world.garage.at[0], y: world.garage.at[1], col: '#1f8fd6', ch: 'G' }); if (world.home) LMK.push({ n: 'Home', x: world.home.at[0], y: world.home.at[1], col: '#2f9a4a', ch: 'H' });
 }
 function spawnCar(name, kind, color, x, z, th) { removeCar(name); const car = makeCar(kind, color); placeOnGround(car.group, x, z, th); allCars[name] = car; const v = makeVeh(name, car); Object.assign(v, { x, z, th }); setCarCollider(v); return v; }      // a parked car you can get into (job cars)
+function placeOnFoot(x, z) {                     // round 66: a job checkpoint puts whoever you are playing on his feet at a spot (out of any car)
+  if (drive) { const v = drive; if (v.mode === 'driving') parkVehicle(v); delete v.car.occupants.FL; unseatRider(); } drive = null; foot.x = x; foot.z = z; foot.vx = foot.vz = foot.lx = foot.lz = 0; foot.face = 0;
+  pilot.root.position.set(x, groundH(x, z), z); pilot.root.rotation.set(0, 0, 0); pilot.root.visible = true; play(pilot, 'idle', { fade: .05 }); hmode = 'foot'; busy = false; rig.tx = x; rig.tz = z;
+}
 function removeCar(name) { const v = vehs[name]; if (!v || v === drive) return false; removeCarCollider(v); scene.remove(v.car.group); delete allCars[name]; delete vehs[name]; return true; }
 // ---------- round 65 (user: "enter any car that's in a parking lot"): the hundreds of parked cars in the car parks are scenery (one merged mesh per tile). When you walk up to one
 // it is swapped for a real car of the same colour (its piece of the merged mesh is folded away and its collider parked far off); walk away without touching it and it is swapped back.
@@ -1733,6 +1748,7 @@ if (garage && rob && world.crew && world.home && world.garage && graph) {       
     shake: v => { rig.shake = Math.min(1, rig.shake + v); }, puff: (x, y, z) => { puff(x, y, z, 3, 0x555555, .5, .6, 2.5); crashSound(14); }, sound: k => robSound(k), play: (a, n, o) => play(a, n, o), spawnCar, removeCar, veh: n => vehs[n] || null,
     ppos: () => { const dr = drive && hmode === 'driving', O = rob.inside ? rob.out : foot; JBP.x = dr ? drive.x : O.x; JBP.z = dr ? drive.z : O.z; JBP.speed = dr ? Math.hypot(drive.vx, drive.vz) : Math.hypot(foot.vx, foot.vz); JBP.driving = !!dr; JBP.veh = dr ? drive : null; return JBP; },
     cur: () => cur, switchTo: ci => switchTo(ci, true), switching: () => SW.on || hmode === 'switch', busy: () => busy || respawning || SW.on || !!CINE.shots || !!(missions && missions.active) || paused || track.active || !titleShown || !$('title').hidden, onMap: () => rig.mode === 'drive',
+    putFoot: (x, z) => placeOnFoot(x, z), putCar: (x, z, th) => { resetCar(x, z, th); game.hp = 100; },
     respawning: () => respawning, lastDeath: () => DENV.lastDeath, wrecks: () => DENV.wrecks, setHp: v => { game.hp = v; }, crew: () => crew, crewHome: () => { for (const C of CHARS) if (C !== CHARS[cur]) crew.sendHome(C); }, placeRide: (ci, x, z, th) => crew.placeRide(ci, x, z, th),
     daveDone: () => !!(missions && missions.stage === 'done'), startDave: () => { if (missions && missions.start) missions.start(); }, pause: on => { paused = on; if (on) { for (const k in input) input[k] = false; dstickIn.x = dstickIn.y = 0; stickIn.x = stickIn.y = 0; } }, save: () => saveGame() });
 }
@@ -1816,7 +1832,7 @@ function drawMini(px, py, face) {                 // map around the player (px, 
     rects(false);
     const tg = (missions && missions.target()) || (jobs && jobs.target());          // route line to the mission goal, recomputed once a second
     if (tg) { ROUTE.t -= .1; const key = tg.join(); if (ROUTE.t <= 0 || ROUTE.key !== key) { ROUTE.t = 1; ROUTE.key = key; ROUTE.pts = routeTo(px, py, tg[0], tg[1], hmode === 'driving' && drive && Math.hypot(drive.vx, drive.vz) > 2 ? face : undefined); }
-      if (ROUTE.pts) { mx.strokeStyle = '#b06cff'; mx.lineWidth = 7; mx.lineCap = 'round'; mx.beginPath(); ROUTE.pts.forEach((p, j) => j ? mx.lineTo(X(p[0]), Y(p[1])) : mx.moveTo(X(p[0]), Y(p[1]))); mx.stroke(); } }
+      if (ROUTE.pts) { mx.strokeStyle = '#b06cff'; mx.lineWidth = 7; mx.lineCap = 'round'; mx.beginPath(); ROUTE.pts.forEach((p, j) => j ? mx.lineTo(X(p[0]), Y(p[1])) : mx.moveTo(X(p[0]), Y(p[1]))); mx.stroke(); const e = ROUTE.pts[ROUTE.pts.length - 1]; if (e && Math.hypot(e[0] - tg[0], e[1] - tg[1]) > 8) { mx.lineWidth = 4; mx.setLineDash([6, 7]); mx.beginPath(); mx.moveTo(X(e[0]), Y(e[1])); mx.lineTo(X(tg[0]), Y(tg[1])); mx.stroke(); mx.setLineDash([]); } } }      /* round 67: the goal is often 30-40 m off the street: a dashed line covers that last stretch */
     else ROUTE.pts = null;
     mx.restore();
     mx.font = '700 15px system-ui'; mx.textAlign = 'center'; mx.textBaseline = 'middle';
