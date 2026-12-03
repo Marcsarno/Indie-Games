@@ -1,0 +1,108 @@
+class_name SwipeDetector
+extends Node
+## Turns touches into shot intents. One detector per player half; only the first
+## touch inside its zone counts, so a stray palm does nothing.
+
+signal intent(d: Dictionary)
+signal touched
+
+const MIN_SWIPE := 40.0
+const HOLD_T := 0.4
+## Fraction of the screen height. The plan said 0.6; 0.5 is easier for a small thumb.
+const LOB_FRAC := 0.5
+const CURVE_FRAC := 0.18
+const MAX_ANGLE := 0.7
+
+## The zone, as fractions of the viewport height.
+var zone_top := 0.12
+var zone_bottom := 1.0
+## Swipes cannot start this close to the bottom edge (iPhone home gesture).
+var bottom_dead_px := 40.0
+## True for the far player in pass-and-play, whose "up" is down the screen.
+var flip := false
+
+var _id := -1
+var _pts := PackedVector2Array()
+var _t0 := 0.0
+var _move_t := -1.0
+
+
+func _now() -> float:
+	return Time.get_ticks_msec() / 1000.0
+
+
+func _view() -> Vector2:
+	return get_viewport().get_visible_rect().size
+
+
+func _input(e: InputEvent) -> void:
+	if e is InputEventScreenTouch:
+		var t := e as InputEventScreenTouch
+		if t.pressed:
+			touched.emit()
+			var v := _view()
+			var y := t.position.y
+			if _id == -1 and y >= v.y * zone_top and y <= v.y * zone_bottom \
+					and (flip or y <= v.y - bottom_dead_px):
+				_id = t.index
+				_pts = PackedVector2Array([t.position])
+				_t0 = _now()
+				_move_t = -1.0
+		elif t.index == _id:
+			# A cancelled touch is treated as a release.
+			_pts.append(t.position)
+			_finish()
+	elif e is InputEventScreenDrag:
+		var g := e as InputEventScreenDrag
+		if g.index == _id:
+			_pts.append(g.position)
+			if _move_t < 0.0 and g.position.distance_to(_pts[0]) > 20.0:
+				_move_t = _now()
+
+
+func _finish() -> void:
+	_id = -1
+	var now := _now()
+	var hold := (_move_t if _move_t >= 0.0 else now) - _t0
+	var pts := _pts
+	if flip:
+		var v := _view()
+		pts = PackedVector2Array()
+		for p in _pts:
+			pts.append(v - p)
+	intent.emit(classify(pts, hold, _view().y))
+
+
+## Pure classification, so recorded touch sequences can be unit tested.
+static func classify(pts: PackedVector2Array, hold_before_move: float, view_h: float) -> Dictionary:
+	var out := {"type": HitResolver.FLAT, "aim": 0.0, "lane": 2, "power": 0.5, "charged": false, "tap": false}
+	if pts.is_empty():
+		return out
+	var a := pts[0]
+	var d := pts[pts.size() - 1] - a
+	var length := d.length()
+	out.charged = hold_before_move >= HOLD_T
+	if length < MIN_SWIPE:
+		out.tap = true
+		if out.charged:
+			out.power = 1.0
+		else:
+			out.type = HitResolver.DROP
+		return out
+	var ang := clampf(atan2(d.x, -d.y), -MAX_ANGLE, MAX_ANGLE)
+	var lane := roundi(remap(ang, -MAX_ANGLE, MAX_ANGLE, 0.0, 4.0))
+	out.lane = lane
+	out.aim = (lane - 2) / 2.0
+	out.power = clampf(inverse_lerp(MIN_SWIPE, view_h * 0.3, length), 0.0, 1.0)
+	if length >= view_h * LOB_FRAC:
+		out.type = HitResolver.LOB
+		return out
+	var dev := 0.0
+	for p in pts:
+		var c := (p - a).cross(d) / length
+		if absf(c) > absf(dev):
+			dev = c
+	if absf(dev) / length > CURVE_FRAC:
+		# Bending to the right is topspin, to the left is slice.
+		out.type = HitResolver.TOPSPIN if dev < 0.0 else HitResolver.SLICE
+	return out

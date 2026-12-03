@@ -1,0 +1,149 @@
+extends SceneTree
+## Headless unit tests for the simulation core.
+## Run: godot --headless --path project -s tests/run_tests.gd
+## (GUT could not be downloaded in the first build session; these use the same
+## assert style and can move to GUT later.)
+
+var _fail := 0
+var _count := 0
+
+
+func _init() -> void:
+	_test_ball_sim()
+	_test_solver()
+	_test_scoring()
+	_test_swipes()
+	_test_quality()
+	print("%d checks, %d failed" % [_count, _fail])
+	quit(1 if _fail > 0 else 0)
+
+
+func ok(cond: bool, what: String) -> void:
+	_count += 1
+	if not cond:
+		_fail += 1
+		print("FAIL: " + what)
+
+
+func _test_ball_sim() -> void:
+	var court := CourtSpec.stylised()
+	var paths := []
+	for run in 2:
+		var s := BallSim.new(court)
+		s.launch(Vector3(1, 1, 6), Vector3(-2, 5, -12), Vector3(30, 0, 0))
+		for i in 400:
+			s.step()
+		paths.append(s.pos)
+	ok(paths[0] == paths[1], "same launch gives the same path")
+
+	var b := BallSim.new(court)
+	b.launch(Vector3(0, 2, 3), Vector3.ZERO, Vector3.ZERO)
+	var vy_in := 0.0
+	var ev := BallSim.EV_NONE
+	while ev != BallSim.EV_BOUNCE:
+		vy_in = b.vel.y
+		ev = b.step()
+	ok(b.vel.y > 0.0 and b.vel.y < absf(vy_in), "a bounce loses energy")
+	ok(absf(b.vel.y / vy_in + BallSim.RESTITUTION) < 0.05, "bounce uses the restitution value")
+
+	var n := BallSim.new(court)
+	n.launch(Vector3(0, 0.5, 2), Vector3(0, 0, -10), Vector3.ZERO)
+	var hit_net := false
+	for i in 200:
+		if n.step() == BallSim.EV_NET:
+			hit_net = true
+			break
+	ok(hit_net and n.pos.z > 0.0, "a low ball hits the net and stays on its side")
+
+	ok(court.is_in(Vector3(court.half_w, 0, -1), 1), "a ball on the sideline is in")
+	ok(not court.is_in(Vector3(court.half_w + 0.2, 0, -1), 1), "a ball past the sideline is out")
+	ok(not court.is_in(Vector3(0, 0, -court.half_len - 0.2), 1), "a ball past the baseline is out")
+	ok(not court.is_in(Vector3(0, 0, 1), 1), "a ball on the wrong side is out")
+
+
+func _test_solver() -> void:
+	var worst := 0.0
+	var net_fail := 0
+	for court: CourtSpec in [CourtSpec.stylised(), CourtSpec.real70()]:
+		var shots := [[0.8, 10.0], [1.05, 55.0], [1.1, -45.0], [1.0, -30.0], [1.9, 15.0], [0.62, 20.0]]
+		for shot in shots:
+			for fx in [-3.0, 0.0, 3.0]:
+				for fz in [court.half_len + 1.0, court.half_len * 0.5, 2.0]:
+					for tx in [-(court.half_w - 0.3), 0.0, court.half_w - 0.3]:
+						for tz in [-1.5, -court.half_len * 0.5, -(court.half_len - 0.3)]:
+							var from := Vector3(fx, 0.9, fz)
+							var target := Vector3(tx, 0, tz)
+							var sol := ShotSolver.solve(court, from, target, shot[0], shot[1])
+							if sol.net:
+								net_fail += 1
+								continue
+							var e: Vector3 = sol.land - Vector3(tx, BallSim.RADIUS, tz)
+							worst = maxf(worst, Vector2(e.x, e.z).length())
+	ok(worst < 0.05, "every solved shot lands within 5 cm (worst %.3f m)" % worst)
+	ok(net_fail == 0, "no solved shot ends in the net (%d did)" % net_fail)
+
+	var c := CourtSpec.stylised()
+	var sol2 := ShotSolver.solve(c, Vector3(0, 0.9, 6), Vector3(1, 0, -5), 0.9, 10.0)
+	var s := BallSim.new(c)
+	s.launch(Vector3(0, 0.9, 6), sol2.vel, sol2.spin)
+	var p := ShotSolver.predict(s, c.half_len + 1.0)
+	ok(p.has_land and p.land.distance_to(sol2.land) < 0.001, "prediction matches the solver")
+	ok(p.has_hit and p.hit_t > p.land_t, "the hit point comes after the bounce")
+
+
+func _test_scoring() -> void:
+	var sc := Scoring.new(3, 0)
+	ok(sc.winner() == -1, "no winner at the start")
+	sc.award(0)
+	ok(sc.server == 1, "the server switches after a point")
+	sc.award(1)
+	sc.award(0)
+	ok(sc.winner() == -1 and sc.server == 1, "2-1 is not a win")
+	sc.award(0)
+	ok(sc.winner() == 0, "first to 3 wins, no deuce")
+	var four := Scoring.new(4, 1)
+	for i in 3:
+		four.award(1)
+	ok(four.winner() == -1, "first-to-4 match is not won at 3")
+	four.award(1)
+	ok(four.winner() == 1, "first-to-4 match is won at 4")
+
+
+func _stroke(from: Vector2, to: Vector2, bend := 0.0) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	var d := to - from
+	var side := Vector2(-d.y, d.x).normalized()
+	for i in 11:
+		var k := i / 10.0
+		pts.append(from + d * k + side * sin(k * PI) * bend)
+	return pts
+
+
+func _test_swipes() -> void:
+	var h := 1280.0
+	var up := SwipeDetector.classify(_stroke(Vector2(360, 1000), Vector2(360, 760)), 0.05, h)
+	ok(up.type == HitResolver.FLAT and up.lane == 2 and not up.tap, "straight up is a flat shot down the middle")
+	var left := SwipeDetector.classify(_stroke(Vector2(360, 1000), Vector2(200, 800)), 0.05, h)
+	ok(left.lane == 0 and left.aim < 0.0, "swiping up-left aims left")
+	var right := SwipeDetector.classify(_stroke(Vector2(360, 1000), Vector2(430, 800)), 0.05, h)
+	ok(right.lane == 3, "a small angle to the right snaps to the next lane")
+	var tap := SwipeDetector.classify(_stroke(Vector2(360, 1000), Vector2(365, 995)), 0.05, h)
+	ok(tap.tap and tap.type == HitResolver.DROP, "a tap is a drop shot")
+	var lob := SwipeDetector.classify(_stroke(Vector2(360, 1100), Vector2(360, 400)), 0.05, h)
+	ok(lob.type == HitResolver.LOB, "a long swipe is a lob")
+	var curve_r := SwipeDetector.classify(_stroke(Vector2(360, 1000), Vector2(360, 760), 80.0), 0.05, h)
+	var curve_l := SwipeDetector.classify(_stroke(Vector2(360, 1000), Vector2(360, 760), -80.0), 0.05, h)
+	ok(curve_r.type == HitResolver.TOPSPIN and curve_l.type == HitResolver.SLICE, "curved swipes give topspin and slice")
+	var held := SwipeDetector.classify(_stroke(Vector2(360, 1000), Vector2(360, 760)), 0.5, h)
+	ok(held.charged and not up.charged, "holding before the swipe charges the shot")
+	var short_pow := SwipeDetector.classify(_stroke(Vector2(360, 1000), Vector2(360, 940)), 0.05, h)
+	ok(short_pow.power < up.power, "a longer swipe has more power")
+	ok(SwipeDetector.classify(PackedVector2Array(), 0.0, h).lane == 2, "an empty touch does not crash")
+
+
+func _test_quality() -> void:
+	ok(HitResolver.quality_for(0.07) == HitResolver.Q_PERFECT, "0.07 s is still perfect")
+	ok(HitResolver.quality_for(-0.071) == HitResolver.Q_GOOD, "just past the perfect window is good")
+	ok(HitResolver.quality_for(0.16) == HitResolver.Q_GOOD, "0.16 s is still good")
+	ok(HitResolver.quality_for(0.161) == HitResolver.Q_OK, "just past the good window is ok")
+	ok(HitResolver.quality_for(0.1, 1.6) == HitResolver.Q_PERFECT, "a widened window is more forgiving")
