@@ -1,0 +1,3 @@
+#!/bin/bash
+# Round 73: radio effect (band-pass, hard compression, bit crush, a squelch click at the end) on the Piper wavs. tts.sh <wav dir> <viewer/sfx dir>
+for f in $1/radio*.wav; do n=$(basename $f .wav); ffmpeg -v error -y -i $f -f lavfi -t 0.14 -i "anoisesrc=color=white:amplitude=0.5:sample_rate=22050" -filter_complex "[0:a]highpass=f=520,lowpass=f=2700,acompressor=threshold=-22dB:ratio=6:attack=3:release=60:makeup=6,asoftclip=type=hard:threshold=0.55,acrusher=bits=9:mode=log:aa=1,volume=1.6[v];[1:a]highpass=f=900,lowpass=f=3500,volume=0.35[n];[v][n]concat=n=2:v=0:a=1,loudnorm=I=-15:TP=-1.5,aresample=22050" -ac 1 -c:a libmp3lame -b:a 56k $2/cop_$n.mp3; done

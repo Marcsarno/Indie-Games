@@ -59,6 +59,11 @@ export function createDave(D) {
 #hurt.on{box-shadow:inset 0 0 120px 40px rgba(220,0,0,.55)}
 #phone .skip{all:unset;cursor:pointer;margin-left:auto;padding:5px 10px;border-radius:12px;background:#dcdce2;color:#333;font:600 12px system-ui}
 #phone .skip[hidden]{display:none}
+#txt{position:fixed;z-index:6;left:calc(10px + env(safe-area-inset-left,0px));bottom:calc(214px + env(safe-area-inset-bottom,0px));width:min(214px,56vw);pointer-events:none}
+#txt .tx{display:flex;gap:8px;align-items:flex-start;padding:7px 10px 8px 8px;border-radius:14px;background:rgba(14,18,26,.86);border:1px solid rgba(255,255,255,.14);box-shadow:0 6px 18px rgba(0,0,0,.4);color:#fff;font:500 13px/1.28 system-ui,-apple-system,sans-serif;opacity:0;transform:translateY(10px);transition:opacity .22s,transform .22s}
+#txt .tx.on{opacity:1;transform:none} #txt .tx img{flex:none;width:28px;height:28px;border-radius:50%;object-fit:cover;border:1.5px solid rgba(255,255,255,.5)} #txt .tx b{display:block;font:700 10.5px/1.2 system-ui;letter-spacing:.08em;text-transform:uppercase;color:#9fc5ff;margin-bottom:1px}
+#txt .tx.me{background:rgba(11,100,214,.9)} #txt .tx.me b{color:#d6e9ff} body.cine #txt{visibility:hidden}
+@media (orientation:landscape) and (max-height:520px){#txt{bottom:auto;top:calc(104px + env(safe-area-inset-top,0px));left:calc(132px + env(safe-area-inset-left,0px));width:min(250px,34vw)}}
 @media (orientation:landscape) and (max-height:520px){#phone{top:calc(6px + env(safe-area-inset-top,0px))}#phone .ph{width:min(430px,60vw);max-height:calc(100vh - 12px);display:flex;flex-direction:column;box-sizing:border-box;padding:8px 10px}#phone .hd{padding-bottom:6px;margin-bottom:6px}#phone .hd img{width:30px;height:30px}#phone .msgs{overflow-y:auto;min-height:0;flex:1 1 auto}#phone .pick{margin-top:6px;flex:none}#phone .pick img{width:42px;height:42px}}
 #cold{position:fixed;inset:0;z-index:24;display:grid;align-content:end;justify-items:start;padding:0 22px calc(28vh + env(safe-area-inset-bottom,0px));pointer-events:none;font:400 clamp(30px,9vw,44px)/1.05 "Anton",Impact,sans-serif;color:#fff;text-transform:uppercase;text-shadow:3px 4px 0 #111}
 #cold[hidden]{display:none} #cold span{display:block;opacity:0;transform:translateY(10px);transition:.35s} #cold span.on{opacity:1;transform:none} #cold small{font:500 clamp(16px,4.6vw,22px)/1.2 system-ui;text-transform:none;text-shadow:0 2px 6px #000;max-width:300px}
@@ -81,6 +86,7 @@ export function createDave(D) {
   const phone = document.createElement('div'); phone.id = 'phone'; phone.hidden = true; phone.innerHTML = `<div class="ph"><div class="hd"><img src="img/dave.jpg" alt=""><div><b>Dave</b><small>Marc, Aaron, Chris</small></div><button class="skip" hidden>Skip ›</button></div><div class="msgs"></div><div class="pick" hidden>Who's going?<div></div></div></div>`;
   document.body.appendChild(phone);
   const fail = document.createElement('div'); fail.id = 'mfail'; fail.hidden = true; fail.innerHTML = `<div class="c"><b>Mission failed</b><span id="mf-why"></span><span class="dist" id="mf-dist"></span><small id="mf-try"></small><button id="mf-retry">Retry</button></div>`; document.body.appendChild(fail);
+  const feed = document.createElement('div'); feed.id = 'txt'; document.body.appendChild(feed);      /* round 73: texts that arrive while you have the wheel are one small notification above the steering buttons, not the chat window */
   const hurt = document.createElement('div'); hurt.id = 'hurt'; document.body.appendChild(hurt);
   const up = document.createElement('div'); up.id = 'mup'; up.hidden = true; up.innerHTML = '<div class="c"><small>UPGRADE</small><b id="mu-t">Add rocket launcher?</b><p id="mu-p">Marc\'s Jeep gets a roof launcher. It aims itself. Tap FIRE.</p><button id="mu-ok">OK</button></div>'; document.body.appendChild(up);
   const UP = { rockets: false, emp: false, jump: false };          // upgrades for this run (round 32/34): each chapter's is offered after its first failure, there is no "no"
@@ -91,6 +97,14 @@ export function createDave(D) {
   const wait = s => new Promise(r => setTimeout(r, s * 1000));
   const say = (who, text, me) => { const m = document.createElement('div'); m.className = 'm' + (me ? ' me' : ''); m.innerHTML = `<i>${who}</i>${text}`; msgs.appendChild(m); };
   const typing = async (who, s) => { const tok = S.run; const t = document.createElement('div'); t.className = 'typing'; t.textContent = who + ' is typing…'; msgs.appendChild(t); await wait(s); t.remove(); if (tok !== S.run) for (const x of msgs.querySelectorAll('.typing')) x.remove(); };
+  const FEED = { q: [], busy: false, tok: 0 };
+  async function toast(who, text, me) {                  // one at a time, each stays long enough to read (1.9 s + 45 ms a letter), then the next
+    FEED.q.push([who, text, me]); if (FEED.busy) return; FEED.busy = true; const tok = FEED.tok;
+    while (FEED.q.length && tok === FEED.tok) { const [w, t, m] = FEED.q.shift(), id = (env.CHARS.find(c => c.name === w) || { id: 'dave' }).id; feed.innerHTML = `<div class="tx${m ? ' me' : ''}"><img src="img/${id}.jpg" alt=""><div><b>${w}</b>${t}</div></div>`; const el = feed.firstChild;
+      await wait(.04); if (tok !== FEED.tok) return; el.classList.add('on'); if (env.sound) env.sound('text'); await wait(1.9 + t.length * .045); if (tok !== FEED.tok) return; el.classList.remove('on'); await wait(.26); }
+    if (tok === FEED.tok) { feed.innerHTML = ''; FEED.busy = false; }
+  }
+  const toastClear = () => { FEED.tok++; FEED.q.length = 0; FEED.busy = false; feed.innerHTML = ''; };
   const REPLIES = { marc: 'On it Dave. Jeep\'s warmed up 👍', aaron: 'Say less. Tesla\'s already backing out.', chris: 'Bike\'s faster. Be there in 10 🏍️' };
   const hurtFlash = () => { hurt.classList.add('on'); setTimeout(() => hurt.classList.remove('on'), 160); };
 
@@ -173,8 +187,7 @@ export function createDave(D) {
   async function choose(i) {
     const C = env.CHARS[i]; pick.hidden = true; phone.classList.remove('show'); env.cineStop(); await wait(.3); phone.hidden = true;
     if (env.cur !== i) { env.switchTo(i); await wait(2.7); }
-    phone.hidden = false; await wait(.05); phone.classList.add('show'); await typing(C.name, .8); say(C.name, REPLIES[C.id] || 'On my way.', true); await wait(1.6);
-    phone.classList.remove('show'); await wait(.3); phone.hidden = true; S.stage = 'toPublix'; objective('Drive to Publix'); banner('GROCERIES FOR DAVE'); S.mt = 0; S.w0 = env.wrecks;
+    toast(C.name, REPLIES[C.id] || 'On my way.', true); S.stage = 'toPublix'; objective('Drive to Publix'); banner('GROCERIES FOR DAVE'); S.mt = 0; S.w0 = env.wrecks;
   }
 
   // ---------- curbside pickup: pull into the box, a clerk brings the bags out to your car ----------
@@ -249,12 +262,9 @@ export function createDave(D) {
     if (k >= 1 && FAIR) { r.visible = false; CB.t = 0; const bx = -Math.sin(K.th), bz = -Math.cos(K.th), c = S.cpStart = { x: K.x - bx * BK.back - bz * BK.side, z: K.z - bz * BK.back + bx * BK.side, th: K.th - Math.PI / 2 };      /* where backStep leaves the car: in the aisle, facing the way out */ S.cpNear = null; S.cpMid = S.cpLate = false; S.back = { t: 0, x: K.x, z: K.z, th: K.th }; S.stage = 'backout'; objective('Groceries on board'); }      // the car backs out of the stall by itself
     else if (k >= 1) { r.visible = false; CB.t = 0; S.park = null; S.cpNear = null; env.cineStop(); startChase(); twist(); }
   }
-  async function twist() {                                 // Dave reads the receipt
-    msgs.innerHTML = ''; pick.hidden = true; skipBtn.hidden = true; phone.hidden = false; await wait(.05); phone.classList.add('show');
-    const live = () => S.stage === 'chase' && !S.failed;     // a win or a fail in the meantime owns the phone
-    await typing('Dave', .6); if (!live()) return; say('Dave', 'wait… why does the receipt say "COCONUT CREEK PD"'); await wait(.9); if (!live()) return;
-    await typing('Dave', .6); if (!live()) return; say('Dave', 'bro you got the POLICE STATION\'S lunch order 😳'); await wait(2.4); if (!live()) return;
-    phone.classList.remove('show'); await wait(.3); if (live()) phone.hidden = true;
+  async function twist() {                                 // Dave reads the receipt (two notifications; a win or a fail in the meantime clears them)
+    const live = () => S.stage === 'chase' && !S.failed; await wait(.7); if (!live()) return;
+    toast('Dave', 'wait… why does the receipt say "COCONUT CREEK PD"'); toast('Dave', 'bro you got the POLICE STATION\'S lunch order 😳');
   }
   function clearThugs() { if (CB.clerk) CB.clerk.root.visible = false; CB.t = 0; S.park = null; S.back = null; }
 
@@ -629,10 +639,11 @@ export function createDave(D) {
     rocketStep(dt, P, S.heat > DAVE.rocketFrom ? (S.heat - DAVE.rocketFrom) / (1 - DAVE.rocketFrom) : 0); warnStep(P);
     const tg = target(); beacon.visible = !!tg; if (tg) { const k = 1 + Math.sin(performance.now() / 300) * .06; beacon.position.set(tg[0], 0, -tg[1]); beacon.scale.set(S.stage === 'curbside' ? .75 : k, 1, S.stage === 'curbside' ? .75 : k); }
   }
-  function restart() { if (env.launcher) env.launcher.reset(); S.ch = 0; S.cpStart = null; UP.rockets = UP.emp = UP.jump = false; env.jump = false; S.relay = 0; S.cpRelay = null; env.hurtK = 1; env.invuln = false; BAG.visible = false; env.camHold(null); if (env.cur !== 0) { env.relayTo(0, false); for (const ci of [1, 2]) env.placeRide(ci, 5000 + ci * 10, 40, 0); } if (env.music) env.music.level(0); endFinish(false); S.cpNear = null; clearRoadblocks(); if (cops.goal) cops.goal(null); clearThugs(); clearMissiles(); cops.force(0); cops.lock(false); cops.clear(); fail.hidden = true; phone.hidden = true; S.failed = false; S.stage = 'off'; S.checkpoint = null; objective(''); env.heal(); env.resetCar(); start(); }
+  function restart() { if (env.launcher) env.launcher.reset(); toastClear(); S.ch = 0; S.cpStart = null; UP.rockets = UP.emp = UP.jump = false; env.jump = false; S.relay = 0; S.cpRelay = null; env.hurtK = 1; env.invuln = false; BAG.visible = false; env.camHold(null); if (env.cur !== 0) { env.relayTo(0, false); for (const ci of [1, 2]) env.placeRide(ci, 5000 + ci * 10, 40, 0); } if (env.music) env.music.level(0); endFinish(false); S.cpNear = null; clearRoadblocks(); if (cops.goal) cops.goal(null); clearThugs(); clearMissiles(); cops.force(0); cops.lock(false); cops.clear(); fail.hidden = true; phone.hidden = true; S.failed = false; S.stage = 'off'; S.checkpoint = null; objective(''); env.heal(); env.resetCar(); start(); }
   function startChase() { if (env.launcher) { if (UP.rockets && env.cur === 0) env.launcher.deploy(true); else env.launcher.reset(); } roadblocks(); S.stage = 'chase'; S.cops = DAVE.copStart || 1; S.copT = 0; env.invuln = false; S.missT = 2; S.t = 0; S.heat = 0; S.d0 = Math.max(60, dist(S.cpStart ? [S.cpStart.x, S.cpStart.z] : [DAVE.lot[0], DAVE.lot[1]], DAVE.house)); S.checkpoint = 'chase'; env.hurtK = [1, UP.emp ? DAVE.aaronHurtEmp : DAVE.aaronHurt, DAVE.chrisHurt][S.ch]; env.jump = S.ch === 2 && UP.jump; cops.lock(true); cops.force(S.cops); if (cops.goal) { cops.goal(DAVE.house[0], DAVE.house[1]); cops.shut(SHUT, CLOSED); } S.stopSaid = false; S.swatSaid = false; S.swatT = 1; objective(GOAL[S.ch], 'roads closed'); if (FAIR) fairChase(); else { banner('COPS!'); setTimeout(() => { if (S.stage === 'chase' && S.t < 6) banner('ROADS CLOSED'); }, 2000); } }
   const GOAL = ['Get the groceries to Dave', 'Get the ketchup to Dave', 'Get the AC part to Dave'];
   function win() {
+    toastClear();
     if (S.ch < 2 && !FAIR) { nextChapter(); return; }           // round 34: Marc and Aaron make it, and Dave finds a new problem
     if (env.launcher) env.launcher.deploy(false); env.hurtK = 1; env.jump = false; clearRoadblocks(); if (cops.goal) cops.goal(null); S.stage = 'done'; cops.force(0); cops.lock(false); cops.clear(); clearMissiles(); clearThugs(); objective(''); env.addMoney(DAVE.reward);
     const n = tries + 1; tries = 0; saveTries(); try { localStorage.removeItem('gtcc-dave-best'); } catch (e) { /* ok */ } best = 1e9;
@@ -715,7 +726,7 @@ export function createDave(D) {
   res.querySelector('#mr-again').onclick = () => { endFinish(true); restart(); };
   res.querySelector('#mr-free').onclick = () => endFinish(false);
   function failMission(why) {
-    S.failed = true; if (env.launcher) env.launcher.deploy(false); if (cops.goal) cops.goal(null); tries++; saveTries(); cops.force(0); cops.lock(false); clearMissiles(); objective(''); fail.querySelector('#mf-why').textContent = why; fail.querySelector('#mf-try').textContent = `Attempt ${tries}`;
+    S.failed = true; toastClear(); if (env.launcher) env.launcher.deploy(false); if (cops.goal) cops.goal(null); tries++; saveTries(); cops.force(0); cops.lock(false); clearMissiles(); objective(''); fail.querySelector('#mf-why').textContent = why; fail.querySelector('#mf-try').textContent = `Attempt ${tries}`;
     fail.querySelector('#mf-retry').textContent = S.checkpoint === 'chase' && S.cpNear ? 'Retry from checkpoint' : 'Retry'; setTimeout(() => { fail.hidden = false; }, 1600);
     if (env.music) env.music.sting('fail'); const dEl = fail.querySelector('#mf-dist'); dEl.textContent = '';
     if (S.stage === 'chase' && S.lastP) {                  // how far you still had to go, by road, and your closest so far

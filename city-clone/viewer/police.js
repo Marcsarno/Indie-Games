@@ -84,10 +84,12 @@ export function createPolice(G, deps) {
   // sfx/siren_*.wav: loops cut from "Whelen.ogg" (Wikimedia Commons, CC0). sfx/cop_*.mp3: lines made with the open-source Piper speech engine (voices "joe" = CC0 data,
   // "bryce" = public-domain data), megaphone / radio effect baked in. See sfx/CREDITS.md. Until the files are decoded (or if they fail) the old two-tone beep plays.
   const VO = { pull: ['pull1', 'pull2', 'pull3', 'pull4', 'pull6'], warn: ['pull5'], taunt: ['taunt1', 'taunt2'], goods: ['taunt3', 'taunt4'], pit: ['pit1'], box: ['pit2'], block: ['block1'], bust: ['bust1', 'bust2'],
-    spot: ['radio4'], down: ['radio2'], lost: ['radio3'], goal: ['radio1'], jump: ['radio5'] };
+    spot: ['radio4', 'radio6', 'radio7'], down: ['radio2', 'radio11', 'radio12'], lost: ['radio3', 'radio13', 'radio14'], goal: ['radio1', 'radio8'], jump: ['radio5'], up: ['radio9', 'radio10'] };      /* round 73 (user: "how would they know" you are going to Dave's): radio lines are generic pursuit traffic; text and voices in .work/r73/tts.py */
   const TXT = { pull1: 'Police! Pull over!', pull2: 'Pull over! Now!', pull3: 'Driver! Stop the vehicle!', pull4: 'This is the police! Pull over to the side of the road!', pull5: 'Last warning! Pull over!', pull6: 'Stop the car! Right now!',
     taunt1: 'You are not getting away!', taunt2: 'Give it up!', taunt3: 'Pull over and surrender the groceries!', taunt4: 'Step away from the rotisserie chicken!', pit1: 'Going for the PIT!', pit2: 'Box him in!', block1: 'Roadblock ahead! Stop the car!',
-    bust1: 'Hands where I can see them!', bust2: 'Get out of the car! You are under arrest!', radio1: "All units. Suspect is heading for Dave's house.", radio2: 'Unit down! We need backup!', radio3: 'We lost him. All units, fall back.', radio4: 'Suspect in sight. Moving in.', radio5: 'Dispatch, he just jumped the canal!' };
+    bust1: 'Hands where I can see them!', bust2: 'Get out of the car! You are under arrest!', radio1: 'All units, pursuit in progress. Respond code three.', radio2: 'Unit down! We need backup!', radio3: 'We lost him. All units, fall back.', radio4: 'Suspect in sight. Moving in.', radio5: 'Dispatch, he just went airborne!',
+    radio6: 'Dispatch, vehicle failing to yield. Initiating pursuit.', radio7: 'Dispatch, show me in pursuit. Requesting backup.', radio8: 'All units be advised, suspect vehicle is fleeing at high speed.', radio9: 'Dispatch, requesting additional units.', radio10: 'All available units, join the pursuit.',
+    radio11: 'Dispatch, my vehicle is disabled. I am out of the pursuit.', radio12: 'Officer needs assistance. Send another unit.', radio13: 'Dispatch, we have lost visual on the suspect.', radio14: 'Negative contact. Terminating pursuit.' };
   const SFX = { buf: {}, started: false, wail: null, yelp: null, sayT: 3, radioT: 0, last: '', chase: 0 };
   function loadSfx(A) {
     if (SFX.started) return; SFX.started = true; const base = deps.sfx || 'sfx/', names = ['siren_wail.wav', 'siren_yelp.wav']; for (const k in VO) for (const n of VO[k]) names.push('cop_' + n + '.mp3');
@@ -112,7 +114,7 @@ export function createPolice(G, deps) {
   }
   function say(kind, vol = 1, pan = 0, force = false) {      // one line at a time; megaphone lines keep 5-9 s apart, radio lines 10 s
     if (lastP && lastP.onFoot && ['pull', 'warn', 'pit', 'box', 'block', 'taunt', 'goods'].includes(kind)) { if (!VO.foot) { VO.foot = ['bust1']; } kind = 'foot'; }      // phase 2: you are on foot, so no "stop the vehicle" lines
-    const A = audio(); if (!A) return false; const radio = kind === 'spot' || kind === 'down' || kind === 'lost' || kind === 'goal' || kind === 'jump';
+    const A = audio(); if (!A) return false; const radio = kind === 'spot' || kind === 'down' || kind === 'lost' || kind === 'goal' || kind === 'jump' || kind === 'up';
     if (!force && (SFX.sayT > 0 || (radio && SFX.radioT > 0))) return false;
     const list = (VO[kind] || []).filter(n => SFX.buf['cop_' + n] && n !== SFX.last); if (!list.length) return false; const n = list[Math.floor(Math.random() * list.length)], buf = SFX.buf['cop_' + n];
     const src = A.ctx.createBufferSource(); src.buffer = buf; const g = A.ctx.createGain(); g.gain.value = (radio ? .55 : .95) * vol; const pn = A.ctx.createStereoPanner ? A.ctx.createStereoPanner() : null;
@@ -233,7 +235,7 @@ export function createPolice(G, deps) {
     if (W.probation > 0) W.probation -= dt;
     const smart = (W.force > 0 || W.stars >= 2) && !P.auto, psp = Math.hypot(P.vx, P.vz);      /* round 72: on autodrive (P.auto) the police only follow: no tactics, no ramming, no roadblocks, no arrest */        // round 59: the mission's tactics (lead, cut off, pack roles, shove traffic) in free roam too from 2 stars
     W.grace = Math.max(0, (W.grace || 0) - dt); SFX.sayT -= dt; SFX.radioT -= dt; assignT -= dt; if (assignT <= 0) { assignT = .5; assign(P); }
-    if (W.stars > 0 && !hadStars) { SFX.chase = 0; say(W.goal ? 'goal' : 'spot'); } if (!W.stars && hadStars && !W.bustedNow) say('lost', 1, 0, true); hadStars = W.stars; W.bustedNow = false;
+    if (W.stars > 0 && !hadStars) { SFX.chase = 0; say(W.goal ? 'goal' : 'spot'); } else if (W.stars > hadStars && hadStars > 0) say('up'); if (!W.stars && hadStars && !W.bustedNow) say('lost', 1, 0, true); hadStars = W.stars; W.bustedNow = false;
     if (W.stars > 0) { SFX.chase += dt; if (P.air) { airT += dt; if (airT > .5 && airT - dt <= .5) say('jump'); } else airT = 0; }
     flashT += dt; const ph = Math.floor(flashT * 6) % 2;
     // spawn / despawn

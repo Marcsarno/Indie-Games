@@ -1,0 +1,57 @@
+{
+ "radio1": {
+  "voice": "bryce",
+  "text": "All units, pursuit in progress. Respond code three.",
+  "when": "goal"
+ },
+ "radio5": {
+  "voice": "bryce",
+  "text": "Dispatch, he just went airborne!",
+  "when": "jump"
+ },
+ "radio6": {
+  "voice": "joe",
+  "text": "Dispatch, vehicle failing to yield. Initiating pursuit.",
+  "when": "spot"
+ },
+ "radio7": {
+  "voice": "bryce",
+  "text": "Dispatch, show me in pursuit. Requesting backup.",
+  "when": "spot"
+ },
+ "radio8": {
+  "voice": "joe",
+  "text": "All units be advised, suspect vehicle is fleeing at high speed.",
+  "when": "goal"
+ },
+ "radio9": {
+  "voice": "bryce",
+  "text": "Dispatch, requesting additional units.",
+  "when": "up"
+ },
+ "radio10": {
+  "voice": "joe",
+  "text": "All available units, join the pursuit.",
+  "when": "up"
+ },
+ "radio11": {
+  "voice": "bryce",
+  "text": "Dispatch, my vehicle is disabled. I am out of the pursuit.",
+  "when": "down"
+ },
+ "radio12": {
+  "voice": "joe",
+  "text": "Officer needs assistance. Send another unit.",
+  "when": "down"
+ },
+ "radio13": {
+  "voice": "joe",
+  "text": "Dispatch, we have lost visual on the suspect.",
+  "when": "lost"
+ },
+ "radio14": {
+  "voice": "bryce",
+  "text": "Negative contact. Terminating pursuit.",
+  "when": "lost"
+ }
+}

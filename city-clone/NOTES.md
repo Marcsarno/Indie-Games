@@ -1,6 +1,6 @@
 # City-clone notes: "Grand Theft Coconut Creek" (GTCC)
 
-Last updated 2026-12-02. **Start here.** `HANDOFF.md` is only the original brief (pixel-art plan, now superseded).
+Last updated 2026-12-03. **Start here.** `HANDOFF.md` is only the original brief (pixel-art plan, now superseded).
 
 ## What this is
 A top-down open-city crime game for portrait phones in the browser, set in Coconut Creek, Florida. Real 3D (Three.js) with every model made by Python scripts in headless Blender.
@@ -21,7 +21,31 @@ Tune panel for the car handling. Controls are touch (stick/pads) with keyboard f
 5. Test in headless Chromium with Playwright (software GL): load `?`/`#chinatown`, `window.__city.setManual(true)`, `tick(dt, draw=false)` for logic tests (drawing each frame is ~1 s), `step(dt)` = physics only. Scripted tests live only in the session scratchpad; rewrite from the hooks.
 6. Show the user before/after or concept-vs-ours sheets and animated GIFs captured with the stepped sim; commit and push to `main` after each round.
 
-## ROUND 72 BUILT (user: "From the very start. Give the jeep rockets. But have them come out of the roof in an animation, transformer style. Add emp to the Tesla. Also add autodrive, that perfectly drives the mission and avoids all police. Add jump to the bike. Also, do a giant optimization research pass")  READ FIRST after a compact
+## ROUND 73 BUILT (user sent a `?perf` screenshot: 60 fps, res 2.00, 459 draws in a 4-star chase. "I think it ran good and played good. Don't do the optimizations. Check the missions. Check the way the game presents the texts from Dave. I don't like how they block the driving ... Clean up all that. Maybe improve the walking animations. Also, I don't like how the police say out loud he is going to Dave's house. How would they know. Make it more generic and realistic")  READ FIRST after a compact
+
+THE USER PLAYS IN PORTRAIT, SOUND ON. PERFORMANCE IS FINE ON THEIR PHONE: do not start the PERF.md plan unless they report slowness. Nobody has play-tested this round on a phone.
+
+**Texts and messages no longer cover the road** (portrait rules in index.html `@media (orientation: portrait)`, dave.js, jobs.js; landscape keeps the old layout):
+- Dave's texts while you have the wheel (the reply after the pick, the two "receipt" texts at the start of the chase) are ONE small dark notification above the steering arrows (`#txt`, `toast(who, text, me)` in dave.js: a queue, each shows 1.9 s + 45 ms a letter, a two-note ding `sound('text')`, cleared on win / fail / restart). The white chat window (`#phone`) is now only for the cinematic moments: the intro and the delivery.
+- Banners (`#banner`): 26 px on one line at 214 px from the top (was 52 px across the car at 38 %). Police captions (`#copline`) 14 px in the same band, moved down while a banner shows (`body.bn`). The area name (`#place`) hides while either shows (`body.bn`, `body.cl`).
+- The objective box (`#mission`) and the job box (`#jobchip`) share one look and one place: left of the map, never across it (they both lay over the map; the cause was `max-width` without `box-sizing`).
+- Portraits (`#chars`) sit between the Jobs button and the stars at 38 px (they touched both on a 393 pt phone; this closes that old open item).
+- Test + pictures: `.work/dave73.js <tag>` (the whole Dave mission in real time), `.work/jobs73.js <tag>` (job list, card, boxes); sheets `.work/r73/texts_ab.jpg`, `jobs_ab.jpg`.
+
+**Police radio** (police.js `VO` / `TXT`; voices `.work/r73/tts.py` + `tts.sh`, Piper joe / bryce with the round-59 radio effect): nothing mentions Dave or the canal. 14 radio clips: start of a chase (`spot`: "vehicle failing to yield. Initiating pursuit" ...), mission chase (`goal`: "All units, pursuit in progress. Respond code three" ...), NEW `up` when the stars rise ("requesting additional units"), `down` ("my vehicle is disabled. I am out of the pursuit"), `lost` ("we have lost visual on the suspect"), `jump` ("he just went airborne").
+The megaphone grocery jokes ("surrender the groceries") were left: the user did not object and it is their lunch order. I CANNOT LISTEN: the new clips are unheard.
+
+**From the user's screenshot** (both with before/after pictures):
+- Camera: a garden wall close behind the car hid everything but the roof. `colliders[].wall` (low, not a circle, r > 3); in the low-camera block the code walks back from the car's tail to the camera, and if a wall is there tilts up until the bottom of the tail shows over a 2 m wall (`upd.camW`, up to +40 degrees, eases back). `.work/wall73.js`, `r73/wall_ab.jpg`. A crash it caused during a character switch (no car for a moment) was caught by `jobs66.js` and fixed.
+- Damage smoke was a 5 m grey pillar up the middle of the screen with the low camera: now about a car's height above the roof, thinner and fainter (`.work/smoke73.js`, `r73/smoke_ab.jpg`).
+
+**Walk and run** (`blender/scripts/character.py` `_gait`, replaces the one-sine-per-limb `_walk`; re-exported `viewer/character.glb`): heel strike with toes up, a give at the knee, push-off, the knee folds on the swing; hips shift over the standing leg and turn with the stride, shoulders turn the other way, elbows bend on the forward swing; the run leans in, kicks the heel up and carries the arms bent (they used to stick straight out). Same stride length and clip lengths, so nothing in the game's speeds changed. `.work/walk73.js <tag>` + `walk73_sheet.py`, `r73/walk_ab.jpg`.
+Blender could export but NOT render in this session (libEGL missing; `bash blender/setup.sh` installs it), so the strips are shot in the game.
+
+Regression on the final code: `jobs66.js` (jobs 2 to 10), `dave65.js`, `hot65.js`, `gar1.js`, `rob1.js`, `cop.js cc 3 12`, `auto72.js home`.
+Still waiting on the user: three Suno MP3s (`viewer/music/marc.mp3`, `aaron.mp3`, `chris.mp3`).
+
+## ROUND 72 BUILT (user: "From the very start. Give the jeep rockets. But have them come out of the roof in an animation, transformer style. Add emp to the Tesla. Also add autodrive, that perfectly drives the mission and avoids all police. Add jump to the bike. Also, do a giant optimization research pass")
 
 THE USER PLAYS IN PORTRAIT, SOUND ON. Nobody has play-tested any of this on a phone yet.
 

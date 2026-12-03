@@ -140,6 +140,15 @@ body.cine #b-fire, body.cine #reticle, body.cine #b-jump { visibility: hidden; }
 #mission { margin-top: 44px; left: max(16px, env(safe-area-inset-left, 0px)) !important; transform: none !important; max-width: calc(100% - 150px); flex-wrap: wrap; row-gap: 2px; }
 #place { position: fixed; z-index: 3; left: max(16px, env(safe-area-inset-left, 0px)); top: calc(178px + env(safe-area-inset-top, 0px)); max-width: calc(100% - 170px); pointer-events: none; opacity: 0; transition: opacity .5s; text-shadow: 0 2px 6px rgba(0, 0, 0, .85); color: #fff; }
 #place.show { opacity: 1; } #place b { display: block; font: 700 22px/1.05 var(--display); letter-spacing: .06em; text-transform: uppercase; } #place span { display: block; margin-top: 3px; font: 600 15px/1.2 var(--display); letter-spacing: .05em; color: #ffd27f; }
+/* round 73 (user: the mission texts "block the driving"): on an upright phone the callouts sit in one band under the map, above the horizon, one line each and half the old size; the objective stays left of the map; the area name gives way to them */
+@media (orientation: portrait) {
+  #banner { top: calc(214px + env(safe-area-inset-top, 0px)); left: 10px; right: 10px; font-size: clamp(20px, 6.6vw, 34px); line-height: 1.08; letter-spacing: .07em; text-wrap: balance; }
+  #copline, body.jobon #copline { top: calc(216px + env(safe-area-inset-top, 0px)); font-size: 14px; } body.bn #copline, body.bn.jobon #copline { top: calc(248px + env(safe-area-inset-top, 0px)); }
+  body.bn #place, body.cl #place { opacity: 0; }
+  #chars { left: calc(max(16px, env(safe-area-inset-left, 0px)) + 110px); transform: none; gap: 6px; } #chars button { width: 38px; height: 38px; }      /* between the Jobs button and the stars on a 393 pt wide phone (they used to touch both) */
+  #place { top: calc(196px + env(safe-area-inset-top, 0px)); }
+  #mission { box-sizing: border-box; max-width: calc(100% - 152px); display: block; white-space: normal; padding: 6px 10px 7px; font-size: 13px; line-height: 1.25; } #mission b { display: block; font-size: 10.5px; letter-spacing: .12em; } #mission span { display: inline; } #mission em { display: inline; margin-left: 6px; color: #9fe8b0; }
+}
 #mission b { color: #ffd23f; font-weight: 700; text-transform: uppercase; } #mission em { font-style: normal; font-variant-numeric: tabular-nums; } #mission em.hot { color: #ff5a4a; }
 .mbtn { all: unset; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; pointer-events: auto; cursor: pointer; width: 46px; height: 46px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); display: grid; align-content: center; justify-items: center; gap: 5px; }
 .mbtn i { display: block; width: 20px; height: 2px; background: var(--paper); border-radius: 1px; }
@@ -685,7 +694,7 @@ function polyBox(cx, cy, w, d, rzDeg) {          // Blender box (centre x,y; siz
 }
 const polyCircle = (cx, cy, r) => Array.from({ length: 8 }, (_, k) => [cx + r * Math.cos((k + .5) * Math.PI / 4), -cy + r * Math.sin((k + .5) * Math.PI / 4)]);
 const cen = P => { let x = 0, z = 0; for (const p of P) { x += p[0]; z += p[1]; } return [x / P.length, z / P.length]; };
-const colliders = colList.filter(c => !c.car).map(c => { const soft = c.soft || null, poly = c.t === 'box' ? polyBox(c.x, c.y, c.w, c.d, c.rz) : c.t === 'poly' ? c.pts.map(p => [p[0], -p[1]]) : polyCircle(c.x, c.y, c.r); const [cx, cz] = cen(poly); let r = 0; for (const p of poly) r = Math.max(r, Math.hypot(p[0] - cx, p[1] - cz)); return { poly, cx, cz, r, vx: 0, vz: 0, soft, low: !!c.low, big: c.t !== 'circle' && !c.low && !c.soft && r > 4 }; });     // round 52: low = walls / fountain a ramp jump clears
+const colliders = colList.filter(c => !c.car).map(c => { const soft = c.soft || null, poly = c.t === 'box' ? polyBox(c.x, c.y, c.w, c.d, c.rz) : c.t === 'poly' ? c.pts.map(p => [p[0], -p[1]]) : polyCircle(c.x, c.y, c.r); const [cx, cz] = cen(poly); let r = 0; for (const p of poly) r = Math.max(r, Math.hypot(p[0] - cx, p[1] - cz)); return { poly, cx, cz, r, vx: 0, vz: 0, soft, low: !!c.low, big: c.t !== 'circle' && !c.low && !c.soft && r > 4, wall: c.t !== 'circle' && !!c.low && r > 3 }; });     // round 52: low = walls / fountain a ramp jump clears
 const BRK_V = [];
 const BRKS = initBreakables(THREE, scene, world.breakables || [], b2t, { cull: im => instances.push(im), onHit: (k, sp, v) => { crashSound(k === 'crackwall' ? 16 : k === 'fence' || k === 'corral' || k === 'arm' ? 3 + sp * .15 : 1.5 + sp * .06); if (k === 'crackwall' && v === drive) wallMoment(v); },
   addCollider: (x, z, th, len, t) => { const ux = Math.cos(th), uz = -Math.sin(th), nx = -uz, nz = ux, h = len / 2, w = t / 2; const poly = [[x - ux * h - nx * w, z - uz * h - nz * w], [x + ux * h - nx * w, z + uz * h - nz * w], [x + ux * h + nx * w, z + uz * h + nz * w], [x - ux * h + nx * w, z - uz * h + nz * w]];
@@ -729,7 +738,7 @@ const DENV = {                                     // what the Dave mission read
   setBlocks: (cars, shut) => { BLK.cars = cars; BLK.shut = new Set(shut); ROUTE.t = 0; }, switchTo: i => switchTo(i, true), cine: (sh, loop) => cine(sh, loop), cineStop: () => cineStop(), get cineOn() { return !!CINE.shots; }, addMoney: v => { game.money += v; }, heal: () => { game.hp = 100; }, resetCar: (x, z, th) => resetCar(x, z, th),
   invuln: false, hurtK: 1, jump: false, inWater: (x, z) => inWater(x, z), get air() { return !!(drive && drive.air > 0); },
   hurt: (amt, dx, dz) => { if (DENV.invuln) return; amt *= DENV.hurtK * (hmode === 'driving' ? GARX.armor : 1); game.hp = Math.max(0, game.hp - amt); rig.shake = Math.min(1, rig.shake + .35); if (hmode === 'foot') { foot.lx += dx * 6; foot.lz += dz * 6; } },
-  sound: (k, pan) => { if (k === 'crash') crashSound(12); else if (k === 'whoosh') whooshSound(pan || 0); else if (k === 'scratch') scratchSound(); else if (k === 'zap') zapSound(); else if (k === 'boom') boomSound(); },
+  sound: (k, pan) => { if (k === 'crash') crashSound(12); else if (k === 'whoosh') whooshSound(pan || 0); else if (k === 'scratch') scratchSound(); else if (k === 'zap') zapSound(); else if (k === 'boom') boomSound(); else if (k === 'text') textSound(); },
   get W() { return innerWidth; }, get H() { return innerHeight; },
   get coldOpen() { return false; },            // phase 1 (user: "Remove the cold open"): gone on every map; the title toggle is hidden          // round 49: the new map skips the cold open (user), straight to Dave's texts
   placeRide: (ci, x, z, th) => { const C = CHARS[ci]; stopRoam(C); const v = vehs[C.ride]; if (!v) return; removeCarCollider(v); Object.assign(v, { x, z, th, vx: 0, vz: 0, w: 0, mode: 'parked' }); placeOnGround(v.car.group, x, z, th); v.car.group.visible = true; v.car.setDamage(0); clearMarks(v.car); setCarCollider(v); },
@@ -832,11 +841,11 @@ function carDamage(dt) {
     dmgShown = { v, s };
   }
   { const fx = dmgParts(v), L = v.car.dims[0], sp = Math.hypot(v.vx, v.vz), col = [0, 0xf2f2f2, 0xa0a0a0, 0x505050, 0x121212][s], al = [0, .45, .6, .75, .9][s], big = [0, .9, 1.4, 1.9, 2.5][s];
-    for (const q of fx.smoke) { q.visible = s >= 1; if (s < 1) continue; const ph = q.userData.ph = (q.userData.ph + dt * (.55 + s * .12)) % 1; q.position.set((ph - .5) * .3, 1.2 + ph * (2.6 + s * .5), -L * .34 + ph * (1.2 + sp * .16)); q.scale.setScalar(big * (.5 + ph * 1.1)); q.material.color.setHex(col); q.material.opacity = Math.sin(Math.PI * ph) * al; }
+    for (const q of fx.smoke) { q.visible = s >= 1; if (s < 1) continue; const ph = q.userData.ph = (q.userData.ph + dt * (.55 + s * .12)) % 1; q.position.set((ph - .5) * .3, 1.2 + ph * (1.1 + s * .42), -L * .34 + ph * (1.2 + sp * .16)); q.scale.setScalar(big * (.36 + ph * .62)); q.material.color.setHex(col); q.material.opacity = Math.sin(Math.PI * ph) * al * (s >= 3 ? .85 : .7); }      /* round 73 (user's screenshot): with the low camera the old 5 m column was a grey pillar up the middle of the screen; it now stays about a car's height above the roof, thinner and fainter */
     for (const q of fx.fire) { q.visible = s === 4; if (s !== 4) continue; const k = .7 + Math.random() * .6; q.position.set((Math.random() - .5) * .7, 1.15 + Math.random() * .3, -L * .34 + (Math.random() - .5) * .5); q.scale.setScalar(1.3 * k); q.material.opacity = .55 + Math.random() * .4; } }
   if (s < 1) return; dsmokeT -= dt; if (dsmokeT > 0) return; dsmokeT = [0, .55, .2, .1, .06][s];
   const L = v.car.dims[0], x = v.x - Math.sin(v.th) * L * .36, z = v.z - Math.cos(v.th) * L * .36, sp = Math.hypot(v.vx, v.vz);
-  puff(x + (Math.random() - .5) * .5, 1.2, z + (Math.random() - .5) * .5, [0, .55, .95, 1.3, 1.6][s], [0, 0xf0f0f0, 0x9a9a9a, 0x4a4a4a, 0x151515][s], 1.2 + s * .2, 1.7, 1.2);      // smoke from the first step on: white wisps -> grey -> dark -> thick black
+  puff(x + (Math.random() - .5) * .5, 1.2, z + (Math.random() - .5) * .5, [0, .35, .55, .8, 1.05][s], [0, 0xf0f0f0, 0x9a9a9a, 0x4a4a4a, 0x151515][s], .75 + s * .12, 1.05, .9);      // smoke from the first step on: white wisps -> grey -> dark -> thick black
   if (s === 4) { for (let k = 0; k < 2; k++) puff(x + (Math.random() - .5) * .9, .95, z + (Math.random() - .5) * .9, .9, Math.random() < .5 ? 0xff7a1a : 0xffc23a, .25, 1.6, 2.8, true); if (sp > 5 && Math.random() < .6) debris(v.x + Math.sin(v.th) * L * .3, .15, v.z + Math.cos(v.th) * L * .3, -v.vx * .2, -v.vz * .2, 4, '#ffd24a', 3, 2, .35); }
   else if (s === 3 && sp > 8 && Math.random() < .35) debris(v.x + Math.sin(v.th) * L * .3, .15, v.z + Math.cos(v.th) * L * .3, -v.vx * .2, -v.vz * .2, 2, '#ffd24a', 3, 2, .3);
 }
@@ -1058,7 +1067,7 @@ let hoodT = 0;
 function hoodSmoke(dt) {                                  // low health in the mission: smoke from the hood (grey under 40, black and faster under 20)
   if (!drive || hmode !== 'driving' || !missions || !missions.active || game.hp > 40) return; hoodT -= dt; if (hoodT > 0) return; hoodT = game.hp < 20 ? .12 : .28;
   const L = drive.car.dims[0], x = drive.x - Math.sin(drive.th) * L * .35, z = drive.z - Math.cos(drive.th) * L * .35;
-  puff(x + (Math.random() - .5) * .4, 1.2, z + (Math.random() - .5) * .4, .6, game.hp < 20 ? 0x2a2a2a : 0x9a9a9a, 1.1, 1.4, 1.1);
+  puff(x + (Math.random() - .5) * .4, 1.2, z + (Math.random() - .5) * .4, .42, game.hp < 20 ? 0x2a2a2a : 0x9a9a9a, .8, 1.0, .9);
 }
 const SK = 700, skid = new THREE.InstancedMesh(new THREE.PlaneGeometry(.22, .7), new THREE.MeshBasicMaterial({ color: 0x08080b, transparent: true, opacity: .55, depthWrite: false }), SK);
 skid.frustumCulled = false; scene.add(skid); const dummy = new THREE.Object3D(); dummy.rotation.order = 'YXZ'; dummy.position.set(0, -100, 0); dummy.updateMatrix(); for (let i = 0; i < SK; i++) skid.setMatrixAt(i, dummy.matrix);
@@ -1110,6 +1119,10 @@ function boomSound() {                             // a rocket blast: a deep thu
 function servoSound() {                            // the launcher rising out of the roof
   if (!audio || muted) return; const { ctx, master } = audio, t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain(), f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900;
   o.type = 'sawtooth'; o.frequency.setValueAtTime(110, t); o.frequency.linearRampToValueAtTime(240, t + .8); o.connect(f); f.connect(g); g.connect(master); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.06, t + .05); g.gain.setValueAtTime(.06, t + .75); g.gain.exponentialRampToValueAtTime(.001, t + .95); o.start(t); o.stop(t + 1);
+}
+function textSound() {                             // a text message arriving: two soft notes
+  if (!audio || muted) return; const { ctx, master } = audio, t = ctx.currentTime;
+  for (const [t0, f] of [[0, 1175], [.11, 1568]]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.value = f; o.connect(g); g.connect(master); g.gain.setValueAtTime(.0001, t + t0); g.gain.exponentialRampToValueAtTime(.07, t + t0 + .012); g.gain.exponentialRampToValueAtTime(.0005, t + t0 + .22); o.start(t + t0); o.stop(t + t0 + .25); }
 }
 function scratchSound() {                          // a record scratch for the cold open freeze-frame
   if (!audio || muted) return; const { ctx, master, nb } = audio, t = ctx.currentTime;
@@ -1428,8 +1441,8 @@ function parkVehicle(v) { v.vx = v.vz = v.w = 0; v.mode = 'parked'; setCarCollid
 for (const v of Object.values(vehs)) if (!trafficNames.has(v.name) && v !== drive) setCarCollider(v);
 let bannerT = 0;
 let copLineT = 0;
-function copLine(text, radio) { const b = $('copline'); if (!b || !text) return; b.innerHTML = '<b>' + (radio ? 'RADIO' : 'POLICE') + '</b>'; b.appendChild(document.createTextNode(text)); b.classList.toggle('radio', !!radio); b.classList.add('show'); clearTimeout(copLineT); copLineT = setTimeout(() => b.classList.remove('show'), 2600); }      // round 59: what the cop just shouted, as a caption
-function banner(txt) { const b = $('banner'); b.textContent = txt; b.classList.add('show'); clearTimeout(bannerT); bannerT = setTimeout(() => b.classList.remove('show'), 1800); }
+function copLine(text, radio) { const b = $('copline'); if (!b || !text) return; b.innerHTML = '<b>' + (radio ? 'RADIO' : 'POLICE') + '</b>'; b.appendChild(document.createTextNode(text)); b.classList.toggle('radio', !!radio); b.classList.add('show'); document.body.classList.add('cl'); clearTimeout(copLineT); copLineT = setTimeout(() => { b.classList.remove('show'); document.body.classList.remove('cl'); }, 2600); }      // round 59: what the cop just shouted, as a caption
+function banner(txt) { const b = $('banner'); b.textContent = txt; b.classList.add('show'); document.body.classList.add('bn'); clearTimeout(bannerT); bannerT = setTimeout(() => { b.classList.remove('show'); document.body.classList.remove('bn'); }, 1800); }
 function showStars(W) { const st = $('stars'); st.querySelectorAll('i').forEach((el, k) => el.classList.toggle('on', k < W.stars)); st.classList.toggle('flash', W.probation > 0 || !!W.losing); }
 function busted() { if (missions && missions.intercept && missions.intercept('busted')) return; if (rob) rob.lost(); game.money = Math.max(0, Math.round(game.money * .9)); respawn('busted'); }
 const PX2M = p => [(p[0] - 690) * .43, (p[1] - 545) * .43];     // reference-map pixel -> three (x, z)
@@ -2172,10 +2185,17 @@ function update(dt, draw = true) {
   if (upd.drvK > .05) {                           /* round 65: a building between the low camera and the car (backing out beside a shop, hugging a wall): the camera comes in closer and a little higher, like a chase camera does, until it is clear */
     const pl = rad(DCAM.pitch), hd = Math.cos(pl) * DCAM.dist * (1 + upd.speedZoom), sx = Math.sin(rig.yaw), sz = Math.cos(rig.yaw); let fh = 0;
     for (let f = .3; f < 1.01 && !fh; f += .1) { const x = rig.tx + sx * hd * f, z = rig.tz + sz * hd * f; for (const B of nearCols(x, z, 3)) if (B.big && !B.water && Math.abs(B.cx - x) < B.r + 1 && Math.abs(B.cz - z) < B.r + 1 && sat(heroPoly(x, z, .8), B.poly)) { fh = f; break; } }
+    /* round 73 (user's screenshot: the Jeep hidden behind a garden wall): a wall close behind the car hides it from a low camera. Walk back from the car's tail to where the camera would be;
+       if a wall is there, find the pitch at which the camera sees the bottom of the tail over a 2 m wall, and tilt up to it (up to 40 degrees more: nearly the old top-down view), then ease back when clear */
+    if (!drive) { upd.camWw = 0; upd.camW = (upd.camW || 0) * Math.max(0, 1 - dt * 2); } else { const half = drive.car.dims[0] / 2, aC = (drive.x - rig.tx) * sx + (drive.z - rig.tz) * sz, D = DCAM.dist; let gap = 0, need = 0;
+      for (let g = half + .3; g < hd - aC + 1 && !gap; g += .7) { const x = drive.x + sx * g, z = drive.z + sz * g; for (const B of nearCols(x, z, 2)) if (B.wall && Math.abs(B.cx - x) < B.r + 1 && Math.abs(B.cz - z) < B.r + 1 && sat(heroPoly(x, z, .5), B.poly)) { gap = g - half; break; } }
+      if (gap) for (let pd = DCAM.pitch; pd <= DCAM.pitch + 40; pd += 2) { need = pd - DCAM.pitch; const pr = rad(pd), back = D * Math.cos(pr) - aC - half, hC = D * Math.sin(pr); if (back <= gap - .4 || .5 + (hC - .5) * gap / back >= 2.1) break; }
+      if (need > (upd.camWw || 0)) { upd.camWw = need; upd.camWt = .6; } else if ((upd.camWt = Math.max(0, (upd.camWt || 0) - dt)) <= 0) upd.camWw = need;
+      upd.camW = (upd.camW || 0) + (upd.camWw - (upd.camW || 0)) * Math.min(1, dt * (upd.camWw > (upd.camW || 0) ? 5 : 1.8)); }
     const want = fh ? Math.max(.35, fh - .12) : 1; if (want < (upd.camSw ?? 1)) { upd.camSw = want; upd.camSt = .45; } else if ((upd.camSt = Math.max(0, (upd.camSt || 0) - dt)) <= 0) upd.camSw = want;
     upd.camS = (upd.camS ?? 1) + (upd.camSw - (upd.camS ?? 1)) * Math.min(1, dt * (upd.camSw < (upd.camS ?? 1) ? 7 : 2.2));
-  } else { upd.camS = 1; upd.camSw = 1; }
-  const dK = upd.drvK, pDeg = (rig.pitch - (CCW && rig.mode === 'drive' && playView && !CINE.shots && !SW.on ? 7 : 0)) * (1 - dK) + (DCAM.pitch + (1 - upd.camS) * 30) * dK, dBase = rig.dist * (1 - dK) + DCAM.dist * upd.camS * dK;
+  } else { upd.camS = 1; upd.camSw = 1; upd.camW = 0; upd.camWw = 0; }
+  const dK = upd.drvK, pDeg = (rig.pitch - (CCW && rig.mode === 'drive' && playView && !CINE.shots && !SW.on ? 7 : 0)) * (1 - dK) + Math.min(58, DCAM.pitch + (1 - upd.camS) * 30 + (upd.camW || 0)) * dK, dBase = rig.dist * (1 - dK) + DCAM.dist * upd.camS * dK;
   const AK = (() => { if (!((camera.aspect > 1 || upd.drvK > .5) && hmode === 'driving' && drive)) return 1; const pr = rad(pDeg), hf = rad(camera.fov / 2), maxA = dBase * (Math.cos(pr) - Math.sin(pr) / Math.tan(pr + hf * .5)); return Math.min(1, maxA / ((CCW ? 16 : 0) + Math.hypot(fvx, fvz) * la + .01)); })(); la *= AK;      // round 63: a sideways phone sees much less road below the middle of the screen, so the look-ahead is cut until the car sits about three quarters of the way down (it used to slide off the bottom at speed)
   const CAM_AHEAD = (CCW && hmode === 'driving' && drive ? 16 : 0) * AK;         // round 44 (user: on the new map the camera doesn't show enough of where you're going): aim 16 m ahead of the car
   if (CAM_AHEAD) { fx += -Math.sin(drive.th) * CAM_AHEAD; fz += -Math.cos(drive.th) * CAM_AHEAD; }

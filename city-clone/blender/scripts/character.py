@@ -53,18 +53,29 @@ def make_character(name="ped", jacket="#3f6b3a", pants="#26303f", skin="#d9a577"
     return root
 
 # ---- poses: t in [0,1) -> {joint: (rx, ry, rz)} and pelvis height offset -------------------------------------------------
-def _walk(t, amp=1.0, flex=1.0, bob=.025, lean=.0, arm=.5):
-    p = 2 * math.pi * t; sw = lambda ph: math.sin(ph)
-    pose = {}
+def _gait(t, run=False):
+    """Round 73 (user: "maybe improve the walking animations"; the old cycle was one sine wave per limb). Each leg runs the real phases of a step:
+    heel strike with the knee nearly straight and the toes up, a small give at the knee as it takes the weight, flat foot under the body, push-off with the heel up,
+    then the knee folds as the leg swings through. The hips shift over the standing leg, drop a little on the swinging side and turn with the stride; the shoulders turn the other way,
+    the elbows bend more on the forward swing, the head stays level. The run leans in, kicks the heel up behind and carries the arms bent.
+    ph = 0 is the leg passing under the body on its way forward; ph = pi/2 heel strike; ph = 3pi/2 push-off. Positive x on a hanging limb = forward."""
+    p = 2 * math.pi * t; pose = {}; c3 = lambda a: max(0.0, math.cos(a))
+    TH0, TH, K0, KS, KSW, KL, KLW, AA = (.22, .78, .15, 1.9, .75, .35, .3, .85) if run else (.10, .48, .06, 1.0, .55, .18, .8, .42)
     for side, ph in (("L", p), ("R", p + math.pi)):
-        pose["leg" + side] = (amp * .55 * sw(ph), 0, 0)
-        pose["shin" + side] = (-flex * .9 * max(0, math.cos(ph)) - .05, 0, 0)
-        pose["arm" + side] = (-amp * arm * sw(ph), 0, 0); pose["fore" + side] = (.25 + (.35 * amp if arm > .6 else .0), 0, 0)
-    pose["pelvis"] = (-lean * .5, 0, .10 * amp * math.sin(p)); pose["torso"] = (-lean * .5, 0, -.14 * amp * math.sin(p)); pose["head"] = (lean * .4, 0, .05 * amp * math.sin(p))   # forward lean = NEGATIVE x
-    return pose, bob * amp * math.cos(2 * p)
+        pose["leg" + side] = (TH0 + TH * math.sin(ph), 0, 0)
+        pose["shin" + side] = (-(K0 + KS * c3(ph + KSW) ** (1.2 if run else 1.4) + KL * c3(ph - math.pi / 2 - KLW) ** 3), 0, 0)
+        a = -AA * math.sin(ph); a *= 1.1 if a > 0 else .85                       # the arm goes back as its own leg goes forward; a little more reach in front than behind
+        pose["arm" + side] = (a + (.05 if run else .03), 0, (-.06 if side == "L" else .06) if not run else 0)
+        pose["fore" + side] = ((1.35 + .35 * a / AA) if run else (.2 + .34 * max(0.0, a / AA)), 0, 0)
+    yaw = (-.16 if run else -.12) * math.sin(p)                                   # the hip on the side of the forward leg leads
+    roll = (-.03 if run else -.05) * math.cos(p)                                  # the hip of the swinging leg drops
+    lp, lt = (-.10, -.18) if run else (-.01, -.045)                               # forward lean = NEGATIVE x
+    pose["pelvis"] = (lp, roll, yaw); pose["torso"] = (lt + .012 * math.cos(2 * p), -roll * .9, -2 * yaw); pose["head"] = (-(lp + lt) * .7, 0, yaw)
+    dz = (-.02 - .045 * math.cos(2 * p)) if run else (-.05 * (1 - math.cos(2 * p)) / 2)      # walk: lowest with both feet down; run: highest in the air between steps
+    return pose, ((.012 if run else .03) * math.cos(p), 0, dz)                    # and the hips move over the standing leg
 
-def walk(t): return _walk(t)
-def run(t): return _walk(t, amp=1.5, flex=1.5, bob=.04, lean=.22, arm=.9)
+def walk(t): return _gait(t)
+def run(t): return _gait(t, True)
 def idle(t):
     s = math.sin(2 * math.pi * t)
     return {"torso": (.015 * s, 0, 0), "head": (-.01 * s, .0, .03 * math.sin(2 * math.pi * t * 2)), "armL": (.03 * s, 0, .05), "armR": (-.03 * s, 0, -.05), "foreL": (.15, 0, 0), "foreR": (.15, 0, 0)}, .004 * s

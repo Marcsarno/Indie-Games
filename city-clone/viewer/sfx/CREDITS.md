@@ -7,6 +7,7 @@
   https://github.com/OHF-Voice/piper1-gpl / rhasspy/piper-voices). Voices: `en_US-joe-medium` (training data licence CC0)
   and `en_US-bryce-medium` (training data: public domain). Megaphone / radio effect added with ffmpeg.
   The lines and which voice says which are in `city-clone/.work/r59/lines.json`.
+  Round 73: the radio lines were rewritten as generic pursuit traffic (`cop_radio1`, `5` to `14`); text, voices and the ffmpeg effect are in `city-clone/.work/r73/tts.py` and `tts.sh`.
 
 - `engine_car.wav`: **"Car Engine Loop 96kHz, 4s"** posted by qubodup on OpenGameArt.org
   (https://opengameart.org/content/car-engine-loop-96khz-4s), a recorded car engine processed into a 4 s loop for the game Trigger.
