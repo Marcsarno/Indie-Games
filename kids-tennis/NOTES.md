@@ -1,6 +1,7 @@
 # Kids Tennis (working title)
 
-A one-thumb, swipe-to-aim tennis game for ages 5-10. Godot 4.7.2, Compatibility renderer,
+A one-thumb, swipe-to-aim tennis game for ages 5-10, made first for an 8-year-old (the
+user's correction of the plan's age 5, Dec 4, 2026). Godot 4.7.2, Compatibility renderer,
 single-threaded web export, played in iPhone Safari. The full design is in `docs/PHASE1.md`
 (concept, physics, characters, art pipeline) and `docs/PHASE2.md` (build plan, milestones,
 test plan). `docs/Concept Art.png` is the visual target.
@@ -28,6 +29,12 @@ swings, a racket-up idle, blinking, thicker limbs; a floating joystick; a balanc
 simulation, which led to a gentler ladder; then, at the user's next request, a lower
 camera (45 degrees instead of 60). See "Second round" below. Before and after
 pictures are in `docs/shots/`.
+
+Third round the same day ("The game is for an 8 year old, not 5. I like the ideas, but I
+do want the characters slightly smaller, and I do want the courts, net to be more
+detailed. I like your other ideas. Let's do it"): smaller characters, a detailed net, more
+detailed court surfaces, and a camera that slides sideways with the player. See "Third
+round" below.
 
 What is playable now:
 
@@ -255,7 +262,8 @@ fraction), `move=auto|tap|stick`, `rung=0..8` (ladder step), `fumble=1`, `assist
 `debug=1`, `p1=` and `p2=` (any id in `Game.CHARACTERS`), `speed=<time scale>`,
 `viewer=<ids>` with `clip=`, `t=`, `yaw=`, `pitch=`, `dist=`, `eyes=`; `unlock=1` (every character),
 `laps=N`, `fault=1` (serves fault), `practice=1` (play the practice rally), `music=0|1`,
-`two=1` (pass-and-play). Example: `?diff=1&cam=55&fov=50`.
+`two=1` (pass-and-play), `pan=0..1` (how far the camera follows the player sideways; 0 keeps
+it still), `camat=x,y,z,lx,ly,lz` (test only: a fixed camera, used for close-ups). Example: `?diff=1&cam=55&fov=50`.
 
 `speed=` used to slow the players and the clocks but not the ball (the ball took a fixed
 two steps per tick), which made the CPU look frozen in slow motion. The ball now takes as
@@ -293,8 +301,8 @@ Vercel connector. The Actions flow is still possible later if a `VERCEL_TOKEN` i
   listener that uses it for a button or the joystick sets `eat` so no swipe starts;
   `dragged` and `released` report the touches that are not the swipe), `ai_controller.gd`,
   `player.gd` (rigged model, clips, auto-run or `drive`), `spring_bones.gd`, `viewer.gd`, `ball.gd`, `camera_rig.gd` (fits the court to any
-  portrait size, flies in for the intro), `court_view.gd` (the two courts: surface, lines,
-  service-box glow, net, scenery, scoreboard, the sea), `eye_bones.gd`, `hud.gd`, `look.gd`
+  portrait size, flies in for the intro, slides with the player, leans in on perfect hits), `court_view.gd` (the two courts: surface, lines,
+  service-box glow, scenery, scoreboard, the sea), `net_view.gd` (the net and its ripple), `eye_bones.gd`, `hud.gd`, `look.gd`
   (shared materials).
 - `autoload/game.gd` holds every tuning table: difficulty rows, character stats, hit
   windows, reach, camera defaults, the ladder and the saved settings. `sfx.gd` makes the sounds. `web_platform.gd` reads the
@@ -320,15 +328,15 @@ Side 0 is the player at z > 0, hitting towards -z. Side 1 is the CPU. Y is up.
   reach distance, so the game is as forgiving as before.
 - **Serve**: the ball is held in the free hand, tossed to where the serve swing meets it,
   and hit 0.1 s after the swipe so the racket is seen to arrive.
-- **Characters are drawn 1.7x life size** (`Game.char_scale`) and the ball is drawn at 0.2 m
+- **Characters are drawn 1.45x life size** (1.7 until the third round) (`Game.char_scale`) and the ball is drawn at 0.2 m
   while it is simulated at 0.09 m. The concept art has the same oversized look, and at true
   size the players were about 50 px tall on a phone.
 - **Camera**: tilt 45 degrees (`Game.cam_tilt_deg`), not the plan's 60: the user first kept
   60, then asked for a lower camera the same day. At 45 the near character is seen from
   behind and above instead of as the top of a head (`docs/shots/camera_before_after.png`).
   A lower camera makes the court's near end wide, so the fit (`CameraRig._points`) lets the
-  screen cut 0.7 m into the run-off beside the near corners (`near_crop`, `?crop=`); 40
-  was tried and hides too much court behind the near player. The scoreboard's own score
+  screen cut 1.0 m into the run-off beside the near corners (`near_crop`, `?crop=`; 0.7
+  before the camera followed the player, see "Third round"); 40 was tried and hides too much court behind the near player. The scoreboard's own score
   is hidden whenever the HUD's score strip would cover part of it (`CourtView.fit_board`),
   and the hint word moved up to 58% of the screen height (`Hud.HINT_Y`), above the player.
   Field of view 48 instead of 40. That gives the far
@@ -403,13 +411,49 @@ Side 0 is the player at z > 0, hitting towards -z. Side 1 is the CPU. Y is up.
   0.26, Super 0.22) and the ladder steps came down (above). The children are guesses
   until a real child plays: the timing spread is the number to measure.
 
+## Third round (Dec 4, 2026)
+
+The user's words: "The game is for an 8 year old, not 5. I like the ideas, but I do want
+the characters slightly smaller, and I do want the courts, net to be more detailed. I like
+your other ideas. Let's do it". The ideas came from a study of store screenshots and
+reviews of other tennis games (Tennis Clash and Tennis Arena in portrait, Stick Tennis and
+Stick Tennis Tour in landscape, TopSpin 2K25's camera options): the portrait games' camera
+moves with the near player, and none of them chase the ball.
+
+- **Smaller characters**: `Game.char_scale` 1.45 instead of 1.7 (`?cscale=`).
+- **Net** (`match/net_view.gd`, new; the old one was a flat strip in `court_view.gd`): a
+  cord mesh about 7 cm a cell that bellies away from the tape and fades to an even tone
+  where the cells get too small to draw (no shimmer); a navy bottom band and end bands; a
+  white headband with thickness, stitching, printed balls and KIDS TENNIS on both halves
+  and both faces; the cable to a winder with a handle on each post; the centre strap with
+  its buckle and ground anchor. A ball into the net makes the cords ripple out from where
+  it hit (`CourtView.net_hit`). The tape's top stays at the simulated net height.
+- **Court surfaces** (`art/courts/court.gdshader`): a wider run-off in a darker shade
+  (`apron` per court in `CourtView.COURTS`), worn patches behind each baseline where
+  players stand, faint ball marks inside the court, a soft sheen towards the far end;
+  at the Beach, sand drifts onto the edges of the run-off and a few faint patches inside.
+- **Camera that follows** (`match/camera_rig.gd`, `Match._cam_follow`): it slides left and
+  right, never turning, towards where the near player is going: the player's x, blended
+  half way to the spot they should run to while a ball is coming; the server's x while
+  serving. It follows 40% of that (`Game.cam_pan`, `?pan=`), 60% of that when moving by
+  TAP (so the court does not slide much under the finger), not at all in two-player
+  games, at most 1.5 m, eased over about half a second. Because it follows, the fit may
+  cut 1.0 m into the near run-off instead of 0.7, which brings the court a little closer.
+  A perfect hit leans the camera 0.35 m in and back over half a second (`CameraRig.push`).
+  The scoreboard check and the hint positions still work from the settled view.
+- Before and after: `docs/shots/round3_before_after.png` (the same moment: smaller
+  players, the net, the run-off and wear, the slight zoom), `docs/shots/net_closeup.png`
+  and `docs/shots/camera_follow.png` (the camera to the left, centred, and to the right).
+
 ## Next steps
 
 1. Get the iPhone numbers from the user and tune hit windows, pace and camera from them.
    The download now carries ten characters with thirteen clips each and two courts.
 2. Watch a real child play: whether the practice rally and the finger hints are enough,
    how late their swipes are (the balance table's "typical" is a guess), whether TAP and
-   the floating stick are usable at ages 5 to 7.
+   the floating stick are usable, and whether the sliding camera helps or distracts. The
+   player the game is made for is 8: the "typical" child in the balance table is meant
+   as that age, and the "wild" one as a younger sibling.
 3. Faces: blinking is in; mouth shapes are not. The names are the plan's and still need
    the trademark check the plan asks for.
 4. The balance simulation covers AUTO only; TAP and STICK depend on how fast a child

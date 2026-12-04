@@ -90,10 +90,16 @@ var points_to_win := 3
 ## camera (Dec 4, 2026), which shows the near character's body instead of the top of a head.
 var cam_tilt_deg := 45.0
 var cam_fov := 48.0
-## Metres the screen may cut inside the near sidelines (CameraRig.near_crop).
-var cam_crop := 0.7
+## Metres the screen may cut inside the near sidelines (CameraRig.near_crop). 1.0 since
+## the camera follows the player sideways (was 0.7).
+var cam_crop := 1.0
+## How far the camera slides with the near player: the share of their sideways offset
+## it follows (`?pan=0` keeps it still). Two-player matches always keep it still.
+var cam_pan := 0.4
+## Test only (`?camat=x,y,z,lx,ly,lz`): a fixed camera at x,y,z looking at lx,ly,lz.
+var cam_at := PackedFloat32Array()
 ## Characters are drawn larger than life so small children can read them.
-var char_scale := 1.7
+var char_scale := 1.45
 var court_variant := "stylised"
 ## Which court is played on: "stadium" or "beach" (match/court_view.gd).
 var court := "stadium"
@@ -170,8 +176,16 @@ func _ready() -> void:
 				points_to_win = clampi(int(kv[1]), 1, 9)
 			"cam":
 				cam_tilt_deg = clampf(float(kv[1]), 35.0, 89.0)
+			"camat":
+				var nums := PackedFloat32Array()
+				for t: String in (kv[1] as String).split(","):
+					nums.append(float(t))
+				if nums.size() == 6:
+					cam_at = nums
 			"crop":
 				cam_crop = float(kv[1])
+			"pan":
+				cam_pan = clampf(float(kv[1]), 0.0, 1.0)
 			"fov":
 				cam_fov = clampf(float(kv[1]), 20.0, 80.0)
 			"cscale":

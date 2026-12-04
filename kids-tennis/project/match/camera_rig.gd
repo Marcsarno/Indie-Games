@@ -1,7 +1,10 @@
 class_name CameraRig
 extends Camera3D
-## Fixed camera behind the near baseline. It never chases the ball. On every resize it
-## finds the closest position that still shows the whole court between the HUD margins.
+## Camera behind the near baseline. On every resize it finds the closest position that
+## still shows the whole court between the HUD margins. In play it slides gently left
+## and right (never turning) towards where the near player is going (`pan_target`, set
+## by the match each frame), and leans in for a moment on a perfect hit (`push`).
+## It never chases the ball.
 
 var court: CourtSpec
 var tilt_deg := 60.0
@@ -14,6 +17,13 @@ var near_crop := 0.0
 var _base := Vector3.ZERO
 var _base_xf := Transform3D.IDENTITY
 var _shake := 0.0
+## Sideways slide: the match sets the target in metres; the camera eases to it.
+var pan_target := 0.0
+var max_pan := 1.5
+var _pan := 0.0
+## The lean in on a perfect hit: metres forward, and seconds since it started.
+var _push_amt := 0.0
+var _push_t := 9.0
 ## The match intro: from close to the far player back to the fixed view.
 var _fly_from := Transform3D.IDENTITY
 var _fly_t := -1.0
@@ -32,6 +42,17 @@ func setup(c: CourtSpec, tilt: float, p_fov: float) -> void:
 
 func shake(amount: float) -> void:
 	_shake = maxf(_shake, amount)
+
+
+## Leans the camera `amount` metres towards the court and back, over about half a second.
+func push(amount: float) -> void:
+	_push_amt = amount
+	_push_t = 0.0
+
+
+## The camera's sideways offset now, in metres.
+func pan() -> float:
+	return _pan
 
 
 ## Starts the intro move: a close look at the far end, then a swoop back to the
@@ -56,6 +77,10 @@ func flying() -> bool:
 
 
 func _process(dt: float) -> void:
+	if Game.cam_at.size() == 6:
+		var a := Game.cam_at
+		look_at_from_position(Vector3(a[0], a[1], a[2]), Vector3(a[3], a[4], a[5]))
+		return
 	if _fly_t >= 0.0:
 		_fly_t += dt
 		var k := smoothstep(0.3, 1.0, _fly_t / _fly_dur)
@@ -63,11 +88,17 @@ func _process(dt: float) -> void:
 		if _fly_t >= _fly_dur:
 			end_fly()
 		return
+	# Ease towards the target: most of a change within about half a second.
+	_pan = lerpf(_pan, clampf(pan_target, -max_pan, max_pan), 1.0 - exp(-dt * 4.0))
+	var at := _base + Vector3(_pan, 0, 0)
+	if _push_t < 1.0:
+		_push_t += dt
+		var env := smoothstep(0.0, 0.09, _push_t) * exp(-maxf(0.0, _push_t - 0.09) * 5.0)
+		at += -_base_xf.basis.z * _push_amt * env
 	if _shake > 0.001:
 		_shake = lerpf(_shake, 0.0, minf(1.0, dt * 9.0))
-		position = _base + Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * _shake
-	else:
-		position = _base
+		at += Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * _shake
+	position = at
 
 
 ## Where a point shows on screen in the settled view (not the intro), from 0 at the

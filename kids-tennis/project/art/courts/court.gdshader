@@ -1,6 +1,8 @@
 shader_type spatial;
 // The playing surface: colour, a little grain, the lines (drawn here so they stay sharp
-// at any size), the net's shadow and a glow on the box a serve must land in.
+// at any size), the run-off around it in its own colour, worn patches where players
+// stand, ball marks, a sheen, sand blown in (the beach), the net's shadow and a glow on
+// the box a serve must land in.
 render_mode unshaded, cull_disabled;
 
 uniform vec3 surface : source_color = vec3(0.24, 0.37, 0.66);
@@ -9,6 +11,11 @@ uniform vec3 line_col : source_color = vec3(0.97, 0.95, 0.90);
 uniform float half_w = 3.5;
 uniform float half_l = 7.0;
 uniform float line_w = 0.085;
+/// How far the run-off reaches past the sidelines (x) and the baselines (y).
+uniform vec2 apron = vec2(0.7, 0.8);
+/// 0 for a hard court in a stadium, 1 for sand drifting in from the edges.
+uniform float sand = 0.0;
+uniform vec3 sand_col : source_color = vec3(0.93, 0.82, 0.6);
 /// The box a serve must land in: x0, z0, x1, z1. Glow 0 hides it.
 uniform vec4 glow_rect = vec4(0.0);
 uniform float glow = 0.0;
@@ -48,6 +55,25 @@ void fragment() {
 	col *= 0.96 + 0.08 * g;
 	// The far end a little lighter, the near end a little deeper: depth.
 	col *= mix(1.04, 0.95, smoothstep(-l, l, p.y));
+	// Worn, lighter patches where players stand behind each baseline, broken up.
+	for (int s = -1; s <= 1; s += 2) {
+		vec2 q = (p - vec2(0.0, float(s) * (l + 0.45))) / vec2(1.9, 1.0);
+		float wear = smoothstep(1.0, 0.2, length(q)) * (0.55 + 0.45 * noise(p * 4.0));
+		col = mix(col, col * 1.16 + vec3(0.02), wear * 0.55);
+	}
+	// Ball marks: a few short smudges, darker, scattered over the court.
+	vec2 cell = floor(p / 0.55);
+	float r = hash(cell);
+	if (r > 0.9 && inside) {
+		vec2 o = vec2(hash(cell + 3.1), hash(cell + 7.7)) * 0.4 + 0.075;
+		vec2 q = p - cell * 0.55 - o;
+		float a = hash(cell + 1.3) * 3.14159;
+		q = vec2(cos(a) * q.x + sin(a) * q.y, -sin(a) * q.x + cos(a) * q.y);
+		float mark = smoothstep(1.0, 0.4, length(q / vec2(0.075, 0.03)));
+		col *= 1.0 - 0.16 * mark;
+	}
+	// A broad soft sheen towards the far end, as from a low sun.
+	col += vec3(0.05, 0.055, 0.06) * exp(-pow((p.y + l * 0.55) / 3.2, 2.0)) * (0.7 + 0.3 * g);
 	// Net shadow on the near side, soft.
 	float sh = smoothstep(0.75, 0.05, p.y) * smoothstep(-0.08, 0.06, p.y) * step(abs(p.x), w + 0.5);
 	col *= 1.0 - 0.16 * sh;
@@ -78,8 +104,14 @@ void fragment() {
 	float halo = smoothstep(line_w * 0.5 + 0.06, line_w * 0.5, d) * 0.06;
 	col = mix(col * (1.0 + halo), line_col * (0.97 + 0.03 * g), line);
 	// The edge of the coloured area meets the run-off with a soft dark seam.
-	vec2 e = abs(p) - vec2(w + 0.7, l + 0.8);
+	vec2 e = abs(p) - vec2(w, l) - apron;
 	float edge = max(e.x, e.y);
 	col *= 1.0 - 0.25 * smoothstep(-0.12, 0.0, edge);
+	// Sand blown in from the edges, in ragged drifts, a little onto the court itself.
+	if (sand > 0.0) {
+		float n = noise(p * 1.3) * 0.6 + noise(p * 5.0) * 0.4;
+		float drift = smoothstep(-1.6 + 0.9 * n, 0.0, edge) + smoothstep(0.86, 0.97, noise(p * 0.9 + 4.0)) * 0.12;
+		col = mix(col, sand_col * (0.92 + 0.1 * n), clamp(drift, 0.0, 1.0) * sand);
+	}
 	ALBEDO = col;
 }

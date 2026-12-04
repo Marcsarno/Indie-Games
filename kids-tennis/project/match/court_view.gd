@@ -3,16 +3,18 @@ extends Node3D
 ## A court and everything around it. The playing surface and its lines are one plane
 ## with art/courts/court.gdshader; the scenery (stands, fans, scoreboard, trees, the
 ## beach) is one baked model per court from blender/make_courts.py with
-## art/courts/prop.gdshader; the net is drawn here.
+## art/courts/prop.gdshader; the net is match/net_view.gd.
 
 const COURTS := {
 	"stadium": {
-		"title": "Stadium", "surface": Color("3d5fa8"), "outer": Color("3a5aa0"),
+		"title": "Stadium", "surface": Color("3f66b4"), "outer": Color("27417f"),
+		"apron": Vector2(2.2, 2.3), "sand": 0.0,
 		"far": Color("e2673a"), "sky": Color("78c0f2"),
 		"board_at": Vector3(0, 2.55, -10.43), "board_size": 0.0115, "board_ink": Color("1f2f66"),
 	},
 	"beach": {
-		"title": "Beach", "surface": Color("2f9fae"), "outer": Color("2b93a1"),
+		"title": "Beach", "surface": Color("2f9fae"), "outer": Color("1f7c89"),
+		"apron": Vector2(1.4, 1.8), "sand": 1.0,
 		"far": Color("f2d49b"), "sky": Color("86cdf5"),
 		"board_at": Vector3(0, 2.85, -10.40), "board_size": 0.0085, "board_ink": Color("c0392b"),
 	},
@@ -20,26 +22,11 @@ const COURTS := {
 
 const NAVY := Color("1f2f66")
 
-const NET_SHADER := """
-shader_type spatial;
-render_mode unshaded, cull_disabled;
-uniform vec3 cord : source_color = vec3(0.12, 0.17, 0.38);
-void fragment() {
-	vec2 cells = UV * vec2(64.0, 8.0);
-	vec2 g = abs(fract(cells) - 0.5);
-	vec2 aa = fwidth(cells) * 1.5;
-	float line = max(smoothstep(0.5 - 0.12 - aa.x, 0.5 - 0.12 + aa.x, g.x),
-		smoothstep(0.5 - 0.12 - aa.y, 0.5 - 0.12 + aa.y, g.y));
-	// Darker towards the bottom, where the net hangs heavier.
-	ALBEDO = cord * mix(0.85, 1.1, UV.y);
-	ALPHA = mix(0.16, 0.95, line);
-}
-"""
-
 var court_id := "stadium"
 var _props_mat: ShaderMaterial
 var _surface_mat: ShaderMaterial
 var _board: Label3D
+var _net: NetView
 var _sea_mat: ShaderMaterial
 var _cheer := 0.0
 
@@ -74,7 +61,8 @@ func build(c: CourtSpec, id := "stadium") -> void:
 
 	# Playing surface with its lines.
 	var surf := PlaneMesh.new()
-	surf.size = Vector2(w * 2.0 + 1.4, l * 2.0 + 1.6)
+	var apron: Vector2 = info.apron
+	surf.size = Vector2((w + apron.x) * 2.0, (l + apron.y) * 2.0)
 	var mi := MeshInstance3D.new()
 	mi.mesh = surf
 	mi.position.y = 0.004
@@ -84,26 +72,16 @@ func build(c: CourtSpec, id := "stadium") -> void:
 	_surface_mat.set_shader_parameter("outer", info.outer)
 	_surface_mat.set_shader_parameter("half_w", w)
 	_surface_mat.set_shader_parameter("half_l", l)
+	_surface_mat.set_shader_parameter("apron", apron)
+	_surface_mat.set_shader_parameter("sand", info.sand)
 	mi.material_override = _surface_mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 
-	# Net: a see-through mesh between the posts, a white tape along the top.
-	var span := w + 0.5
-	var net := MeshInstance3D.new()
-	var q := QuadMesh.new()
-	q.size = Vector2(span * 2.0, c.net_h - 0.04)
-	net.mesh = q
-	var sh := Shader.new()
-	sh.code = NET_SHADER
-	var sm := ShaderMaterial.new()
-	sm.shader = sh
-	net.material_override = sm
-	net.position = Vector3(0, (c.net_h - 0.04) * 0.5, 0)
-	net.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(net)
-	Look.part(self, Look.box(Vector3(span * 2.0, 0.08, 0.05)), Color("fbf7ee"), Vector3(0, c.net_h - 0.02, 0), Vector3.ONE, true)
-	Look.part(self, Look.box(Vector3(0.05, c.net_h, 0.03)), Color("fbf7ee"), Vector3(0, c.net_h * 0.5, 0), Vector3.ONE, true)
+	# Net (match/net_view.gd).
+	_net = NetView.new()
+	add_child(_net)
+	_net.build(c)
 
 	# The score on the scoreboard.
 	_board = Label3D.new()
@@ -133,6 +111,12 @@ func set_score(p: Array) -> void:
 func fit_board(cam: CameraRig, top: float) -> void:
 	if _board != null:
 		_board.visible = cam.screen_y(_board.position + Vector3(0, 0.7, 0)) > top
+
+
+## The ball went into the net at `x`.
+func net_hit(x: float, strength := 1.0) -> void:
+	if _net != null:
+		_net.hit(x, strength)
 
 
 ## The crowd jumps for a moment.

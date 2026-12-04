@@ -723,6 +723,8 @@ func _launch(side: int, spec: Dictionary, q: int, serving_now := false) -> void:
 	Sfx.play("hit_perfect" if q == HitResolver.Q_PERFECT else "hit")
 	if spec.get("charged", false):
 		cam.shake(0.22)
+	if q == HitResolver.Q_PERFECT and (side == HUMAN or two_p):
+		cam.push(0.35)
 
 
 ## A player can return the ball from near the ideal spot, or from anywhere within
@@ -909,6 +911,7 @@ func _fault() -> void:
 func _on_ball_event(ev: int) -> void:
 	if ev == BallSim.EV_NET:
 		Sfx.play("net")
+		view.net_hit(ball.sim.pos.x, clampf(ball.sim.vel.length() / 12.0 + 0.4, 0.5, 1.3))
 		if serving:
 			_fault()
 		else:
@@ -991,6 +994,26 @@ func _physics_process(dt: float) -> void:
 	if state == St.RALLY and want != _hint:
 		_hint = want
 		hud.set_hint(want, icon)
+	_cam_follow()
+
+
+## Where the camera slides: towards the server while serving, then towards the near
+## player, blended with the spot they should run to when a ball is coming. Less when
+## moving by tapping (the tap point must not run away from the finger), and not at
+## all with two players sharing the screen.
+func _cam_follow() -> void:
+	var share := Game.cam_pan * (0.6 if Game.move_mode == "tap" else 1.0)
+	if two_p:
+		share = 0.0
+	var x := 0.0
+	match state:
+		St.SERVE, St.TOSS:
+			x = players[scoring.server].position.x
+		St.RALLY, St.POINT_END:
+			x = players[HUMAN].position.x
+			if _ball_coming():
+				x = lerpf(x, stand[HUMAN].x, 0.5)
+	cam.pan_target = x * share
 
 
 func _tick_toss(dt: float) -> void:
@@ -1187,7 +1210,7 @@ func _publish() -> void:
 			"state": St.keys()[state], "can_hit": _swing_open(), "fps": fps,
 			"level": Game.level, "rung": Game.rung, "laps": Game.laps, "stars": Game.stars,
 			"move": Game.move_mode, "menu": hud.options_open, "paused": get_tree().paused,
-			"last_hitter": last_hitter, "coming": _ball_coming(), "view": [v.x, v.y],
+			"last_hitter": last_hitter, "coming": _ball_coming(), "view": [v.x, v.y], "pan": cam.pan(),
 			"stand_px": _to_screen(stand[HUMAN]), "me_px": _to_screen(players[HUMAN].position),
 			"land_px": _to_screen(pred.land) if _ball_coming() and pred.has_land else [],
 			"in_reach": _ball_coming() and _in_reach(HUMAN, _reach_human()),
