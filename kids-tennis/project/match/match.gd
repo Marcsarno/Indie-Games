@@ -29,7 +29,6 @@ var serving := false
 var gauge := 0.0
 var charges := 0
 var pending := {}
-var pending_t := 0.0
 var miss_streak := 0
 var widen := 1.0
 var toss_t := 0.0
@@ -168,11 +167,13 @@ func _on_intent(d: Dictionary) -> void:
 		St.TOSS:
 			if scoring.server == HUMAN:
 				pending = d
-				pending_t = 0.0
 		St.RALLY:
-			pending = d
-			pending_t = 0.0
-			if not _can_hit():
+			# The first swipe inside the window counts; mashing does not improve it.
+			if _swing_open():
+				if pending.is_empty():
+					pending = d
+					pending.at = ball.sim.time
+			else:
 				players[HUMAN].swing()
 
 
@@ -222,6 +223,8 @@ func _launch(side: int, spec: Dictionary, q: int, serving_now := false) -> void:
 	if rc == CPU:
 		cpu_goal = goal
 		var pressure := 0.35 if spec.get("charged", false) else (0.12 if q == HitResolver.Q_PERFECT else 0.0)
+		# The CPU tires in a long rally, so rallies end and the child wins them.
+		pressure += rally * float(Game.diff().fumble) * 0.08
 		ai.plan(pred, court, CPU, 0.0 if serving_now else pressure)
 	else:
 		players[rc].target = goal
@@ -233,20 +236,20 @@ func _launch(side: int, spec: Dictionary, q: int, serving_now := false) -> void:
 		cam.shake(0.22)
 
 
-func _can_hit() -> bool:
+## True while a swipe will count. The ring under the player is green for this long.
+func _swing_open() -> bool:
 	if state != St.RALLY or last_hitter != CPU or pred.is_empty():
 		return false
 	if not pred.has_hit or pred.net or ball.sim.bounces >= 2:
 		return false
 	var t := ball.sim.time
-	if t < pred.hit_t - Game.HIT_EARLY * widen or t > pred.hit_t + Game.HIT_LATE * widen:
-		return false
-	return players[HUMAN].dist_to(pred.hit) <= Game.REACH_HUMAN
+	var d := Game.diff()
+	return t >= pred.hit_t - float(d.early) * widen and t <= pred.hit_t + float(d.late) * widen
 
 
 func _human_hit() -> void:
-	var q := HitResolver.quality_for(ball.sim.time - float(pred.hit_t), widen)
 	var it := pending
+	var q := HitResolver.quality_for(float(it.at) - float(pred.hit_t), float(Game.diff().qscale) * widen)
 	if it.get("charged", false):
 		if charges > 0:
 			charges -= 1
@@ -344,7 +347,7 @@ func _physics_process(dt: float) -> void:
 			pass
 	for p in players:
 		p.tick(dt)
-	players[HUMAN].set_ring(_can_hit())
+	players[HUMAN].set_ring(_swing_open() and pending.is_empty())
 
 
 func _tick_toss(dt: float) -> void:
@@ -368,11 +371,10 @@ func _tick_toss(dt: float) -> void:
 
 
 func _tick_rally(dt: float) -> void:
-	if not pending.is_empty():
-		pending_t += dt
-		if _can_hit():
+	if not pending.is_empty() and ball.sim.time >= pred.hit_t - Game.CONTACT_LEAD:
+		if players[HUMAN].dist_to(pred.hit) <= Game.REACH_HUMAN:
 			_human_hit()
-		elif pending_t > Game.SWIPE_BUFFER:
+		elif not _swing_open():
 			pending = {}
 	if last_hitter == HUMAN:
 		ai.react_left -= dt
@@ -432,7 +434,7 @@ func _process(dt: float) -> void:
 	if Game.debug and OS.has_feature("web"):
 		# Test hook for the automated play script (tools/play.cjs).
 		var info := {
-			"state": St.keys()[state], "can_hit": _can_hit(), "fps": fps,
+			"state": St.keys()[state], "can_hit": _swing_open(), "fps": fps,
 			"points": scoring.points if scoring != null else [0, 0],
 			"server": scoring.server if scoring != null else 0, "rally": rally,
 			"toss_t": toss_t, "last_point": last_point, "pending": not pending.is_empty(), "swipe_id": swipe._id, "state_t": state_t, "charges": charges, "widen": widen,

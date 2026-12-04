@@ -17,7 +17,9 @@ const page = await browser.newPage({ viewport: { width: W, height: H }, deviceSc
 const errors = [];
 page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push(m.text()); });
 page.on('pageerror', (e) => errors.push('PAGEERROR ' + e.message));
-await page.goto(`http://localhost:${process.env.PORT || 8060}/?${query}`);
+// Set URL to test a deployed build, for example URL=https://kids-tennis.vercel.app
+const base = process.env.URL || `http://localhost:${process.env.PORT || 8060}`;
+await page.goto(`${base}/?${query}`);
 await page.waitForFunction(() => window.LOAD_MS !== undefined, null, { timeout: 120000 });
 console.log('load ms', await page.evaluate(() => window.LOAD_MS));
 await page.waitForTimeout(1500);
@@ -50,7 +52,9 @@ while (Date.now() - t0 < limit) {
     if (s.state === 'MATCH_END') { await page.waitForTimeout(900); await shot('result'); break; }
   }
   if (s.state === 'SERVE' && s.server === 0 && s.state_t > 0.45) { await page.mouse.click(W / 2, H * 0.7); await page.waitForTimeout(380); await swipe(0, -120); }
-  else if (s.state === 'RALLY' && s.can_hit && !process.env.NOHIT) {
+  else if (s.state === 'RALLY' && s.can_hit && !s.pending && !process.env.NOHIT) {
+    // Wait a random part of the window, like a child would, then swipe once.
+    await page.waitForTimeout(Math.random() * 350);
     await swipe(lanes[hits % lanes.length], -130);
     hits++;
     if (hits === 2) { await page.waitForTimeout(250); await shot('rally-after-hit'); }

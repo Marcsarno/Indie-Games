@@ -2,9 +2,12 @@ extends Node
 ## Settings, tuning tables and the current selection. Autoload: Game.
 
 const DIFFICULTY := [
-	{"name": "Easy", "react": 0.35, "speed": 0.80, "aim_err": 1.3, "hard": 0.10, "perfect": 0.10, "pace": 1.22, "fumble": 0.22},
-	{"name": "Medium", "react": 0.20, "speed": 0.95, "aim_err": 0.8, "hard": 0.30, "perfect": 0.25, "pace": 1.08, "fumble": 0.10},
-	{"name": "Hard", "react": 0.10, "speed": 1.05, "aim_err": 0.4, "hard": 0.55, "perfect": 0.45, "pace": 1.0, "fumble": 0.03},
+	{"name": "Easy", "react": 0.35, "speed": 0.80, "aim_err": 1.3, "hard": 0.10, "perfect": 0.10, "pace": 1.22, "fumble": 0.22,
+		"early": 0.60, "late": 0.30, "qscale": 1.4},
+	{"name": "Medium", "react": 0.20, "speed": 0.95, "aim_err": 0.8, "hard": 0.30, "perfect": 0.25, "pace": 1.08, "fumble": 0.10,
+		"early": 0.45, "late": 0.22, "qscale": 1.15},
+	{"name": "Hard", "react": 0.10, "speed": 1.05, "aim_err": 0.4, "hard": 0.55, "perfect": 0.45, "pace": 1.0, "fumble": 0.03,
+		"early": 0.35, "late": 0.18, "qscale": 1.0},
 ]
 
 const CHARACTERS := {
@@ -12,11 +15,10 @@ const CHARACTERS := {
 	"penny": {"name": "Penny Puffin", "speed": 3, "power": 3, "control": 3, "spin": 3},
 }
 
-## Hit timing for the human player, in seconds around the ideal moment.
-const HIT_EARLY := 0.30
-const HIT_LATE := 0.20
-## A swipe made a little too early is remembered this long.
-const SWIPE_BUFFER := 0.25
+## A swipe counts from `early` seconds before the ideal moment to `late` seconds after
+## (per difficulty row). An early swipe is held until the ball is this close in time,
+## so the racket always meets the ball near the player.
+const CONTACT_LEAD := 0.10
 const REACH_HUMAN := 1.7
 const REACH_CPU := 1.3
 

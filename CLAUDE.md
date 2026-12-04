@@ -8,6 +8,7 @@ works, the review loop, research findings, what's waiting on the user, and next 
 - `survivors/` is a Vampire Survivors / Brotato style game built on the Diablo game's code (art, classes, skills); four heroes, the camp, unlocks and four difficulty levels are playable; read `survivors/NOTES.md` first.
 - `doodle-clone/` is a Halloween Doodle Jump clone in Three.js (2.5D, outfits unlocked with candy, sprites keyed from green-screen video); plan only so far, read `doodle-clone/NOTES.md`.
 - `gobble-kitchen/` is "Gobble Gobble Kitchen", a Thanksgiving cooking toy for ages 4-8 in 3D (Vite + three.js + TypeScript, models from headless Blender 4.2 scripts); eight jobs (seven recipes plus Set the Table), the family guests and the dinner are playable; read `gobble-kitchen/NOTES.md` first (`PLAN.md` is the full design plan).
+- `kids-tennis/` is a one-thumb swipe tennis game for ages 5-10 in Godot 4.7.2 (GDScript, Compatibility renderer, web export for iPhone Safari, live at https://kids-tennis.vercel.app); the first playable spike (kinematic ball, arc solver, swipe hits, CPU match to 3 points, placeholder characters) is done and the Blender character pipeline is next; read `kids-tennis/NOTES.md` first (`docs/PHASE1.md` and `docs/PHASE2.md` are the full plans).
 - Main game: `diablo-clone/game/` (classic scripts, no build, no image assets; open `index.html`).
   The earlier single-file prototype `diablo-clone/prototype-simple/` is the before/after baseline.
 - After changing the game, republish it to the same artifact (see NOTES.md) so the phone link updates.
