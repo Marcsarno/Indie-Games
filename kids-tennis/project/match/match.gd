@@ -14,7 +14,8 @@ const REACH_MANUAL := 1.2
 const STAND_RING := 1.0
 const TRAIL_DOTS := 7
 ## The walk-on and camera move before a match (a tap skips it).
-const INTRO_T := 2.6
+## 2.6 until the opponents got a card each: it holds for Hud.INTRO_HOLD, then the swoop.
+const INTRO_T := 3.9
 ## A tap this close to the landing ring or the standing spot sends the player to the
 ## standing spot, so a child who taps the ring still gets there.
 const TAP_SNAP := 2.2
@@ -53,7 +54,8 @@ var _base_time_scale := 1.0
 ## and the speed it started from.
 var _ramp := -1.0
 var _ramp_from := 1.0
-## The super shot (docs/PHASE3.md section 4b): her hits in this point, whether the meter
+## The super shot (docs/PHASE3.md section 4b): her hits towards it (any four, counted
+## across points; emptied when used and at a new match), whether the meter
 ## is full, whether one is under way, and whether the last ball was one.
 var super_hits := 0
 var super_ready := false
@@ -75,6 +77,16 @@ var last_shot := {}
 var ai_hustle := false
 var intents: Array[String] = []
 var shots: Array[String] = []
+## The timing meter as last shown, and where her last swipe fell on it (debug and tests).
+var meter := {}
+var meter_res := {}
+## What the meter said, frame by frame ([time, phase]) for the last second, so a swipe's
+## result can be checked against what was on screen when the finger began to move.
+var _phase_hist: Array = []
+var _marks := 0
+## A swipe that began inside the window still counts if the finger lifts this long after
+## the window closed (a slow swipe), so the meter's promise holds.
+const LATE_GRACE := 0.2
 ## True while the ball in the air is a serve.
 var ball_is_serve := false
 ## True when the CPU has been set to miss the ball now coming to it.
@@ -537,13 +549,15 @@ func _start_match(practice_first := false) -> void:
 	else:
 		if two_p:
 			hud.message("2 PLAYERS", Color.WHITE)
-		elif not Game.p2_fixed:
-			hud.message("MATCH %d" % (Game.rung + 1), Color.WHITE)
-		hud.flash("VS " + String(Game.CHARACTERS[Game.p2].short).to_upper(), Hud.GOLD, 1.8)
+			hud.flash("VS " + String(Game.CHARACTERS[Game.p2].short).to_upper(), Hud.GOLD, 1.8)
+		else:
+			# The opponent's card, with their place in the rankings.
+			hud.show_intro(Game.p2, -1 if Game.p2_fixed else int(Scoring.ranks(Game.ladder().size(), Game.rung).opp[Game.rung]))
 		_begin_intro()
 
 
-## Both players walk on from the sides while the camera swoops from the far end.
+## The camera holds on the opponent, showing off in place while their card is up, then
+## swoops back as she walks on from the side. Two players both walk on.
 func _begin_intro() -> void:
 	state = St.INTRO
 	state_t = 0.0
@@ -553,11 +567,15 @@ func _begin_intro() -> void:
 	for i in 2:
 		players[i].target = _home(i)
 		players[i].set_mood(0)
-	cam.fly_in(INTRO_T)
+	if not two_p:
+		players[CPU].position = _home(CPU)
+		players[CPU].set_mood(1, "cheer")
+	cam.fly_in(INTRO_T, 0.0 if two_p else Hud.INTRO_HOLD)
 
 
 func _end_intro() -> void:
 	cam.end_fly()
+	hud.hide_intro()
 	for i in 2:
 		players[i].position = players[i].target
 		players[i].set_mood(0)
@@ -571,10 +589,7 @@ func _enter_serve(reposition: bool) -> void:
 	pending = {}
 	last_hitter = -1
 	rally = 0
-	if not super_ready:
-		super_hits = 0
-		gauge = 0.0
-		hud.set_gauge(gauge, charges)
+	hud.set_gauge(gauge, charges)
 	cpu_returns = 0
 	her_hits = 0
 	miss_planned = false
@@ -691,9 +706,18 @@ func _on_intent(d: Dictionary) -> void:
 			if scoring.server == HUMAN and state_t >= serve_ready_t:
 				_toss()
 		St.TOSS:
-			# The serve is hit with a swipe, like every other shot.
-			if scoring.server == HUMAN and not d.tap:
+			# The serve is hit with a swipe, like every other shot, timed against the top
+			# of the toss from when the swipe began.
+			if scoring.server == HUMAN and not d.tap and pending.is_empty():
 				pending = d
+				pending.toss_at = toss_t - float(d.get("lag", 0.0)) * Engine.time_scale
+				var sdt := (float(pending.toss_at) - toss_apex) * 0.8
+				var lab := HitResolver.timing_label(sdt, toss_apex * 0.8, toss_apex * 0.8)
+				lab = {"too early": "early", "too late": "late"}.get(lab, lab)
+				hud.meter_mark(sdt, lab)
+				_marks += 1
+				meter_res = {"label": lab, "dt": snappedf(sdt, 0.001), "serve": true,
+					"shown": _shown_at(float(pending.toss_at)), "n": _marks}
 		St.RALLY:
 			if Game.move_mode == "tap" and d.tap and not d.charged:
 				_tap_move(d.pos)
@@ -710,14 +734,23 @@ func _on_intent(d: Dictionary) -> void:
 					and not (run_need == 0 and _swing_open()):
 				_dash(int(d.run))
 				return
-			# The first swipe inside the window counts; mashing does not improve it.
-			if _swing_open():
+			# The first swipe inside the window counts; mashing does not improve it. Its
+			# timing counts from when the finger began to move, which is when the timing
+			# meter says to swipe; a slow swipe begun in time still counts.
+			var at := ball.sim.time - float(d.get("lag", 0.0)) * Engine.time_scale
+			var grace := not pred.is_empty() and ball.sim.time <= float(pred.hit_t) \
+				+ float(Game.diff().late) * widen + LATE_GRACE
+			if _swing_open() or (_swing_open(HUMAN, at) and grace):
 				if pending.is_empty():
 					pending = d
-					pending.at = ball.sim.time
-			elif not players[HUMAN].is_swinging():
-				players[HUMAN].swing("forehand")
-				Sfx.play("whoosh", -4.0)
+					pending.at = at
+					_mark_meter(at, true)
+			else:
+				if _ball_coming() and pending.is_empty():
+					_mark_meter(at, false)
+				if not players[HUMAN].is_swinging():
+					players[HUMAN].swing("forehand")
+					Sfx.play("whoosh", -4.0)
 
 
 func _toss() -> void:
@@ -736,7 +769,8 @@ func _toss() -> void:
 	cpu_serve_t = toss_apex + clampf(rng.randfn(0.0, 0.05), -0.1, 0.1)
 	players[sv].toss()
 	Sfx.play("toss")
-	hud.set_hint("SWIPE UP!" if scoring.server == HUMAN else "")
+	# The timing meter says when; the finger beside it shows how.
+	hud.set_hint("", "swipe" if scoring.server == HUMAN else "")
 
 
 func _serve_hit(side: int, intent: Dictionary, q: int) -> void:
@@ -927,14 +961,68 @@ func _with_height(side: int, base: String, y: float) -> String:
 
 
 ## True while a swipe will count. The ring under the player is green for this long.
-func _swing_open(side := HUMAN) -> bool:
+## With `at`, whether a swipe begun at that ball time falls in the window.
+func _swing_open(side := HUMAN, at := -1e9) -> bool:
 	if state != St.RALLY or last_hitter != 1 - side or pred.is_empty():
 		return false
 	if not pred.has_hit or pred.net or ball.sim.bounces >= 2:
 		return false
-	var t := ball.sim.time
+	var t := ball.sim.time if at <= -1e8 else at
 	var d := Game.diff()
 	return t >= pred.hit_t - float(d.early) * widen and t <= pred.hit_t + float(d.late) * widen
+
+
+## Puts her swipe on the timing meter: a tick where it began and what it was. A swipe
+## that counts is never called too early or too late (it is an OK hit, "early"/"late").
+func _mark_meter(at: float, counted: bool) -> void:
+	var d := Game.diff()
+	var dt := at - float(pred.hit_t)
+	var label := HitResolver.timing_label(dt, float(d.early) * widen, float(d.late) * widen, float(d.qscale) * widen)
+	if counted:
+		label = {"too early": "early", "too late": "late"}.get(label, label)
+	else:
+		label = "too early" if dt < 0.0 else "too late"
+	hud.meter_mark(dt, label)
+	_marks += 1
+	meter_res = {"label": label, "dt": snappedf(dt, 0.001), "shown": _shown_at(at), "n": _marks}
+
+
+## The meter's word on screen at time `t` (ball time in a rally, toss time on a serve).
+func _shown_at(t: float) -> String:
+	var shown := ""
+	for h: Array in _phase_hist:
+		if float(h[0]) <= t + 0.0001:
+			shown = h[1]
+	return shown
+
+
+## The timing meter, always on (her request: "add a sort of meter and hint so you can
+## learn the timing"). Fed from the same window and quality numbers as the hit itself.
+func _update_meter() -> void:
+	var m := {}
+	if not two_p and not super_on:
+		if _ball_coming():
+			var d := Game.diff()
+			var qs := float(d.qscale) * widen
+			var aim := -1.0 if players[CPU].position.x > 0.0 else 1.0
+			m = {"dt": ball.sim.time - float(pred.hit_t), "e": float(d.early) * widen, "l": float(d.late) * widen,
+				"qs": qs, "swung": not pending.is_empty(), "aim": aim,
+				"run": run_need if run_need != 0 and not _in_reach(HUMAN, _reach_human()) else 0,
+				# The open side of the far court, where a swipe that way sends the ball.
+				"aim_at": cam.unproject_position(Vector3(aim * court.half_w * 0.55, 0.0, -court.half_len * 0.62))}
+		elif state == St.TOSS and scoring.server == HUMAN and serve_at < 0.0:
+			m = {"dt": (toss_t - toss_apex) * 0.8, "e": toss_apex * 0.8, "l": toss_apex * 0.8, "qs": 1.0,
+				"swung": not pending.is_empty(), "aim": 0.0, "run": 0, "serve": true}
+	if not m.is_empty():
+		m.phase = HitResolver.timing_label(float(m.dt), float(m.e), float(m.l), float(m.qs))
+		var now := toss_t if m.has("serve") else ball.sim.time
+		if not _phase_hist.is_empty() and float(_phase_hist[-1][0]) > now:
+			_phase_hist.clear()
+		_phase_hist.append([now, m.phase])
+		while _phase_hist.size() > 90:
+			_phase_hist.pop_front()
+	meter = m
+	hud.set_meter(m)
 
 
 func _human_hit() -> void:
@@ -973,9 +1061,11 @@ func _human_hit() -> void:
 	# Name the shot when the swipe made a special one, so she sees her swipe counted.
 	var named: String = {HitResolver.TOPSPIN: "TOPSPIN!", HitResolver.SLICE: "SLICE!",
 		HitResolver.LOB: "LOB!", HitResolver.DROP: "DROP SHOT!"}.get(int(spec.type), "")
-	if q == HitResolver.Q_PERFECT or named == "":
-		hud.flash(["OK", "GOOD!", "PERFECT!"][q], [Color.WHITE, Color("9be36b"), Hud.GOLD][q])
-	else:
+	# The timing meter says GOOD!, EARLY or LATE; the middle of the screen keeps PERFECT!
+	# and the shot's name.
+	if q == HitResolver.Q_PERFECT:
+		hud.flash("PERFECT!", Hud.GOLD)
+	elif named != "":
 		hud.flash(named, Color("8fd3ff"), 0.6)
 	miss_streak = 0
 
@@ -1148,6 +1238,8 @@ func _physics_process(dt: float) -> void:
 			ball.place(_hand(HUMAN))
 		St.INTRO:
 			ball.place(_hand(HUMAN))
+			if not two_p and state_t >= Hud.INTRO_HOLD and state_t - dt < Hud.INTRO_HOLD:
+				players[CPU].set_mood(0)
 			if state_t >= INTRO_T:
 				_end_intro()
 		_:
@@ -1168,6 +1260,7 @@ func _physics_process(dt: float) -> void:
 	var coming := _ball_coming()
 	var in_reach := coming and _in_reach(HUMAN, _reach_human())
 	players[HUMAN].set_ring(_swing_open() and pending.is_empty() and (in_reach or (not _manual() and run_need == 0)))
+	_update_meter()
 	# The run arrow beside her while a wide ball is coming and she has not run yet. In
 	# the first matches she runs by herself, so it goes once she is there.
 	if run_need != 0 and not _run_required() and players[HUMAN].dist_to(stand[HUMAN]) < 0.6:
@@ -1199,13 +1292,15 @@ func _physics_process(dt: float) -> void:
 	if state == St.RALLY and _manual() and coming and not in_reach and (not moved_by_hand or practice):
 		want = "TAP THE GREEN RING!" if Game.move_mode == "tap" else "DRAG THE STICK!"
 		icon = "tapat" if Game.move_mode == "tap" else "stick"
-	elif state == St.RALLY and practice and coming and pending.is_empty():
-		want = "SWIPE UP!"
+	elif state == St.RALLY and practice and coming and pending.is_empty() and run_need == 0:
+		# The timing meter says when and which way; the finger beside it shows how (not
+		# while the run arrow has its own finger).
+		icon = "swipe"
 	if hud.super_window >= 0.0 and Game.super_taps < 3:
 		want = "TAP SUPER!"
 		icon = "super"
-	if state == St.RALLY and want != _hint:
-		_hint = want
+	if state == St.RALLY and want + icon != _hint:
+		_hint = want + icon
 		hud.set_hint(want, icon)
 	_cam_follow()
 
@@ -1238,7 +1333,7 @@ func _tick_toss(dt: float) -> void:
 	if serve_at < 0.0:
 		if sv == HUMAN:
 			if not pending.is_empty() and toss_t > 0.15:
-				serve_q = HitResolver.quality_for((toss_t - toss_apex) * 0.8)
+				serve_q = HitResolver.quality_for((float(pending.get("toss_at", toss_t)) - toss_apex) * 0.8)
 				serve_at = toss_t + SERVE_LEAD
 				players[HUMAN].swing("serve-hit", SERVE_LEAD)
 		elif two_p:
@@ -1570,6 +1665,9 @@ func _publish() -> void:
 			"in_reach": _ball_coming() and _in_reach(HUMAN, _reach_human()),
 			"stick_px": [hud.stick_centre().x, hud.stick_centre().y], "cpu_note": cpu_note,
 			"opt": hud.options_rects() if hud.options_open else {}, "end_btn": hud.end_buttons(), "trail": hud._trail.size(),
+			"meter": {} if meter.is_empty() else {"phase": meter.phase, "dt": snappedf(float(meter.dt), 0.001),
+				"e": meter.e, "l": meter.l, "g": HitResolver.GOOD_T * float(meter.qs), "p": HitResolver.PERFECT_T * float(meter.qs),
+				"swung": meter.swung, "serve": meter.get("serve", false)}, "meter_res": meter_res,
 			"points": scoring.points if scoring != null else [0, 0],
 			"server": scoring.server if scoring != null else 0, "rally": rally,
 			"toss_t": toss_t, "last_point": last_point, "pending": not pending.is_empty(), "shot": last_shot, "intents": intents, "shots": shots, "swipe_id": swipe._id, "state_t": state_t, "charges": charges, "widen": widen,

@@ -21,6 +21,23 @@ static func quality_for(dt: float, widen := 1.0) -> int:
 	return Q_OK
 
 
+## Where a swipe made `dt` seconds after the ideal moment falls, for the timing meter:
+## "too early" / "too late" (outside the window, no hit), "early" / "late" (an OK hit),
+## "good", "perfect". The same rule as `quality_for`, so the meter never disagrees with
+## the hit it promises.
+static func timing_label(dt: float, early: float, late: float, qscale := 1.0) -> String:
+	if dt < -early:
+		return "too early"
+	if dt > late:
+		return "too late"
+	match quality_for(dt, qscale):
+		Q_PERFECT:
+			return "perfect"
+		Q_GOOD:
+			return "good"
+	return "early" if dt < 0.0 else "late"
+
+
 ## intent: {type, aim (-1 left .. 1 right, from the hitter's view), power 0..1, charged}
 static func resolve(intent: Dictionary, quality: int, stats: Dictionary, court: CourtSpec,
 		side: int, rng: RandomNumberGenerator, assist: float, err_radius: float, pace: float) -> Dictionary:

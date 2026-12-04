@@ -92,6 +92,9 @@ func _finish() -> void:
 			pts.append(v - p)
 	var d := classify(pts, hold, _view().y)
 	d.pos = _pts[0]
+	# Seconds since the swipe began (the finger started to move, or touched down for a
+	# tap): its timing counts from then, which is when a child feels she swiped.
+	d.lag = now - (_move_t if _move_t >= 0.0 else _t0)
 	intent.emit(d)
 
 

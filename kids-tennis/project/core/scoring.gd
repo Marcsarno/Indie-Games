@@ -23,3 +23,14 @@ func winner() -> int:
 		if points[i] >= target:
 			return i
 	return -1
+
+
+## The rankings after a match (hud.gd `_draw_rankings`): where everyone stands once she
+## has beaten `beaten` of the `n` opponents (gentlest first). She is ranked under the
+## ones she has not beaten yet and above the ones she has. Returns her rank and each
+## opponent's (1 is the top).
+static func ranks(n: int, beaten: int) -> Dictionary:
+	var opp := []
+	for i in n:
+		opp.append(n + 1 - i if i < beaten else n - i)
+	return {"me": n + 1 - beaten, "opp": opp}

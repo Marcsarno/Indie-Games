@@ -60,7 +60,7 @@ What is playable now:
 - The CPU's level is a number from 0 (Easy) to 2 (Hard) that blends the difficulty rows;
   the ladder sets it. It uses the same resolver and solver as the player.
 - Points count 1, 2, 3. The server switches every point. A loss still earns stars.
-- The opponent comes from the ladder and is named at the start ("MATCH 3", "VS LUNA").
+- The opponent comes from the ladder and gets a card at the start (name, funny line, rank).
   `?p1=gus&p2=kiki` sets the starting pick and fixes the opponent (such a match does not
   count for the ladder). The stats are the plan's first drafts. All four change play:
   Speed the run speed, Power the shot's pace, Control the scatter, Spin the curve
@@ -242,6 +242,7 @@ node tools/ladder-check.cjs /tmp/l "debug=1&seed=21&points=2" # two wins, then a
 node tools/menu-check.cjs /tmp/menu           # first visit, every menu control, pause, quit, reload
 node tools/two-finger.cjs                     # joystick held by one finger while another serves
 node tools/serve-check.cjs "debug=1&move=auto&seed=3&assist=0.3" 90   # serves: boxes and faults
+node tools/timing-check.cjs "debug=1&seed=5&practice=1&speed=0.3" 20  # the timing meter vs the real hit
 python3 tools/make_music.py                   # the two music loops (needs numpy, ffmpeg)
 blender42 -b --disable-autoexec --python blender/make_courts.py   # the court scenery
 ```
@@ -545,7 +546,7 @@ animation of climbing the ladder to the next opponent."
   rally hits in a point (unless she charged it), and hustles for them (`ai_hustle`: no
   reaction delay, at least 1.7 speed, 0.8 m more reach). So the super fills in any point
   she keeps going, from match 1. `LADDER_STEP` 0.2.
-- **End of a match.** The ladder climbs: every opponent's face beside a rung (a gold star
+- **End of a match** (replaced the same day by the rankings, see the next section). The ladder climbs: every opponent's face beside a rung (a gold star
   once beaten), her face hops up to the next rung, which grows and says NEXT: NAME (VS
   NAME after a loss; a cup at the top for a champion). Then one big green button with the
   next opponent's face (NEXT MATCH, TRY AGAIN, PLAY AGAIN) and a white MENU under it.
@@ -585,6 +586,79 @@ n is level 0.2(n-1)): the child wins
 Rallies are longer: a typical child plays 6.2 shots a point at match 1 (5 before), and
 gets 4.5 super shots a match (3.4 before). Each lost match in a row takes 0.1 off the
 next try (at most three), which softens the top rungs.
+
+## Timing meter, super every four hits, rankings, opponent cards (Dec 4, 2026)
+
+Her next message: "It's hard to tell when to swipe, which direction to swipe, or what it
+does, or when the perfect timing is. Can you add a sort of meter and hint so you can learn
+the timing. Just leave it on. Let's test it and make sure the prompt matches when you
+should do it. Also, it's still too hard to build up the super. I think every 4 volleys
+whether consecutive or not can build it. Also. It doesn't actually have to be a picture or
+a ladder you climb... I just meant climb the rankings. Needs to look and feel rewarding as
+you win, and interesting to have the next challenger. Give them interesting openings,
+sort of borderlands style."
+
+- **Timing meter**, always on, just above her player (`Hud._draw_meter`, fed by
+  `Match._update_meter` each frame). A bar: grey while it is too early, pale green
+  for an OK hit, green for GOOD, a gold stripe at the ideal moment for PERFECT. A tennis
+  ball slides along it in time with the real ball. Above it, the word for now: WAIT...,
+  READY..., SWIPE UP!, NOW! (gold, bigger), QUICK!, or RUN! when she has to swipe sideways
+  first. An arrow leans towards the open side of the far court, and a dotted line runs
+  from the meter to a pulsing ring there, where a swipe that way sends the ball. After a
+  swipe, a tick on the bar where it began and what it was: PERFECT!, GOOD!, EARLY,
+  LATE, TOO EARLY! or TOO LATE!. A swipe too early doesn't count; once the window opens
+  the live word is back, so she can still swipe. The serve has the same meter against
+  the top of the toss. The practice rally's "SWIPE UP!" line went; a finger under the
+  meter's left end shows the swipe instead.
+  - The words and the hit share one rule, `HitResolver.timing_label` (built on
+    `quality_for`), with the same window and widths the hit uses, so they can't
+    disagree.
+  - A swipe is now timed from when the finger **began to move**
+    (`swipe_detector.gd` sends `lag`, the time since then). It used to be timed at the
+    lift, so a child who started on NOW! with a slow swipe was marked late. A slow swipe
+    begun inside the window still counts for up to `LATE_GRACE` (0.2 s) after it shuts.
+  - Plain GOOD and OK no longer flash in the middle of the screen (the meter says them);
+    PERFECT! and the shot names still do.
+  - **Checked by `tools/timing-check.cjs`**: real touch swipes at chosen points on the
+    meter (perfect, good and OK on both sides, too early, the edges, serves). For each, the
+    word on screen in the frame the finger started moving, what the meter then said, and
+    the hit the game made. The test measures its own input lag and aims ahead of it.
+    20 swipes in the practice rally (`?practice=1&speed=0.3`): all 20 agree, every
+    word seen (perfect, good, early, late, too early, the serve).
+- **Super every four hits**, counted across points (`Game.SUPER_HITS` 4; it was three
+  in one point). The count carries over and empties when the super is used or the match
+  ends. Its ring shows four dots. In the balance simulation the number of supers a
+  match barely changes: a typical child gets 4.1 at match 1 (4.5 with three in one
+  point) and a wild one 2.8 (2.9). The CPU returns her first balls of each point, so
+  the simulated children often reached three in a point anyway. What changes is that
+  no hit is lost when a point ends. If it still feels slow, `SUPER_HITS` 3 is a
+  one-line change. The win rates moved a few points (same table as above, after):
+
+  | child | L0 (1) | L0.5 (3-4) | L1.0 (6) | L1.5 (8-9) | L2.0 |
+  |---|---|---|---|---|---|
+  | steady | 100% | 100% | 100% | 100% | 96% |
+  | typical | 91% | 75% | 50% | 24% | 8% |
+  | wild | 31% | 13% | 2% | 0% | 0% |
+- **Rankings instead of the ladder picture** (`Hud._draw_rankings`). A board of #1 to
+  #10: she starts at #10 under the nine opponents (gentlest at #9, Dash at #1). Five rows
+  show around her: the next challenger and the two above, one below. After a win her
+  gold row slides up past the one she beat, the board scrolls with her, her number pops
+  (#8 to #7), RANK UP! stamps in with a chime and confetti, then the next challenger's row
+  lights up in their colour with NEXT! and their funny line. After a loss the one she lost
+  to lights up with AGAIN!. A champion reaches #1 with a crown. `Hud.ranks()` is the
+  ordering.
+- **Opponent cards** as a match starts (`Hud.show_intro`, an original comic-style card).
+  The camera holds on the opponent, already in place and fist-pumping. A slanted band in
+  their colour slides in over paint splats, their name slams down in big slanted letters
+  with a thick outline and a little shake, their line slides in on a dark strip, and a
+  RANK #n badge and what kind of player they are stamp onto the band. After 2.3 s it
+  slides away and the camera swoops back as she walks on; a tap skips it. The lines are
+  in `Game.INTROS`, for example Penny: "Eats fish for breakfast. Aces for lunch.";
+  Wobble: "Did the math. The math says you lose."; Dash: "Number one. Never lost.
+  Until today?". Two players still get the old walk-on.
+
+Pictures: `docs/shots/timing_meter.png`, `docs/shots/rankings.png`,
+`docs/shots/opponent_card.png`.
 
 ## Next steps
 

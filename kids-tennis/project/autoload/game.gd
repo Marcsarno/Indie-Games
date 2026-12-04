@@ -41,9 +41,26 @@ const SUPERS := {
 	"wobble": {"name": "WOBBLE WALLOP", "color": Color("ff8a65")},
 	"dash": {"name": "OUTBACK BLAST", "color": Color("ff6b3d")},
 }
-## Her hits in a point that fill the super meter (the user: "Once you hit the 3rd
-## volley, if you haven't scored yet").
-const SUPER_HITS := 3
+## The card each opponent gets as the match starts (hud.gd `show_intro`): a funny line
+## under the name, and what kind of player they are. The user asked for "interesting
+## openings", like the character cards in a comic shooter; these are our own.
+const INTROS := {
+	"penny": {"line": "Eats fish for breakfast. Aces for lunch.", "kind": "ALL-ROUNDER"},
+	"kiki": {"line": "Sleeps 20 hours a day. Plays tennis the other 4.", "kind": "THE WALL"},
+	"mina": {"line": "Star of the court. Star of the show.", "kind": "TECHNICAL"},
+	"barnaby": {"line": "Gives the best hugs. Hits the hardest balls.", "kind": "POWER"},
+	"wobble": {"line": "Did the math. The math says you lose.", "kind": "TRICK SHOTS"},
+	"pogo": {"line": "Reaches every ball. And the top shelf.", "kind": "LONG REACH"},
+	"gus": {"line": "Big teeth. Bigger swing.", "kind": "POWER"},
+	"luna": {"line": "Sees in the dark. Slices in the light.", "kind": "SLICE"},
+	"zip": {"line": "Already at the ball. Already bored.", "kind": "SPEED"},
+	"dash": {"line": "Number one. Never lost. Until today?", "kind": "CHAMPION"},
+}
+
+## Her hits that fill the super meter. Three in one point until the user found it still
+## too hard to build: now any four of her hits, "whether consecutive or not"; the count
+## carries over from point to point and empties when the super is used.
+const SUPER_HITS := 4
 
 ## A swipe counts from `early` seconds before the ideal moment to `late` seconds after
 ## (per difficulty row). An early swipe is held until the ball is this close in time

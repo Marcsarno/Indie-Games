@@ -33,6 +33,7 @@ var _cine_xf := Transform3D.IDENTITY
 var _fly_from := Transform3D.IDENTITY
 var _fly_t := -1.0
 var _fly_dur := 0.0
+var _fly_hold := 0.0
 
 
 func setup(c: CourtSpec, tilt: float, p_fov: float) -> void:
@@ -77,9 +78,10 @@ func pan() -> float:
 	return _pan
 
 
-## Starts the intro move: a close look at the far end, then a swoop back to the
-## usual view over `dur` seconds.
-func fly_in(dur: float) -> void:
+## Starts the intro move: a close look at the far end, held for `hold` seconds, then a
+## swoop back to the usual view, `dur` seconds in all.
+func fly_in(dur: float, hold := 0.0) -> void:
+	_fly_hold = hold
 	var l := court.half_len
 	var eye := Vector3(1.6, 3.0, -l + 9.5)
 	var look := Vector3(0.4, 0.9, -l + 0.3)
@@ -105,7 +107,8 @@ func _process(dt: float) -> void:
 		return
 	if _fly_t >= 0.0:
 		_fly_t += dt
-		var k := smoothstep(0.3, 1.0, _fly_t / _fly_dur)
+		var k := smoothstep(0.3, 1.0, _fly_t / _fly_dur) if _fly_hold <= 0.0 else \
+			smoothstep(0.0, 1.0, (_fly_t - _fly_hold) / maxf(_fly_dur - _fly_hold, 0.01))
 		transform = _fly_from.interpolate_with(_base_xf, k)
 		if _fly_t >= _fly_dur:
 			end_fly()

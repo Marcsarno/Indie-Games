@@ -172,7 +172,7 @@ func _match(game: Node, c: CourtSpec, rng: RandomNumberGenerator, kid: Dictionar
 		kid_stats: Dictionary, cpu_stats: Dictionary, first: int) -> Dictionary:
 	var d: Dictionary = game.diff()
 	var sc := Scoring.new(game.points_to_win, first)
-	var st := {"widen": 1.0, "misses": 0, "shots": 0, "kid_hits": 0, "kid_perfect": 0,
+	var st := {"widen": 1.0, "misses": 0, "shots": 0, "kid_hits": 0, "kid_perfect": 0, "kid_n": 0,
 		"faced_first": 0, "beat_first": 0, "ready": false, "supers": 0, "super_won": 0,
 		"wides": 0, "wide_lost": 0}
 	var rallies := 0
@@ -248,7 +248,6 @@ func _point(game: Node, c: CourtSpec, rng: RandomNumberGenerator, d: Dictionary,
 	var last_q := HitResolver.Q_GOOD
 	var cpu_n := 0
 	var serve_ball := true
-	var kid_n := 0
 	var her_n := 0
 	var was_super := false
 	var rally := 1
@@ -295,10 +294,11 @@ func _point(game: Node, c: CourtSpec, rng: RandomNumberGenerator, d: Dictionary,
 				intent = {"type": HitResolver.FLAT, "aim": -0.85 if pos[1].x > 0.0 else 0.85, "power": 1.0, "charged": true}
 				st.ready = false
 				st.supers += 1
-				kid_n = 0
+				st.kid_n = 0
 			else:
-				kid_n += 1
-				if kid_n >= game.SUPER_HITS:
+				# Her hits fill the meter whether they are in one point or not (match.gd).
+				st.kid_n += 1
+				if st.kid_n >= game.SUPER_HITS:
 					st.ready = true
 			was_super = use_super
 			her_n += 1

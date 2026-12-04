@@ -47,6 +47,17 @@ var run_dir := 0
 ## The glowing line that follows her swiping finger: [position, time] pairs.
 var _trail: Array = []
 const TRAIL_LIFE := 0.35
+## The timing meter (Match._update_meter): {dt, e, l, qs, phase, swung, aim, aim_at, run,
+## serve}, empty when no ball is coming to her. `_mark` is her last swipe on it.
+var meter := {}
+var _mark := {}
+## Between the service line and her head, where the ball meets her, above her thumb.
+const METER_Y := 0.62
+## Seconds of "wait" shown before the window opens.
+const METER_PRE := 0.35
+const MARK_T := 1.1
+const METER_WORDS := {"perfect": ["PERFECT!", "ffd23f"], "good": ["GOOD!", "6be36b"], "early": ["EARLY", "ffffff"],
+	"late": ["LATE", "ffffff"], "too early": ["TOO EARLY!", "ffa04d"], "too late": ["TOO LATE!", "ffa04d"]}
 var run_at := Vector2.ZERO
 var run_tip := false
 ## Falling confetti: [pos, vel, angle, spin, colour, size] per piece.
@@ -57,7 +68,7 @@ var _stars_popped := 0
 ## Canvas point the "tapat" and "stick" hint fingers use (the standing ring).
 var hint_at := Vector2.ZERO
 ## Height of the hint word ("TAP!"), as a share of the screen: above the near player.
-const HINT_Y := 0.58
+const HINT_Y := 0.52
 var charges := 0
 var stars := 0
 
@@ -102,10 +113,16 @@ var _home_btn := false
 ## words) and `face` (the face on the button). Empty when there is no ladder to show.
 var _end := {}
 var _end_t := 0.0
+## The opponent's card as a match starts (`show_intro`): {id, rank, t}. Empty when none.
+var _intro := {}
+## How long the card holds before it slides away (the camera swoops back then).
+const INTRO_HOLD := 2.3
 var _portraits := {}
 ## When she climbs (seconds after the screen opens) and for how long.
-const CLIMB_AT := 1.6
+const CLIMB_AT := 1.3
 const CLIMB_T := 1.0
+## Her rank badge's pop as her number changes (0 to 1, while drawing her row).
+var _rank_pop := 0.0
 
 
 func _ready() -> void:
@@ -196,8 +213,9 @@ func _layout() -> void:
 		_score[i].position = Vector2(cx - 60, top - 60)
 		_score[i].size = Vector2(120, 120)
 	_row(_msg, v.y * 0.36, 160)
-	# Between the net and the hint, so GOOD! and a tip never sit on top of each other.
-	_row(_flash, v.y * 0.47, 90)
+	# Between the net and the hint, so PERFECT! and a tip never sit on top of each other
+	# (the timing meter sits under both).
+	_row(_flash, v.y * 0.43, 90)
 	_row(_hint, v.y * HINT_Y, 90)
 	var lad := _end.has("ladder")
 	_title.add_theme_font_size_override("font_size", 72 if _picker else (88 if lad else 104))
@@ -227,6 +245,20 @@ func _process(dt: float) -> void:
 		_pick_paint.queue_redraw()
 	if hint_icon != "" or run_dir != 0:
 		_paint.queue_redraw()
+	if not _intro.is_empty():
+		var was_i := float(_intro.t)
+		_intro.t = was_i + dt
+		for cue: Array in [[0.0, "whoosh", 0.0], [0.14, "super_hit", -8.0], [0.55, "hit_perfect", -4.0]]:
+			if was_i <= float(cue[0]) and float(_intro.t) > float(cue[0]):
+				Sfx.play(cue[1], cue[2])
+		if float(_intro.t) > INTRO_HOLD + 0.4:
+			_intro = {}
+		_paint.queue_redraw()
+	if not _mark.is_empty():
+		_mark.t = float(_mark.t) + dt / maxf(Engine.time_scale, 0.01)
+		if float(_mark.t) > MARK_T:
+			_mark = {}
+		_paint.queue_redraw()
 	if not _trail.is_empty():
 		while not _trail.is_empty() and _t - float(_trail[0][1]) > TRAIL_LIFE:
 			_trail.pop_front()
@@ -238,6 +270,10 @@ func _process(dt: float) -> void:
 		# A rising sound as she climbs, a pop as the buttons come.
 		if _end.has("ladder") and _end.to != _end.from and was < CLIMB_AT and _end_t >= CLIMB_AT:
 			Sfx.play("super_rise", -6.0)
+		var stamp := CLIMB_AT + CLIMB_T * 0.55
+		if _end.has("ladder") and _end.to != _end.from and was < stamp and _end_t >= stamp:
+			Sfx.play("super_ready")
+			confetti(90)
 		if was < _buttons_at() and _end_t >= _buttons_at():
 			Sfx.play("bounce")
 	if not _end.is_empty() and _end_t >= _buttons_at():
@@ -305,6 +341,250 @@ func _draw_trail(c: Control) -> void:
 	c.draw_circle(_trail[n - 1][0], 14.0, Color(1, 1, 1, 0.9))
 
 
+func set_meter(m: Dictionary) -> void:
+	if m.is_empty() and meter.is_empty():
+		return
+	meter = m
+	_paint.queue_redraw()
+
+
+## Her swipe on the meter: `dt` seconds after the ideal moment, and what it was
+## (a key of METER_WORDS).
+func meter_mark(dt: float, label: String) -> void:
+	_mark = {"dt": dt, "label": label, "t": 0.0, "m": meter.duplicate()}
+	_paint.queue_redraw()
+
+
+func meter_rect() -> Rect2:
+	var v := _size()
+	return Rect2(v.x * 0.5 - 260.0, v.y * METER_Y - 16.0, 520.0, 32.0)
+
+
+func _meter_x(r: Rect2, e: float, l: float, dt: float) -> float:
+	return r.position.x + r.size.x * clampf((dt + e + METER_PRE) / (e + METER_PRE + l), 0.0, 1.0)
+
+
+## A bar for the swing window: grey (wait), pale green (an OK hit), green (GOOD), a gold
+## stripe at the ideal moment (PERFECT), and a ball that slides along it in time. Above
+## it what to do now and which way; after a swipe, a tick where it began and what it was.
+func _draw_meter(c: Control) -> void:
+	var on := not meter.is_empty()
+	var marked := not _mark.is_empty() and not (_mark.m as Dictionary).is_empty()
+	if not on and not marked:
+		return
+	# A swipe too early does not count: once the window opens, the live prompt is back
+	# (she can still swipe), with her early tick left on the bar.
+	var show_mark := marked and not (on and not bool(meter.swung) and String(_mark.label) == "too early"
+		and String(meter.phase) != "too early")
+	var m: Dictionary = meter if on else _mark.m
+	var r := meter_rect()
+	var e := float(m.e)
+	var l := float(m.l)
+	var qs := float(m.qs)
+	var g := HitResolver.GOOD_T * qs
+	var p := HitResolver.PERFECT_T * qs
+	var a := 1.0 if on else clampf((MARK_T - float(_mark.t)) / 0.35, 0.0, 1.0)
+	var y0 := r.position.y
+	var h := r.size.y
+	_box(c, r.grow(7), Color(NAVY, 0.82 * a), 22)
+	var x_open := _meter_x(r, e, l, -e)
+	var x_shut := _meter_x(r, e, l, l)
+	c.draw_rect(Rect2(r.position.x, y0, x_open - r.position.x, h), Color(1, 1, 1, 0.14 * a))
+	c.draw_rect(Rect2(x_open, y0, x_shut - x_open, h), Color(0.55, 0.85, 0.55, 0.42 * a))
+	var xg0 := _meter_x(r, e, l, -g)
+	var xg1 := _meter_x(r, e, l, g)
+	c.draw_rect(Rect2(xg0, y0, xg1 - xg0, h), Color(0.24, 0.81, 0.31, 0.95 * a))
+	var xp0 := _meter_x(r, e, l, -p)
+	var xp1 := _meter_x(r, e, l, p)
+	c.draw_rect(Rect2(xp0, y0 - 4, xp1 - xp0, h + 8), Color(GOLD, a))
+	var cy := y0 + h * 0.5
+	# What to do now (or, after a swipe, what it was).
+	var word := ""
+	var col := Color.WHITE
+	var size := 44
+	if show_mark:
+		var w: Array = METER_WORDS.get(String(_mark.label), ["", "ffffff"])
+		word = w[0]
+		col = Color(String(w[1]))
+		size = int(lerpf(66.0, 48.0, clampf(float(_mark.t) / 0.18, 0.0, 1.0)))
+	elif on and not bool(m.swung):
+		if int(m.run) != 0:
+			word = "RUN!"
+		else:
+			match String(m.phase):
+				"too early":
+					word = "WAIT..."
+				"early":
+					word = "READY..."
+				"good":
+					word = "SWIPE UP!"
+					col = Color("6be36b")
+				"perfect":
+					word = "NOW!"
+					col = GOLD
+					size = 58
+				"late":
+					word = "QUICK!"
+					col = Color("ffa04d")
+	var lr := Rect2(r.position.x, y0 - 82.0, r.size.x, 64.0)
+	if word != "":
+		_txt(c, lr, word, size, Color(col, a), HORIZONTAL_ALIGNMENT_CENTER, 12)
+	# Which way: up, leaning to the open side of the court, with a dotted path to it.
+	if on and not show_mark and not bool(m.swung) and int(m.run) == 0 and String(m.phase) in ["early", "good", "perfect", "late"]:
+		var aim := float(m.aim)
+		var tip := Vector2(r.get_center().x + 150.0, y0 - 52.0)
+		var dir := Vector2(0.55 * aim, -1.0).normalized()
+		_arrow(c, tip - dir * 30.0, tip + dir * 30.0, col)
+		if m.has("aim_at"):
+			var to: Vector2 = m.aim_at
+			var from := Vector2(r.get_center().x, y0 - 90.0)
+			var n := int(from.distance_to(to) / 26.0)
+			for i in range(1, n):
+				c.draw_circle(from.lerp(to, float(i) / n), 5.0, Color(1, 1, 1, 0.55))
+			var pulse := 0.5 + 0.5 * sin(_t * 8.0)
+			c.draw_arc(to, 26.0 + 4.0 * pulse, 0, TAU, 32, Color(col, 0.85), 5.0, true)
+			c.draw_circle(to, 9.0, Color(col, 0.85))
+	# The ball, sliding towards the gold.
+	if on and float(m.dt) <= l + 0.05:
+		var b := Vector2(_meter_x(r, e, l, float(m.dt)), cy)
+		c.draw_circle(b, 20.0, NAVY)
+		c.draw_circle(b, 16.0, Color("e8f056"))
+		c.draw_arc(b + Vector2(-14, 0), 11.0, -0.9, 0.9, 10, Color.WHITE, 2.5, true)
+		c.draw_arc(b + Vector2(14, 0), 11.0, PI - 0.9, PI + 0.9, 10, Color.WHITE, 2.5, true)
+	# Her swipe: a tick where it began.
+	if marked:
+		var tick: Array = METER_WORDS.get(String(_mark.label), ["", "ffffff"])
+		var mx := _meter_x(r, e, l, float(_mark.dt))
+		c.draw_line(Vector2(mx, y0 - 14), Vector2(mx, y0 + h + 14), Color(NAVY, a), 12.0)
+		c.draw_line(Vector2(mx, y0 - 12), Vector2(mx, y0 + h + 12), Color(Color(String(tick[1])), a), 6.0)
+
+
+func _arrow(c: Control, from: Vector2, to: Vector2, col: Color) -> void:
+	var d := (to - from).normalized()
+	var n := Vector2(-d.y, d.x)
+	c.draw_line(from, to - d * 14.0, NAVY, 16.0, true)
+	c.draw_line(from, to - d * 14.0, col, 9.0, true)
+	var head := PackedVector2Array([to + d * 6.0, to - d * 22.0 + n * 20.0, to - d * 22.0 - n * 20.0])
+	c.draw_colored_polygon(head, NAVY)
+	var head2 := PackedVector2Array([to, to - d * 18.0 + n * 14.0, to - d * 18.0 - n * 14.0])
+	c.draw_colored_polygon(head2, col)
+
+
+## The opponent's card (her request: "give them interesting openings"): a slanted band
+## in their colour slides in with paint splats, their name slams down, their funny line
+## and their rank stamp in. `rank` < 1 leaves the rank off.
+func show_intro(id: String, rank: int) -> void:
+	_intro = {"id": id, "rank": rank, "t": 0.0}
+	_paint.queue_redraw()
+
+
+func hide_intro() -> void:
+	_intro = {}
+	_paint.queue_redraw()
+
+
+func _draw_intro(c: Control) -> void:
+	if _intro.is_empty():
+		return
+	var v := _size()
+	var t := float(_intro.t)
+	var id := String(_intro.id)
+	var col: Color = Game.SUPERS[id].color if Game.SUPERS.has(id) else Color("4aa3ff")
+	var info: Dictionary = Game.INTROS.get(id, {})
+	# In from the left, out to the right.
+	var inx := -v.x * (1.0 - _ease_out(clampf(t / 0.22, 0.0, 1.0)))
+	var out := _ease_in(clampf((t - INTRO_HOLD) / 0.35, 0.0, 1.0))
+	var dx := inx + out * v.x * 1.2
+	var y0 := v.y * 0.635
+	var y1 := v.y * 0.775
+	var tilt := 70.0
+	# Paint splats behind the band, popping in.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(id)
+	var pop := _ease_out(clampf((t - 0.08) / 0.2, 0.0, 1.0))
+	for i in 7:
+		# Most above the band, round its top edge; a couple at its ends below.
+		var fx := rng.randf_range(0.04, 0.96)
+		var fy := y0 - tilt * (fx - 0.5) - rng.randf_range(10.0, 110.0) if i < 5 else y1 + rng.randf_range(10.0, 60.0)
+		var at := Vector2(fx * v.x, fy) + Vector2(dx, 0)
+		var r := rng.randf_range(40.0, 70.0) * pop
+		var sp := col.darkened(rng.randf_range(0.1, 0.35))
+		c.draw_circle(at, r, sp)
+		for j in 7:
+			var a := rng.randf() * TAU
+			var d := r * rng.randf_range(0.9, 1.8)
+			c.draw_circle(at + Vector2(cos(a), sin(a)) * d, r * rng.randf_range(0.1, 0.26), sp)
+	# The band: white edge, colour, a dark stripe under it.
+	var band := func(a: float, b: float, cc: Color) -> void:
+		c.draw_colored_polygon(PackedVector2Array([Vector2(-40 + dx, a + tilt * 0.5), Vector2(v.x + 40 + dx, a - tilt * 0.5),
+			Vector2(v.x + 40 + dx, b - tilt * 0.5), Vector2(-40 + dx, b + tilt * 0.5)]), cc)
+	band.call(y0 - 14.0, y1 + 14.0, Color.WHITE)
+	band.call(y0, y1, col)
+	band.call(y1 - 22.0, y1, col.darkened(0.35))
+	band.call(y1 + 14.0, y1 + 34.0, NAVY)
+	# The name slams down: big, slanted, thick outline, a hard shadow.
+	var font := ThemeDB.fallback_font
+	var name: String = String(Game.CHARACTERS[id].name if Game.CHARACTERS.has(id) else id).to_upper()
+	var size := 118
+	var w := font.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	if w > v.x - 120.0:
+		size = int(size * (v.x - 120.0) / w)
+		w = font.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	var slam := clampf((t - 0.12) / 0.14, 0.0, 1.0)
+	if slam > 0.0:
+		var k := lerpf(2.6, 1.0, _ease_in(slam))
+		var shake := Vector2(sin(t * 90.0), cos(t * 70.0)) * 10.0 * clampf(1.0 - (t - 0.26) / 0.25, 0.0, 1.0) if t > 0.26 else Vector2.ZERO
+		var ctr := Vector2(v.x * 0.5 + dx, (y0 + y1) * 0.5 + 6.0) + shake
+		c.draw_set_transform_matrix(Transform2D(-0.09, Vector2.ONE * k, -0.22, ctr))
+		var base := Vector2(-w * 0.5, size * 0.36)
+		var a := slam
+		c.draw_string_outline(font, base + Vector2(10, 10), name, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 30, Color(NAVY, a))
+		c.draw_string(font, base + Vector2(10, 10), name, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(NAVY, a))
+		c.draw_string_outline(font, base, name, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 26, Color(NAVY, a))
+		c.draw_string(font, base, name, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(1, 1, 1, a))
+		c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	# Their line, on a dark strip sliding in from the right.
+	var lu := _ease_out(clampf((t - 0.4) / 0.22, 0.0, 1.0))
+	if lu > 0.0:
+		var ly := y1 + 50.0
+		var sx := v.x * (1.0 - lu) + dx
+		var strip := Rect2(36 + sx, ly, v.x - 72, 112)
+		_box(c, strip, Color(0.05, 0.07, 0.18, 0.92), 14, Color(col, 1.0), 4)
+		_txt_wrap(c, strip.grow_individual(-24, 0, -24, 0), String(info.get("line", "")), 38, Color.WHITE)
+	# The rank and the kind of player, stamped on the band's top edge.
+	var su := clampf((t - 0.55) / 0.16, 0.0, 1.0)
+	if su > 0.0:
+		var k := lerpf(2.0, 1.0, su) + sin(su * PI) * 0.1
+		if int(_intro.rank) > 0:
+			var at := Vector2(118 + dx, y0 + tilt * 0.3 - 30.0)
+			c.draw_set_transform(at, -0.2, Vector2.ONE * k)
+			c.draw_circle(Vector2.ZERO, 62, NAVY)
+			c.draw_circle(Vector2.ZERO, 54, GOLD)
+			_txt(c, Rect2(-60, -46, 120, 40), "RANK", 24, NAVY)
+			_txt(c, Rect2(-60, -14, 120, 56), "#%d" % int(_intro.rank), 48, NAVY)
+			if int(_intro.rank) == 1:
+				_crown(c, Vector2(0, -70), 1.0)
+		var kind := String(info.get("kind", ""))
+		if kind != "":
+			var at2 := Vector2(v.x - 150 + dx, y0 - tilt * 0.3 - 26.0)
+			c.draw_set_transform(at2, 0.12, Vector2.ONE * k)
+			_box(c, Rect2(-120, -30, 240, 60), Color.WHITE, 16, NAVY, 5)
+			_txt(c, Rect2(-120, -30, 240, 60), kind, 32, NAVY)
+		c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	# TAP TO SKIP, small, once it has all landed.
+	if t > 1.0 and out <= 0.0:
+		_txt(c, Rect2(0, v.y - WebPlatform.bottom - 120, v.x, 50), "TAP TO PLAY", 30, Color(1, 1, 1, 0.55 + 0.25 * sin(_t * 5.0)),
+			HORIZONTAL_ALIGNMENT_CENTER, 8)
+
+
+static func _ease_out(x: float) -> float:
+	return 1.0 - (1.0 - x) * (1.0 - x) * (1.0 - x)
+
+
+static func _ease_in(x: float) -> float:
+	return x * x * x
+
+
 func set_run(dir: int, at: Vector2, tip: bool) -> void:
 	if dir == 0 and run_dir == 0:
 		return
@@ -350,7 +630,7 @@ func set_hint(t: String, icon := "") -> void:
 	_hint.text = t
 	if icon == "":
 		icon = {"TAP!": "tap", "SWIPE UP!": "swipe"}.get(t, "")
-	hint_icon = icon if t != "" else ""
+	hint_icon = icon if (t != "" or icon != "") else ""
 	_paint.queue_redraw()
 
 
@@ -384,8 +664,10 @@ func _draw_hint_icon(c: Control) -> void:
 			_finger(c, at + Vector2(0, 14.0 * press))
 		"swipe":
 			var k := smoothstep(0.1, 0.7, cyc)
-			var a := Vector2(v.x * 0.5, v.y * HINT_Y + 230.0)
-			var b := a - Vector2(0, 190)
+			# Under the timing meter's left end, so it never crosses the bar or sits on
+			# the SUPER button (bottom right).
+			var a := Vector2(v.x * 0.5 - 210.0, meter_rect().end.y + 230.0)
+			var b := a - Vector2(0, 170)
 			var at := a.lerp(b, k)
 			if k > 0.02 and cyc < 0.85:
 				c.draw_line(a, at, Color(1, 1, 1, 0.55), 18.0, true)
@@ -597,7 +879,7 @@ func _draw_hud(c: Control) -> void:
 		if names[i] != "":
 			_txt(c, Rect2(v.x * 0.5 + (-105.0 if i == 0 else 105.0) - 110, top + 60, 220, 40),
 				String(names[i]).to_upper(), 26)
-	if _play:
+	if _play and _intro.is_empty():
 		_draw_super(c)
 	if _play:
 		_draw_corner(c, false)
@@ -610,10 +892,13 @@ func _draw_hud(c: Control) -> void:
 			c.draw_circle(k, 40, Color(1, 1, 1, 0.92))
 	_draw_run(c)
 	_draw_hint_icon(c)
+	if _play:
+		_draw_meter(c)
 	_draw_trail(c)
+	_draw_intro(c)
 
 
-## The super meter: a ring that fills a third with each hit in a point; full, it glows
+## The super meter: a ring that fills a quarter with each of her hits (across points); full, it glows
 ## and says SUPER; when a ball is coming it becomes a big pulsing button with a ring
 ## that runs down until the ball arrives.
 func _draw_super(c: Control) -> void:
@@ -636,8 +921,8 @@ func _draw_super(c: Control) -> void:
 	if gauge > 0.01:
 		c.draw_arc(g, 46, -PI / 2, -PI / 2 + TAU * clampf(gauge, 0, 1), 48, GOLD, 12, true)
 	for i in Game.SUPER_HITS:
-		var p := g + Vector2(-26 + i * 26, 0)
-		c.draw_circle(p, 9, GOLD if float(i) < gauge * Game.SUPER_HITS - 0.01 else Color(1, 1, 1, 0.35))
+		var p := g + Vector2((i - (Game.SUPER_HITS - 1) * 0.5) * 22.0, 0)
+		c.draw_circle(p, 8, GOLD if float(i) < gauge * Game.SUPER_HITS - 0.01 else Color(1, 1, 1, 0.35))
 
 
 ## Darkened edges and speed lines during a super shot, and the white flash at its hit.
@@ -679,7 +964,7 @@ func set_super_fx(a: float) -> void:
 func _draw_stars(c: Control) -> void:
 	var v := _size()
 	if not _end.is_empty():
-		_draw_ladder_climb(c)
+		_draw_rankings(c)
 		_draw_end_buttons(c)
 	if stars <= 0:
 		return
@@ -736,8 +1021,8 @@ func end_buttons() -> Dictionary:
 ## climbs, otherwise once the stars are in.
 func _buttons_at() -> float:
 	if _end.has("ladder") and _end.get("to", 0) != _end.get("from", 0):
-		return CLIMB_AT + CLIMB_T + 0.4
-	return 1.3
+		return CLIMB_AT + CLIMB_T + 0.9
+	return 1.6
 
 
 func _portrait(id: String) -> Texture2D:
@@ -766,66 +1051,147 @@ func _face(c: Control, id: String, at: Vector2, r: float, rim: Color, dim := 0.0
 		c.draw_polygon(pts, PackedColorArray([tint]), uvs, tex)
 
 
-## The ladder: rails and rungs, each opponent's face beside its rung (gold star once
-## beaten), her face on her rung. After a win she hops up to the next one, which grows
-## and is named.
-func _draw_ladder_climb(c: Control) -> void:
+## The rankings (her playtest: "I just meant climb the rankings. Needs to look and feel
+## rewarding as you win, and interesting to have the next challenger"). Five rows of
+## the board around her; after a win her row slides up past the one she beat, her rank
+## number pops, RANK UP! stamps in, then the next challenger lights up with their line.
+func _draw_rankings(c: Control) -> void:
 	if not _end.has("ladder"):
 		return
 	var v := _size()
 	var ids: Array = _end.ladder
 	var n := ids.size()
-	var top := WebPlatform.top + v.y * 0.36
-	var bottom := v.y - WebPlatform.bottom - 400.0
-	var cx := v.x * 0.36
-	var step := (bottom - top) / float(n - 1)
 	var from: int = _end.from
 	var to: int = _end.to
+	var won: bool = _end.get("won", false)
+	var before := Scoring.ranks(n, from)
+	var after := Scoring.ranks(n, to)
 	var climb := clampf((_end_t - CLIMB_AT) / CLIMB_T, 0.0, 1.0)
-	# A dark board behind it, so the court doesn't show through the faces.
-	_box(c, Rect2(40, top - (step * 1.6 if to >= n else 60.0), v.x - 80, bottom - top + (step * 1.6 if to >= n else 60.0) + 70),
-		Color(NAVY, 0.6), 36)
-	# Rails, gold up to where she is.
-	var wood := Color("c98b4f")
-	var at_y := bottom - step * lerpf(float(from), float(to), climb)
-	for sx in [-52.0, 52.0]:
-		c.draw_line(Vector2(cx + sx, bottom + 30), Vector2(cx + sx, top - 30), NAVY, 20.0, true)
-		c.draw_line(Vector2(cx + sx, bottom + 30), Vector2(cx + sx, top - 30), wood, 12.0, true)
-		c.draw_line(Vector2(cx + sx, bottom + 30), Vector2(cx + sx, at_y), GOLD, 12.0, true)
+	var e := climb * climb * (3.0 - 2.0 * climb)
+	var top := WebPlatform.top + 440.0
+	var bottom := _next_rect().position.y - 36.0
+	var row_h := clampf((bottom - top) / 5.4, 78.0, 124.0)
+	var mid := (top + bottom) * 0.5
+	var me_rank := lerpf(float(before.me), float(after.me), e)
+	# The board holds still and shows where she ends up (the next challenger and two
+	# more above her, one below), so her row is seen to move up past the one she beat.
+	var view := clampf(float(after.me) - 1.0, 3.0, float(n + 1) - 2.0)
+	var slot := func(k: float) -> float: return mid + (k - view) * row_h
+	_box(c, Rect2(28, mid - row_h * 2.5 - 22.0, v.x - 56, row_h * 5.0 + 44.0), Color(NAVY, 0.72), 34)
+	# A tab on the board's top edge.
+	var tab := Rect2(v.x * 0.5 - 150, mid - row_h * 2.5 - 50.0, 300, 56)
+	_box(c, tab, GOLD, 28, NAVY, 5)
+	_txt(c, tab, "RANKINGS", 34, NAVY)
+	var next_i := to if won else from
+	var spot := smoothstep(0.0, 1.0, (_end_t - (CLIMB_AT + CLIMB_T + 0.25)) / 0.35) if won else \
+		smoothstep(0.0, 1.0, (_end_t - 0.9) / 0.35)
+	var rows := []
 	for i in n:
-		var y := bottom - step * i
-		c.draw_line(Vector2(cx - 52, y), Vector2(cx + 52, y), NAVY, 14.0, true)
-		c.draw_line(Vector2(cx - 52, y), Vector2(cx + 52, y), GOLD if y >= at_y - 1.0 else wood, 8.0, true)
-	if to >= n:
-		# The top: a cup for a champion.
-		_cup(c, Vector2(cx, top - step * 0.9), 1.0 + 0.15 * sin(_t * 5.0) * climb)
-	# The opponents, beside their rungs.
-	for i in n:
-		var y := bottom - step * i
-		var beaten: bool = i < from or (i == from and _end.get("won", false))
-		var next: bool = i == to and to != from
-		var grow := smoothstep(0.0, 1.0, (_end_t - CLIMB_AT - CLIMB_T * 0.7) / 0.4) if next else 0.0
-		if i == from and not _end.get("won", false):
-			grow = 1.0
-		var r := 26.0 + 16.0 * grow + (3.0 * sin(_t * 6.0) * grow)
-		var fx := cx + 120.0 + 14.0 * grow
-		_face(c, String(ids[i]), Vector2(fx, y), r, Color.WHITE if grow > 0.0 else NAVY,
-			0.0 if (beaten or grow > 0.0 or i <= to) else 0.7)
-		if beaten:
-			var pop := clampf((_end_t - (CLIMB_AT - 0.7)) / 0.3, 0.0, 1.0) if i == from else 1.0
-			if pop > 0.0:
-				_star_shape(c, Vector2(fx + 24, y - 20), 0.22 * (pop + sin(pop * PI) * 0.5), GOLD)
-		if grow > 0.01:
-			var nm: String = Game.CHARACTERS[ids[i]].short if Game.CHARACTERS.has(ids[i]) else ""
-			var label := ("NEXT: " if _end.get("won", false) else "VS ") + nm.to_upper()
-			c.draw_set_transform(Vector2(fx + 54, y), 0.0, Vector2.ONE * grow)
-			_txt(c, Rect2(0, -30, 300, 60), label, 36, GOLD, HORIZONTAL_ALIGNMENT_LEFT, 10)
-			c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	# Her face on the ladder: it hops from rung to rung, swaying like a climber.
-	var hop := sin(climb * PI) * 26.0
-	var sway := sin(climb * PI * 3.0) * 16.0 * (1.0 - climb)
-	var me_y := at_y - hop if to < n else lerpf(bottom - step * from, top - step * 0.9, smoothstep(0.0, 1.0, climb))
-	_face(c, String(_end.me), Vector2(cx + sway, me_y), 40.0, GOLD)
+		var k := float(before.opp[i])
+		if i == from and won:
+			k = lerpf(float(before.opp[i]), float(after.opp[i]), e)
+		rows.append([k, String(ids[i]), i])
+	for row: Array in rows:
+		var i: int = row[2]
+		var state := "beaten" if (i < from or (i == from and won and climb >= 0.5)) else "ahead"
+		var hl := spot if (i == next_i and next_i < n) else 0.0
+		var dip := sin(climb * PI) if (i == from and won) else 0.0
+		_rank_row(c, float(row[0]), slot.call(float(row[0])), view, row_h, row[1], state, hl, -dip)
+	# Her row last, on top: it rises past the one she beat, a little bigger as it goes.
+	var lift := sin(climb * PI)
+	var show_rank := int(after.me) if climb >= 0.5 else int(before.me)
+	# Her new number pops in its badge as she passes them.
+	_rank_pop = sin(clampf((climb - 0.5) / 0.35, 0.0, 1.0) * PI) if won else 0.0
+	var stamped := won and _end_t >= CLIMB_AT + CLIMB_T * 0.55
+	_rank_row(c, me_rank, slot.call(me_rank), view, row_h, String(_end.me), "me", 0.0, lift, show_rank, stamped)
+	_rank_pop = 0.0
+	# RANK UP! stamps onto her row (in place of YOU) once she has passed them.
+	if stamped:
+		var u := clampf((_end_t - (CLIMB_AT + CLIMB_T * 0.55)) / 0.22, 0.0, 1.0)
+		var at := Vector2(v.x - 160.0, slot.call(me_rank))
+		var k := lerpf(2.2, 1.0, u) + sin(u * PI) * 0.15
+		c.draw_set_transform(at, -0.07, Vector2.ONE * k)
+		var label := "#1!" if int(after.me) == 1 else "RANK UP!"
+		_box(c, Rect2(-118, -30, 236, 60), Color(CORAL, u), 16, Color(Color.WHITE, u), 5)
+		_txt(c, Rect2(-118, -30, 236, 60), label, 40, Color(1, 1, 1, u), HORIZONTAL_ALIGNMENT_CENTER, 8)
+		c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## One row of the rankings at board position `k` (its rank, fractional while moving),
+## faded out towards the board's edges. `state` is "me", "beaten" or "ahead"; `hl` lights
+## it up as the next challenger; `lift` (-1..1) nudges it sideways and scales it as it
+## overtakes or is overtaken.
+func _rank_row(c: Control, k: float, y: float, view: float, row_h: float, id: String, state: String,
+		hl: float, lift: float, rank := -1, stamped := false) -> void:
+	var v := _size()
+	var a := clampf((2.75 - absf(k - view)) / 0.5, 0.0, 1.0)
+	if a <= 0.0:
+		return
+	var me := state == "me"
+	var col: Color = Game.SUPERS[id].color if Game.SUPERS.has(id) else Color("4aa3ff")
+	var sc := 1.0 + 0.07 * maxf(lift, 0.0) + 0.05 * hl + 0.015 * hl * sin(_t * 6.0)
+	var ctr := Vector2(v.x * 0.5 + 26.0 * lift, y)
+	c.draw_set_transform(ctr, 0.0, Vector2.ONE * sc)
+	var w := v.x - 90.0
+	var h := row_h - 14.0
+	var r := Rect2(-w * 0.5, -h * 0.5, w, h)
+	var fill := Color(GOLD, a) if me else Color(0.16, 0.23, 0.5, 0.9 * a)
+	if hl > 0.0:
+		# The next challenger glows in their colour.
+		_box(c, r.grow(14.0 * hl), Color(col, 0.35 * a * hl), 34)
+		_box(c, r.grow(6.0 * hl), Color(col, a * hl), 26)
+	_box(c, r, fill, 22, Color(1, 1, 1, a) if me else Color(1, 1, 1, 0.25 * a), 4 if me else 2)
+	var ink := NAVY if me else Color.WHITE
+	# The rank, in a badge; a crown on number one.
+	var shown := rank if rank > 0 else int(round(k))
+	var bx := -w * 0.5 + 56.0
+	var bk := 1.0 + (0.6 * _rank_pop if me else 0.0)
+	c.draw_circle(Vector2(bx, 0), (h * 0.36 + 4.0) * bk, Color(NAVY, a) if not me else Color(1, 1, 1, a))
+	c.draw_circle(Vector2(bx, 0), h * 0.36 * bk, Color(1, 1, 1, a) if not me else Color(NAVY, a))
+	_txt(c, Rect2(bx - 60, -30, 120, 60), "#%d" % shown, int(h * 0.3 * bk), Color(NAVY, a) if not me else Color(GOLD, a))
+	if shown == 1:
+		_crown(c, Vector2(bx, -h * 0.36 * bk - 10.0), 0.9, a)
+	# The next challenger's face is bigger and bobs, as if itching to play.
+	var fk := 1.0 + 0.25 * hl
+	var fy := -4.0 * hl * absf(sin(_t * 5.0))
+	_face(c, id, Vector2(bx + h * 0.36 + 58.0, fy), h * 0.38 * fk, Color(Color.WHITE, a) if not me else Color(NAVY, a),
+		0.0 if (me or state == "ahead" or hl > 0.0) else 0.35)
+	var nx := bx + h * 0.36 + 58.0 + h * 0.38 + 22.0
+	var nm: String = Game.CHARACTERS[id].short if Game.CHARACTERS.has(id) else id
+	var right := w * 0.5 - 20.0
+	if hl > 0.01:
+		# The next challenger: what kind of player they are under their name, and a tag.
+		nx += 10.0 * hl
+		_txt(c, Rect2(nx, -h * 0.5 + 6.0, right - nx, h * 0.56), nm.to_upper(), int(h * 0.36), Color(1, 1, 1, a),
+			HORIZONTAL_ALIGNMENT_LEFT, 8)
+		var kind: String = Game.INTROS.get(id, {}).get("kind", "")
+		_txt(c, Rect2(nx, h * 0.04, right - nx, h * 0.4), kind, int(h * 0.22), Color(col.lightened(0.3), a * hl),
+			HORIZONTAL_ALIGNMENT_LEFT, 6)
+		var tag := Rect2(right - 150.0, -26.0, 150.0, 52.0)
+		var tk := sc * (lerpf(1.8, 1.0, hl) + 0.05 * sin(_t * 6.0))
+		c.draw_set_transform(ctr + tag.get_center() * sc, 0.1, Vector2.ONE * tk)
+		_box(c, Rect2(-75, -26, 150, 52), Color(col, a * hl), 16, Color(Color.WHITE, a * hl), 4)
+		_txt(c, Rect2(-75, -26, 150, 52), "NEXT!" if _end.get("won", false) else "AGAIN!", 32, Color(NAVY, a * hl))
+		c.draw_set_transform(ctr, 0.0, Vector2.ONE * sc)
+	else:
+		_txt(c, Rect2(nx, -h * 0.5, right - nx, h), nm.to_upper(), int(h * 0.36), Color(ink, a),
+			HORIZONTAL_ALIGNMENT_LEFT, 0 if me else 8)
+	if me and not stamped:
+		_box(c, Rect2(right - 104.0, -24, 104, 48), Color(NAVY, a), 24)
+		_txt(c, Rect2(right - 104.0, -24, 104, 48), "YOU", 30, Color(GOLD, a))
+	elif not me and state == "beaten":
+		_star_shape(c, Vector2(right - 40.0, 0), 0.4, Color(GOLD, a))
+	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _crown(c: Control, at: Vector2, k: float, a := 1.0) -> void:
+	var w := 34.0 * k
+	var pts := PackedVector2Array([at + Vector2(-w, 10 * k), at + Vector2(-w, -14 * k), at + Vector2(-w * 0.5, 0),
+		at + Vector2(0, -20 * k), at + Vector2(w * 0.5, 0), at + Vector2(w, -14 * k), at + Vector2(w, 10 * k)])
+	var outline := pts.duplicate()
+	outline.append(pts[0])
+	c.draw_colored_polygon(pts, Color(GOLD, a))
+	c.draw_polyline(outline, Color(NAVY, a), 4.0, true)
 
 
 func _cup(c: Control, at: Vector2, k: float) -> void:
@@ -1013,6 +1379,15 @@ func _txt(c: Control, rect: Rect2, text: String, size: int, color := Color.WHITE
 	if outline > 0:
 		c.draw_string_outline(font, at, text, align, rect.size.x, size, outline, NAVY)
 	c.draw_string(font, at, text, align, rect.size.x, size, color)
+
+
+## Text that wraps onto a second line if it must, centred in `rect` top to bottom.
+func _txt_wrap(c: Control, rect: Rect2, text: String, size: int, color := Color.WHITE,
+		align := HORIZONTAL_ALIGNMENT_CENTER) -> void:
+	var font := ThemeDB.fallback_font
+	var box := font.get_multiline_string_size(text, align, rect.size.x, size, 2)
+	var at := Vector2(rect.position.x, rect.position.y + (rect.size.y - box.y) * 0.5 + font.get_ascent(size))
+	c.draw_multiline_string(font, at, text, align, rect.size.x, size, 2, color)
 
 
 func _star(c: Control, at: Vector2, r: float, color: Color) -> void:

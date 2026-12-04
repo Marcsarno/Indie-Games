@@ -224,6 +224,28 @@ func _test_quality() -> void:
 	ok(HitResolver.quality_for(0.16) == HitResolver.Q_GOOD, "0.16 s is still good")
 	ok(HitResolver.quality_for(0.161) == HitResolver.Q_OK, "just past the good window is ok")
 	ok(HitResolver.quality_for(0.05, 1.6) == HitResolver.Q_PERFECT, "a widened window is more forgiving")
+	# The timing meter's words follow the same rule as the hit, across the whole window.
+	var agree := true
+	var q_of := {"perfect": HitResolver.Q_PERFECT, "good": HitResolver.Q_GOOD, "early": HitResolver.Q_OK, "late": HitResolver.Q_OK}
+	for i in 241:
+		var dt := -0.6 + i * 0.005
+		var lab := HitResolver.timing_label(dt, 0.5, 0.4, 1.4)
+		if dt < -0.5 or dt > 0.4:
+			agree = agree and lab == ("too early" if dt < 0.0 else "too late")
+		else:
+			agree = agree and q_of.get(lab, -1) == HitResolver.quality_for(dt, 1.4)
+	ok(agree, "the timing meter's word matches the hit quality everywhere")
+	# The rankings: she starts last, passes one opponent a win, and is first at the end.
+	var r0 := Scoring.ranks(9, 0)
+	var r3 := Scoring.ranks(9, 3)
+	var r9 := Scoring.ranks(9, 9)
+	ok(r0.me == 10 and r0.opp[0] == 9 and r0.opp[8] == 1, "she starts at #10, the gentlest at #9")
+	ok(r3.me == 7 and r3.opp[2] == 8 and r3.opp[3] == 6, "after three wins she is #7, between them")
+	ok(r9.me == 1 and r9.opp[8] == 2, "a champion is #1")
+	var all := [r3.me]
+	all.append_array(r3.opp)
+	all.sort()
+	ok(all == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "every rank is held once")
 
 
 func _test_serve() -> void:
