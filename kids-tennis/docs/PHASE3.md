@@ -11,8 +11,13 @@ matches add the tips... and have them slowly get smaller. [...] this is just for
 daughter... no need to add weird options or settings. Just a fun game for her to play on
 browser."
 
-The player is the user's daughter, 8. Every change below is judged by one test: is it more
-fun for her? Nothing here adds a setting.
+The player is the user's daughter, 8. She plays only on a phone, with her fingers. Every
+change below is judged by one test: is it more fun for her? Nothing here adds a setting.
+
+The user's second message, on how points should end: "Yes, it should usually hit back at
+least once. Missing 20 % returns should be lowered to 10% for the first hit. It's not fun.
+Unless there is a perfect hit that feels rewarding where it feels good or fun for the kid.
+But it should be only 10% because it won't feel as special." See section 1b.
 
 ## 1. Why it is too easy, and why every match felt the same
 
@@ -29,12 +34,49 @@ Measured from the code and `tests/balance.gd`, not guessed:
   That is the "no chance to do a few volleys".
 - **3-point matches** are over in about a minute, too short for anything to build.
 
+Why each point ends, from the simulation with the typical modelled child on Easy:
+
+| | now |
+|---|---|
+| CPU misses its first return | 27% (a random fumble) |
+| CPU misses a later return | 36% |
+| her hits that count as PERFECT | 32% (a steady child: 49%) |
+| her swipes that miss the ball (timing) | 12% |
+| her shots that go out or into the net | none (the aim help pulls them in) |
+
+So almost every point she wins, she wins because the CPU fumbled, often on its first ball,
+and PERFECT comes up so often that it means little.
+
 The fix is not "make the CPU better" across the board. It is: **the CPU should keep the
 ball in play early in a point and win points by making her move**, not lose them by
 fumbling. Difficulty then comes from where and how fast the CPU hits, which she can see
 and learn, rather than from how often it misses, which she cannot.
 
-"Volleys" is read here as back-and-forth rallies. Real volleys (hitting the ball before it
+## 1b. How a point should end (decided by the user)
+
+- **The CPU returns her first ball.** On its first return of a point (the return of her
+  serve, or its first shot after her return of its serve) it misses **about 10% of the
+  time**, not 27%, and only after a **perfect hit** from her. A plain hit is always
+  returned the first time. No random fumbles on the first ball, at any level.
+- **A perfect hit is special because it is rare.** Today 1 in 3 of her hits is PERFECT.
+  The perfect timing window narrows so that a typical 8-year-old gets PERFECT on about
+  **1 hit in 7**, and on Easy about two thirds of those beat the CPU's first return:
+  1/7 x 2/3 is close to the 10%. On harder rungs a perfect still beats the CPU, but less
+  often, and the CPU's later misses shrink too.
+- **Later in the point the CPU can tire.** From its second return on, a small miss chance
+  that grows with the length of the point (on Easy: 5% on the second, 10% on the third,
+  15% from the fourth), so points last but do end. Harder opponents start missing later
+  and win more points by making her run.
+- **A perfect hit has to feel like one**, whatever happens next: a short slow-motion
+  moment at contact (about 0.15 s), the camera lean-in (already there), a sparkle trail on
+  the ball, its own sound and a crowd cheer, and a big PERFECT! word. When it beats the
+  CPU, a second pop: "WINNER!".
+- **Targets for the simulation** (typical child, Easy): CPU misses its first return about
+  10% of the time, all after perfects; PERFECT on about 14% of her hits; about 6 or more
+  shots a point; she still wins the first match nearly every time.
+
+"Volleys" is read here as back-and-forth rallies (the user confirmed: "it should usually
+hit back at least once"). Real volleys (hitting the ball before it
 bounces, at the net) arrive as the last opponent's signature move (section 4) and could
 become hers later.
 
@@ -147,7 +189,22 @@ and the numbers are set from it, not by feel:
 - New things get one card when they first matter: the first match where she must swipe to
   run, and each opponent's signature move on the VS card.
 
-## 8. Quality of life, with no settings
+## 8. Phone only, fingers only
+
+She plays only on a phone. Already in place (`project/web/shell.html`): portrait with a
+"turn your phone" picture, no zoom, no page scrolling or pull-to-reload, no long-press
+menu or text selection when she holds a finger down, and swipes cannot start at the very
+bottom (the iPhone home bar). To add:
+
+- **Side edges**: in Safari a sideways swipe that starts at the screen edge goes back a
+  page. Once sideways swipes run (section 3), swipes starting within about 20 px of either
+  side are ignored, and the home-screen app (section 9) removes Safari's back swipe
+  altogether.
+- **No vibration**: iPhone Safari does not allow it, so every reward must be seen and heard.
+- **Sound starts on the first tap** (Safari's rule): the title screen's first tap does it,
+  as now.
+
+## 9. Quality of life, with no settings
 
 - **Opens like an app**: an icon for the iPhone/iPad home screen, full screen, no Safari
   bars (Godot's web app option, now off).
@@ -158,21 +215,21 @@ and the numbers are set from it, not by feel:
 - **No grown-up text on screen**: the frame rate and build stamp show only with `?debug=1`.
 - **The score with names** and the match-point call (section 2).
 
-## 9. Order of work
+## 10. Order of work
 
 Each step ends with the tests, the bots playing whole matches, a before/after, a deploy,
 and a check of the live build stamp.
 
 1. Arianna, 5-point matches, the controls menu removed, the debug text hidden.
-2. The simulation extended; the new difficulty curve and the CPU that keeps rallies going.
+2. The simulation extended; the CPU that returns the first ball (section 1b), the
+   narrower perfect window and its reward, the new difficulty curve.
 3. Swipe sideways to run (with its tests and simulation model).
 4. Tips that shrink; rally counter; stars for rallies.
 5. Signature moves: the shots and banners first, then the nine wind-up animations.
 6. Ladder path, cups, the Champion Tour.
 7. App icon and full screen, auto-pause, loading screen.
 
-## 10. Questions for the user
+## 11. Answered
 
-1. "Volleys": rallies (as read here), or real volleys at the net for her as well?
-2. Does she play on an iPhone, an iPad, or a computer? It decides how the screen is laid
-   out and whether swipes are thumbs or a mouse.
+1. "Volleys" means rallies: the CPU should usually hit back at least once.
+2. She plays only on a phone, with finger gestures.
