@@ -39,7 +39,7 @@ const fs = require('fs');
         continue;
       }
     }
-    if (s.state === 'SERVE' && s.server === 0 && s.state_t > 0.45) { await d.tap(W / 2, H * 0.6); await d.wait(380); await d.swipe(0, -120, W / 2, H * 0.6); }
+    if (s.state === 'SERVE' && s.server === 0 && s.state_t > 0.45) { await d.tap(W / 2, H * 0.6); await d.wait(120); await d.swipe(0, -120, W / 2, H * 0.6); }
     else if (s.state === 'RALLY') {
       if (s.coming && mode === 'tap' && !s.in_reach && Date.now() - lastTap > 500) {
         lastTap = Date.now();

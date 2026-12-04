@@ -69,6 +69,8 @@ var _opt_paint: Paint
 ## A match is on: the pause button and (in stick mode) the joystick are drawn.
 var _play := false
 var _stick := Vector2.ZERO
+## Where the floating joystick's base is while held, or x < 0 at its home spot.
+var stick_at := Vector2(-1, -1)
 var _ladder := {}
 ## On the title: {need: stars for a locked character (0 if unlocked), court: name,
 ## court_need: stars for a locked court}.
@@ -514,9 +516,34 @@ func _corner() -> Vector2:
 	return Vector2(_size().x - 66.0, WebPlatform.top + 74.0)
 
 
+## The joystick floats: it sits at its home spot until a thumb lands anywhere in its
+## corner (stick_zone), then its base is wherever that thumb came down.
 func stick_centre() -> Vector2:
+	return stick_at if stick_at.x >= 0.0 else stick_home()
+
+
+func stick_home() -> Vector2:
 	var v := _size()
 	return Vector2(136.0 if Game.stick_left else v.x - 136.0, v.y - WebPlatform.bottom - 142.0)
+
+
+## The lower corner on the stick's side, where a touch takes hold of the stick.
+func stick_zone() -> Rect2:
+	var v := _size()
+	var w := v.x * 0.46
+	var top := v.y * 0.6
+	return Rect2(0.0 if Game.stick_left else v.x - w, top, w, v.y - top)
+
+
+## Puts the stick's base under a thumb (kept far enough in that the whole ring shows),
+## or back home for Vector2(-1, -1).
+func float_stick(at: Vector2) -> void:
+	if at.x >= 0.0:
+		var v := _size()
+		var m := STICK_R + 26.0
+		at = Vector2(clampf(at.x, m, v.x - m), clampf(at.y, v.y * 0.45, v.y - WebPlatform.bottom - m))
+	stick_at = at
+	_paint.queue_redraw()
 
 
 ## Which button a touch is on: "gear" or "court" (title), "pause" (in a match),

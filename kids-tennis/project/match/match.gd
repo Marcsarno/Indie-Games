@@ -307,6 +307,7 @@ func _stick_to(pos: Vector2) -> void:
 
 func _drop_stick() -> void:
 	stick_id = -1
+	hud.float_stick(Vector2(-1, -1))
 	stick_vec = Vector2.ZERO
 	hud.set_stick(Vector2.ZERO)
 	if players.size() > HUMAN:
@@ -592,9 +593,14 @@ func _on_touched(pos: Vector2, index: int) -> void:
 	elif btn == "pause":
 		swipe.eat = true
 		_open_options(false)
-	elif Game.move_mode == "stick" and stick_id == -1 and pos.distance_to(hud.stick_centre()) < STICK_GRAB:
+	elif Game.move_mode == "stick" and stick_id == -1 \
+			and (pos.distance_to(hud.stick_home()) < STICK_GRAB or hud.stick_zone().has_point(pos)):
 		swipe.eat = true
 		stick_id = index
+		# A thumb on the drawn stick pushes it from its home spot; anywhere else in the
+		# corner, the stick comes to the thumb.
+		if pos.distance_to(hud.stick_home()) > Hud.STICK_R:
+			hud.float_stick(pos)
 		_stick_to(pos)
 
 
