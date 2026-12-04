@@ -45,6 +45,12 @@ var serving := false
 var browse := ""
 ## The first time: a practice rally (no score) until the child has hit three balls.
 var practice := false
+## Pass-and-play: a second child plays the far player by swiping in the top half.
+var two_p := false
+var swipe2: SwipeDetector
+var pending2 := {}
+## On the title in two-player mode: 1 while player 1 picks, 2 while player 2 does.
+var pick_stage := 1
 var practice_hits := 0
 var practice_balls := 0
 ## The first serve of this point was a fault; this is the second.
@@ -147,6 +153,16 @@ func _ready() -> void:
 	swipe.released.connect(_on_released)
 	# The menu pauses the game; touches and the debug hook carry on.
 	swipe.process_mode = Node.PROCESS_MODE_ALWAYS
+	swipe2 = SwipeDetector.new()
+	swipe2.zone_top = 0.0
+	swipe2.zone_bottom = 0.5
+	swipe2.flip = true
+	add_child(swipe2)
+	swipe2.intent.connect(_on_intent_p2)
+	swipe2.touched.connect(func(pos: Vector2, _i: int) -> void:
+		if not two_p or hud.options_open or hud.button_hit(pos) != "" or state == St.BOOT \
+				or state == St.INTRO or state == St.MATCH_END:
+			swipe2.eat = true)
 	get_tree().process_frame.connect(_publish)
 
 	hud.set_score([0, 0])
@@ -192,6 +208,7 @@ func _show_picker() -> void:
 	_drop_stick()
 	hud.set_play(false)
 	Sfx.music("title")
+	pick_stage = 1
 	browse = Game.p1
 	_set_showcase(Game.p1)
 
@@ -208,8 +225,9 @@ func _set_showcase(look: String) -> void:
 	showcase.position = Vector3(0, 0.04 * view_h - 0.9 * s, -dist)
 	showcase.rotation.y = -0.3
 	showcase.set_silhouette(not Game.is_unlocked(look))
-	hud.show_picker(Game.CHARACTERS[look], _ladder_info(), {"need": Game.stars_needed(look),
-		"court": CourtView.COURTS[Game.court].title, "court_need": Game.stars_needed(Game.court)})
+	hud.show_picker(Game.CHARACTERS[look], {} if Game.two_player else _ladder_info(), {"need": Game.stars_needed(look),
+		"court": CourtView.COURTS[Game.court].title, "court_need": Game.stars_needed(Game.court),
+		"two": Game.two_player, "stage": pick_stage})
 
 
 func _ladder_info() -> Dictionary:
@@ -218,7 +236,7 @@ func _ladder_info() -> Dictionary:
 
 
 func _manual() -> bool:
-	return Game.move_mode != "auto"
+	return Game.move_mode != "auto" and not two_p
 
 
 ## How much of the court's width the CPU's ordinary shots use against a player who
@@ -406,15 +424,19 @@ func _plan_receive(side: int, hit: Vector3) -> Vector3:
 
 func _start_match(practice_first := false) -> void:
 	practice = practice_first
+	two_p = Game.two_player and not practice
+	pending2 = {}
+	# The near player's swipes stay in the bottom half when two play.
+	swipe.zone_top = 0.5 if two_p else 0.12
 	practice_hits = 0
 	practice_balls = 0
 	if showcase != null:
 		showcase.queue_free()
 		showcase = null
 	# The ladder: every win brings the next opponent, a little harder than the last.
-	if not Game.p2_fixed:
+	if not Game.p2_fixed and not two_p:
 		Game.p2 = Game.next_opponent()
-	Game.set_level(0.0 if practice else Game.match_level())
+	Game.set_level(0.0 if practice or two_p else Game.match_level())
 	moved_by_hand = false
 	var looks := [Game.p1, Game.p2]
 	for i in 2:
@@ -444,7 +466,9 @@ func _start_match(practice_first := false) -> void:
 		hud.flash("HIT 3 BALLS", Hud.GOLD, 1.4)
 		_enter_serve(true)
 	else:
-		if not Game.p2_fixed:
+		if two_p:
+			hud.message("2 PLAYERS", Color.WHITE)
+		elif not Game.p2_fixed:
 			hud.message("MATCH %d" % (Game.rung + 1), Color.WHITE)
 		hud.flash("VS " + String(Game.CHARACTERS[Game.p2].short).to_upper(), Hud.GOLD, 1.8)
 		_begin_intro()
@@ -493,7 +517,7 @@ func _enter_serve(reposition: bool) -> void:
 	players[1 - sv].set_stance("ready")
 	cpu_timer = 1.2 if reposition else 0.5
 	serve_ready_t = 0.35 if reposition else 0.0
-	hud.set_hint("TAP!" if sv == HUMAN else "")
+	hud.set_hint("TAP!" if sv == HUMAN else ("PLAYER 2: TAP!" if two_p else ""))
 	if second_serve:
 		hud.flash("2ND SERVE", Hud.GOLD, 1.0)
 
@@ -511,11 +535,20 @@ func _on_touched(pos: Vector2, index: int) -> void:
 			var ids := Game.CHARACTERS.keys()
 			browse = ids[posmod(ids.find(browse) + step, ids.size())]
 			if Game.is_unlocked(browse):
-				Game.pick(browse)
+				if pick_stage == 2:
+					Game.p2 = browse
+				else:
+					Game.pick(browse)
 			Sfx.play("bounce")
 			_set_showcase(browse)
 		elif btn == "gear":
 			_open_options(false)
+		elif btn == "two":
+			Game.two_player = not Game.two_player
+			pick_stage = 1
+			browse = Game.p1
+			Sfx.play("bounce")
+			_set_showcase(browse)
 		elif btn == "court":
 			var cs := CourtView.COURTS.keys()
 			Game.court = cs[(cs.find(Game.court) + 1) % cs.size()]
@@ -531,9 +564,17 @@ func _on_touched(pos: Vector2, index: int) -> void:
 			# First visit: choose how to move before the first match.
 			start_after_menu = true
 			_open_options(true)
+		elif Game.two_player and pick_stage == 1:
+			# Now the second child picks.
+			pick_stage = 2
+			Sfx.play("bounce")
+			if not Game.is_unlocked(Game.p2) or Game.p2 == Game.p1:
+				Game.p2 = Game.unlocked.filter(func(k: String) -> bool: return k != Game.p1)[0]
+			browse = Game.p2
+			_set_showcase(browse)
 		else:
 			Sfx.play("start")
-			_start_match(not Game.practiced and not Game.p2_fixed)
+			_start_match(not Game.practiced and not Game.p2_fixed and not Game.two_player)
 	elif state == St.MATCH_END:
 		swipe.eat = true
 		if state_t > 1.2:
@@ -602,9 +643,10 @@ func _serve_hit(side: int, intent: Dictionary, q: int) -> void:
 	it.power = 0.25
 	it.charged = false
 	# tests/balance.gd measures the fault rates these give.
-	var err: float = 1.1 * (1.0 - Game.assist) if side == HUMAN else float(Game.diff().aim_err) * 0.8
+	var kid := side == HUMAN or two_p
+	var err: float = 1.1 * (1.0 - Game.assist) if kid else float(Game.diff().aim_err) * 0.8
 	var spec := HitResolver.resolve_serve(it, q, players[side].stats, serve_box, side, rng,
-		Game.assist if side == HUMAN else 0.0, err, second_serve)
+		Game.assist if kid else 0.0, err, second_serve)
 	spec.flight *= float(Game.diff().pace) * (1.3 if practice else 1.0)
 	if Game.force_fault == 2 or (Game.force_fault == 1 and not second_serve):
 		spec.target.z = -CourtSpec.side_sign(side) * (court.half_len * 0.5 + 0.8)
@@ -645,7 +687,11 @@ func _launch(side: int, spec: Dictionary, q: int, serving_now := false) -> void:
 			stand[HUMAN].x = clampf(stand[HUMAN].x, -(court.half_w + 0.3), court.half_w + 0.3)
 			stand[HUMAN].z = minf(stand[HUMAN].z, court.half_len + 1.1)
 			goal = stand[HUMAN]
-	if rc == CPU:
+	pending2 = {}
+	if rc == CPU and two_p:
+		ai.active = false
+		players[CPU].target = goal
+	elif rc == CPU:
 		cpu_goal = goal
 		var pressure := 0.35 if spec.get("charged", false) else (0.12 if q == HitResolver.Q_PERFECT else 0.0)
 		# The CPU tires in a long rally, so rallies end and the child wins them.
@@ -684,8 +730,8 @@ func _clip_for_ball(side: int) -> String:
 
 
 ## True while a swipe will count. The ring under the player is green for this long.
-func _swing_open() -> bool:
-	if state != St.RALLY or last_hitter != CPU or pred.is_empty():
+func _swing_open(side := HUMAN) -> bool:
+	if state != St.RALLY or last_hitter != 1 - side or pred.is_empty():
 		return false
 	if not pred.has_hit or pred.net or ball.sim.bounces >= 2:
 		return false
@@ -721,6 +767,49 @@ func _human_hit() -> void:
 	hud.set_gauge(gauge, charges)
 	hud.flash(["OK", "GOOD!", "PERFECT!"][q], [Color.WHITE, Color("9be36b"), Hud.GOLD][q])
 	miss_streak = 0
+
+
+## Pass-and-play: the far player swings from the second child's swipe, the same way
+## the near player does.
+func _tick_p2(t: float) -> void:
+	if pending2.is_empty():
+		return
+	var hit_at: float = pred.hit_t - Game.CONTACT_LEAD
+	if not swing_started[CPU] and t >= hit_at - players[CPU].clip_time(swing_clip[CPU], "contact"):
+		swing_started[CPU] = true
+		swing_clip[CPU] = _clip_for_ball(CPU)
+		players[CPU].swing(swing_clip[CPU], maxf(hit_at - t, 0.03))
+	if t >= hit_at:
+		if _in_reach(CPU, Game.REACH_HUMAN):
+			var it := pending2
+			var q := HitResolver.quality_for(float(it.at) - float(pred.hit_t), float(Game.diff().qscale))
+			it.charged = false
+			var spec := HitResolver.resolve(it, q, players[CPU].stats, court, CPU, rng,
+				Game.assist, 0.9 * (1.0 - Game.assist), Game.diff().pace)
+			_launch(CPU, spec, q)
+			hud.flash(["OK", "GOOD!", "PERFECT!"][q], [Color.WHITE, Color("9be36b"), Hud.GOLD][q])
+		elif not _swing_open(CPU):
+			pending2 = {}
+
+
+func _on_intent_p2(d: Dictionary) -> void:
+	if not two_p:
+		return
+	match state:
+		St.SERVE:
+			if scoring.server == CPU and state_t >= serve_ready_t:
+				_toss()
+		St.TOSS:
+			if scoring.server == CPU:
+				pending2 = d
+		St.RALLY:
+			if _swing_open(CPU):
+				if pending2.is_empty():
+					pending2 = d
+					pending2.at = ball.sim.time
+			elif not players[CPU].is_swinging():
+				players[CPU].swing("forehand")
+				Sfx.play("whoosh", -4.0)
 
 
 func _cpu_hit() -> void:
@@ -759,6 +848,11 @@ func _end_point(winner: int, text: String) -> void:
 		return
 	players[winner].set_mood(1)
 	players[1 - winner].set_mood(2)
+	if two_p:
+		view.cheer(1.0)
+		hud.message(text if text != "" else "POINT!", Hud.GOLD)
+		Sfx.play("win")
+		return
 	if winner == HUMAN:
 		view.cheer(1.0)
 		hud.message(text if text != "" else "POINT!", Hud.GOLD)
@@ -813,7 +907,7 @@ func _physics_process(dt: float) -> void:
 	match state:
 		St.SERVE:
 			ball.place(_hand(scoring.server))
-			if scoring.server == CPU:
+			if scoring.server == CPU and not two_p:
 				cpu_timer -= dt
 				if cpu_timer <= 0.0 and players[CPU].dist_to(players[CPU].target) < 0.1:
 					_toss()
@@ -847,6 +941,8 @@ func _physics_process(dt: float) -> void:
 	var coming := _ball_coming()
 	var in_reach := coming and _in_reach(HUMAN, _reach_human())
 	players[HUMAN].set_ring(_swing_open() and pending.is_empty() and (in_reach or not _manual()))
+	if two_p:
+		players[CPU].set_ring(_swing_open(CPU) and pending2.is_empty())
 	stand_mark.visible = _manual() and coming
 	trail.visible = stand_mark.visible and not in_reach
 	if stand_mark.visible:
@@ -879,6 +975,11 @@ func _tick_toss(dt: float) -> void:
 				serve_q = HitResolver.quality_for((toss_t - toss_apex) * 0.8)
 				serve_at = toss_t + SERVE_LEAD
 				players[HUMAN].swing("serve-hit", SERVE_LEAD)
+		elif two_p:
+			if not pending2.is_empty() and toss_t > 0.15:
+				serve_q = HitResolver.quality_for((toss_t - toss_apex) * 0.8)
+				serve_at = toss_t + SERVE_LEAD
+				players[CPU].swing("serve-hit", SERVE_LEAD)
 		else:
 			var lead := players[CPU].clip_time("serve-hit", "contact")
 			if toss_t >= cpu_serve_t - lead:
@@ -886,7 +987,7 @@ func _tick_toss(dt: float) -> void:
 				serve_at = cpu_serve_t
 				players[CPU].swing("serve-hit", lead)
 	elif toss_t >= serve_at:
-		var it := pending if sv == HUMAN else ai.make_intent(court, CPU, players[HUMAN].position, _spread())
+		var it := pending if sv == HUMAN else (pending2 if two_p else ai.make_intent(court, CPU, players[HUMAN].position, _spread()))
 		_serve_hit(sv, it, serve_q)
 		if sv == HUMAN and serve_q == HitResolver.Q_PERFECT:
 			hud.flash("PERFECT!")
@@ -911,7 +1012,9 @@ func _tick_rally(dt: float) -> void:
 				_human_hit()
 			elif not _swing_open():
 				pending = {}
-	if last_hitter == HUMAN:
+	if last_hitter == HUMAN and two_p:
+		_tick_p2(t)
+	elif last_hitter == HUMAN:
 		ai.react_left -= dt
 		if ai.react_left <= 0.0:
 			players[CPU].target = cpu_goal
@@ -988,7 +1091,11 @@ func _tick_point_end(dt: float) -> void:
 			var won := w == HUMAN
 			var stars := 3 if won else (2 if scoring.best_rally >= 4 else 1)
 			stand_mark.visible = false
-			if Game.p2_fixed:
+			if two_p:
+				var who: String = Game.CHARACTERS[Game.p1 if w == HUMAN else Game.p2].short
+				hud.show_overlay(who.to_upper() + " WINS!", "PLAY AGAIN", "Player %d" % (w + 1), 3)
+				hud.confetti()
+			elif Game.p2_fixed:
 				hud.show_overlay("YOU WIN!" if won else "NICE TRY!", "PLAY AGAIN", "", stars)
 				if won:
 					hud.confetti()

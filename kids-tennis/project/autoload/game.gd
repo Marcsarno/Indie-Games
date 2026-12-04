@@ -101,6 +101,8 @@ var p1 := "mina"
 var p2 := "penny"
 ## False: a new opponent is drawn for every match. True when the page address names one.
 var p2_fixed := false
+## Pass-and-play: two children on one phone (not saved).
+var two_player := false
 ## Character viewer (see match/viewer.gd): ids to show, clip, time in the clip, camera.
 var viewer := ""
 var view_clip := "idle"
@@ -174,6 +176,8 @@ func _ready() -> void:
 					_can_save = false
 			"debug":
 				debug = kv[1] == "1"
+			"two":
+				two_player = kv[1] == "1"
 			"music":
 				music = kv[1] == "1"
 			"seed":

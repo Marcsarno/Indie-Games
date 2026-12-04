@@ -163,7 +163,7 @@ func _layout() -> void:
 	_row(_hint, v.y * 0.74, 90)
 	_title.add_theme_font_size_override("font_size", 72 if _picker else 104)
 	_row(_title, v.y * (0.105 if _picker else 0.3), 260)
-	_row(_sub, v.y * (0.955 if _picker else 0.86), 120)
+	_row(_sub, v.y * (0.955 if _picker else 0.745), 120)
 	_row(_foot, v.y * (0.895 if _picker else 0.66), 100)
 	_row(_pick_name, v.y * 0.675, 80)
 	_pick_paint.queue_redraw()
@@ -321,8 +321,8 @@ func show_picker(who: Dictionary, ladder := {}, lock := {}) -> void:
 		n.visible = true
 	for l in _score:
 		l.visible = false
-	_title.text = "KIDS TENNIS"
-	_foot.text = "TAP TO PLAY"
+	_title.text = "PLAYER 2" if int(lock.get("stage", 1)) == 2 else ("PLAYER 1" if lock.get("two", false) else "KIDS TENNIS")
+	_foot.text = "NEXT: PLAYER 2" if lock.get("two", false) and int(lock.get("stage", 1)) == 1 else "TAP TO PLAY"
 	_sub.text = "No sound? Check the silent switch."
 	if int(lock.get("need", 0)) > 0:
 		_foot.text = "%d STARS TO UNLOCK" % int(lock.need)
@@ -419,6 +419,8 @@ func _draw_picker(c: Control) -> void:
 	_draw_corner(c, true)
 	_draw_ladder(c)
 	_draw_court_button(c)
+	if not _lock.is_empty():
+		_draw_two_button(c)
 	var locked := int(_lock.get("need", 0)) > 0
 	if locked:
 		_lock_icon(c, Vector2(v.x * 0.5, v.y * 0.43), 1.6)
@@ -524,6 +526,8 @@ func button_hit(pos: Vector2) -> String:
 		return "gear" if _picker else "pause"
 	if _picker and _court_rect().grow(16).has_point(pos):
 		return "court"
+	if _picker and pos.distance_to(_two_centre()) < 60.0:
+		return "two"
 	if _home_btn and _home_rect().grow(18).has_point(pos):
 		return "home"
 	return ""
@@ -647,6 +651,24 @@ func _draw_corner(c: Control, gear: bool) -> void:
 	else:
 		c.draw_rect(Rect2(p.x - 15, p.y - 17, 11, 34), NAVY)
 		c.draw_rect(Rect2(p.x + 4, p.y - 17, 11, 34), NAVY)
+
+
+func _two_centre() -> Vector2:
+	return Vector2(84.0, _court_rect().get_center().y)
+
+
+## The one/two players button, under the star count: one or two little heads.
+func _draw_two_button(c: Control) -> void:
+	var p := _two_centre()
+	var two: bool = _lock.get("two", false)
+	c.draw_circle(p, 46, NAVY)
+	c.draw_circle(p, 40, GOLD if two else Color.WHITE)
+	var heads := [Vector2(-13, 0), Vector2(13, 0)] if two else [Vector2.ZERO]
+	for h: Vector2 in heads:
+		c.draw_circle(p + h + Vector2(0, -8), 10, NAVY)
+		c.draw_colored_polygon(PackedVector2Array([p + h + Vector2(-14, 22), p + h + Vector2(14, 22),
+			p + h + Vector2(10, 6), p + h + Vector2(-10, 6)]), NAVY)
+	_txt(c, Rect2(p.x - 60, p.y + 44, 120, 34), "2 PLAYERS" if two else "1 PLAYER", 22, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 6)
 
 
 func _court_rect() -> Rect2:
