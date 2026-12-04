@@ -88,6 +88,7 @@ func _faults(c: CourtSpec, rng: RandomNumberGenerator, stats: Dictionary, side: 
 #  - from her third hit in a point the super meter is full (it stays full into the next
 #    point); she taps SUPER on 9 balls in 10 that come while it is full, and a super
 #    never misses and adds 50 points to the CPU's chance of missing (core/odds.gd);
+#  - the CPU always returns her first two hits of a point (Odds.free), then
 #  - the CPU misses as the game's CPU does (core/odds.gd: never its first return unless
 #    the ball was perfect, then a little more with each ball), and misses a ball it
 #    cannot run to (its reaction time, then its speed) within reach.
@@ -248,6 +249,7 @@ func _point(game: Node, c: CourtSpec, rng: RandomNumberGenerator, d: Dictionary,
 	var cpu_n := 0
 	var serve_ball := true
 	var kid_n := 0
+	var her_n := 0
 	var was_super := false
 	var rally := 1
 	while true:
@@ -299,17 +301,20 @@ func _point(game: Node, c: CourtSpec, rng: RandomNumberGenerator, d: Dictionary,
 				if kid_n >= game.SUPER_HITS:
 					st.ready = true
 			was_super = use_super
+			her_n += 1
 			pred = _fly(c, pred.hit, HitResolver.resolve(intent, q, kid_stats, c, 0, rng,
 				game.assist, 0.0 if use_super else 0.9 * (1.0 - game.assist), d.pace))
 		else:
 			var miss := 0.0 if serve_ball else Odds.miss_chance(d, cpu_n,
-				last_q == HitResolver.Q_PERFECT and not was_super, was_super)
+				last_q == HitResolver.Q_PERFECT and not was_super, was_super, her_n)
 			st.faced_first += 1 if cpu_n == 0 and not serve_ball and not was_super else 0
 			if rng.randf() < miss:
 				st.beat_first += 1 if cpu_n == 0 and not was_super else 0
 				st.super_won += 1 if was_super else 0
 				return 0
-			if not _reaches(pos[1], pred, speed[1], float(d.react), game.REACH_CPU):
+			# Her first balls of a point: the CPU hustles and always gets there (match.gd).
+			var hustle: bool = not serve_ball and Odds.free_hit(her_n) and not was_super
+			if not hustle and not _reaches(pos[1], pred, speed[1], float(d.react), game.REACH_CPU):
 				return 0
 			intent = _cpu_intent(c, rng, d, pos[0], lerpf(spread_lo, spread_hi, clampf(float(game.level) * 0.5, 0.0, 1.0)))
 			var x := rng.randf()

@@ -44,6 +44,9 @@ var hint_icon := ""
 ## The run arrow: -1 or 1 (0 hides it), drawn beside `run_at` (her head on screen);
 ## `run_tip` adds a finger showing the sideways swipe, for her first few runs.
 var run_dir := 0
+## The glowing line that follows her swiping finger: [position, time] pairs.
+var _trail: Array = []
+const TRAIL_LIFE := 0.35
 var run_at := Vector2.ZERO
 var run_tip := false
 ## Falling confetti: [pos, vel, angle, spin, colour, size] per piece.
@@ -92,6 +95,17 @@ var _ladder := {}
 ## court_need: stars for a locked court}.
 var _lock := {}
 var _home_btn := false
+## The match-end screen (phase 3, her playtest: "buttons for going forward to the next match
+## less confusing", "an animation of climbing the ladder"): `ladder` (the opponents'
+## ids, bottom rung first), `me`, `from` (the rung she played on), `to` (where she goes:
+## from + 1 after a win, the top for a champion, `from` after a loss), `button` (its
+## words) and `face` (the face on the button). Empty when there is no ladder to show.
+var _end := {}
+var _end_t := 0.0
+var _portraits := {}
+## When she climbs (seconds after the screen opens) and for how long.
+const CLIMB_AT := 1.6
+const CLIMB_T := 1.0
 
 
 func _ready() -> void:
@@ -185,9 +199,11 @@ func _layout() -> void:
 	# Between the net and the hint, so GOOD! and a tip never sit on top of each other.
 	_row(_flash, v.y * 0.47, 90)
 	_row(_hint, v.y * HINT_Y, 90)
-	_title.add_theme_font_size_override("font_size", 72 if _picker else 104)
-	_row(_title, v.y * (0.105 if _picker else 0.3), 260)
-	_row(_sub, v.y * (0.955 if _picker else 0.745), 120)
+	var lad := _end.has("ladder")
+	_title.add_theme_font_size_override("font_size", 72 if _picker else (88 if lad else 104))
+	# With the ladder the title goes under the score pucks (they end 134 px below the inset).
+	_row(_title, (v.y * 0.105 if _picker else (WebPlatform.top + 205.0 if lad else v.y * 0.3)), 260)
+	_row(_sub, (v.y * 0.955 if _picker else (WebPlatform.top + 378.0 if lad else v.y * 0.6)), 120)
 	_row(_foot, v.y * (0.895 if _picker else 0.66), 100)
 	_row(_pick_name, v.y * 0.675, 80)
 	_pick_paint.queue_redraw()
@@ -211,6 +227,21 @@ func _process(dt: float) -> void:
 		_pick_paint.queue_redraw()
 	if hint_icon != "" or run_dir != 0:
 		_paint.queue_redraw()
+	if not _trail.is_empty():
+		while not _trail.is_empty() and _t - float(_trail[0][1]) > TRAIL_LIFE:
+			_trail.pop_front()
+		_paint.queue_redraw()
+	if not _end.is_empty() and _end_t < 6.0:
+		var was := _end_t
+		_end_t += dt
+		_star_paint.queue_redraw()
+		# A rising sound as she climbs, a pop as the buttons come.
+		if _end.has("ladder") and _end.to != _end.from and was < CLIMB_AT and _end_t >= CLIMB_AT:
+			Sfx.play("super_rise", -6.0)
+		if was < _buttons_at() and _end_t >= _buttons_at():
+			Sfx.play("bounce")
+	if not _end.is_empty() and _end_t >= _buttons_at():
+		_star_paint.queue_redraw()
 	if _star_paint.visible and (_stars_t < 3.0 or not _conf.is_empty()):
 		_stars_t += dt
 		while _stars_popped < stars and _stars_t >= _pop_at(_stars_popped):
@@ -244,6 +275,34 @@ func set_gauge(g: float, c: int) -> void:
 	gauge = g
 	charges = c
 	_paint.queue_redraw()
+
+
+## A point of the swiping finger (`first` when it touches down).
+func trail_point(pos: Vector2, first: bool) -> void:
+	if not _play or options_open:
+		return
+	if first:
+		_trail.clear()
+	_trail.append([pos, _t])
+	_paint.queue_redraw()
+
+
+## A comet that follows the finger and fades: gold glow, white core, thick at the newest end.
+func _draw_trail(c: Control) -> void:
+	var n := _trail.size()
+	if n < 2:
+		if n == 1:
+			c.draw_circle(_trail[0][0], 16.0, Color(1, 1, 1, 0.5))
+		return
+	for i in range(1, n):
+		var a: Vector2 = _trail[i - 1][0]
+		var b: Vector2 = _trail[i][0]
+		var age := (_t - float(_trail[i][1])) / TRAIL_LIFE
+		var k := float(i) / float(n - 1)
+		var alpha := clampf(1.0 - age, 0.0, 1.0)
+		c.draw_line(a, b, Color(GOLD, 0.45 * alpha), 10.0 + 34.0 * k, true)
+		c.draw_line(a, b, Color(1, 1, 1, 0.9 * alpha), 4.0 + 14.0 * k, true)
+	c.draw_circle(_trail[n - 1][0], 14.0, Color(1, 1, 1, 0.9))
 
 
 func set_run(dir: int, at: Vector2, tip: bool) -> void:
@@ -306,7 +365,9 @@ func gauge_pos() -> Vector2:
 			return Vector2(v.x - 96.0 if Game.stick_left else 96.0, y)
 		"tap":
 			return Vector2(v.x - 96.0, y)
-	return Vector2(v.x * 0.5, y)
+	# To the right, off the bottom middle where her swipes start, so a swipe is never
+	# taken for a tap on SUPER.
+	return Vector2(v.x - 120.0, y - 60.0)
 
 
 func _draw_hint_icon(c: Control) -> void:
@@ -438,19 +499,23 @@ func _end_picker() -> void:
 	_layout()
 
 
-func show_overlay(title: String, foot: String, sub: String, star_count: int) -> void:
+## The end of a match: the title, the stars, the ladder (if `end` has one) and two buttons,
+## a big one with `button` on it (NEXT MATCH, TRY AGAIN, PLAY AGAIN) and MENU.
+func show_overlay(title: String, button: String, sub: String, star_count: int, end := {}) -> void:
 	_end_picker()
-	_foot.add_theme_font_size_override("font_size", 64)
 	_play = false
 	_home_btn = true
+	_end = end.duplicate()
+	_end.button = button
+	_end_t = 0.0
 	_paint.queue_redraw()
 	_shade.visible = true
 	_title.visible = true
-	_foot.visible = true
+	_foot.visible = false
 	_sub.visible = true
 	_title.text = title
-	_foot.text = foot
 	_sub.text = sub
+	_layout()
 	stars = star_count
 	_stars_t = 0.0
 	_stars_popped = 0
@@ -478,6 +543,7 @@ func _pop_at(i: int) -> float:
 func hide_overlay() -> void:
 	_conf.clear()
 	_home_btn = false
+	_end = {}
 	if _picker:
 		_end_picker()
 	for n: Control in [_shade, _title, _foot, _sub, _star_paint]:
@@ -544,6 +610,7 @@ func _draw_hud(c: Control) -> void:
 			c.draw_circle(k, 40, Color(1, 1, 1, 0.92))
 	_draw_run(c)
 	_draw_hint_icon(c)
+	_draw_trail(c)
 
 
 ## The super meter: a ring that fills a third with each hit in a point; full, it glows
@@ -611,21 +678,23 @@ func set_super_fx(a: float) -> void:
 
 func _draw_stars(c: Control) -> void:
 	var v := _size()
-	if _home_btn:
-		var hr := _home_rect()
-		_box(c, hr, Color.WHITE, 42, NAVY, 6)
-		_txt(c, hr, "MENU", 40, NAVY)
+	if not _end.is_empty():
+		_draw_ladder_climb(c)
+		_draw_end_buttons(c)
 	if stars <= 0:
 		return
+	var lad := _end.has("ladder")
+	var row_y := (WebPlatform.top + 305.0) if lad else v.y * 0.47
+	var ks := 0.62 if lad else 1.0
 	for i in 3:
-		var center := Vector2(v.x * 0.5 + (i - 1) * 150.0, v.y * 0.47 - (30.0 if i == 1 else 0.0))
+		var center := Vector2(v.x * 0.5 + (i - 1) * 150.0 * ks, row_y - (30.0 * ks if i == 1 else 0.0))
 		var earned := i < stars
 		# Earned stars pop in one after another: grow past full size, then settle.
 		var u := clampf((_stars_t - _pop_at(i)) / 0.3, 0.0, 1.0) if earned else 0.0
 		if u <= 0.0:
-			_star_shape(c, center, 1.0, Color(1, 1, 1, 0.25))
+			_star_shape(c, center, ks, Color(1, 1, 1, 0.25))
 		else:
-			_star_shape(c, center, lerpf(0.2, 1.0, u) + sin(u * PI) * 0.4, GOLD)
+			_star_shape(c, center, ks * (lerpf(0.2, 1.0, u) + sin(u * PI) * 0.4), GOLD)
 	for piece: Array in _conf:
 		var sz: Vector2 = piece[5]
 		c.draw_set_transform(piece[0], piece[2], Vector2(1.0, absf(cos(piece[2] * 1.7)) + 0.2))
@@ -646,7 +715,160 @@ func _star_shape(c: Control, center: Vector2, k: float, col: Color) -> void:
 
 func _home_rect() -> Rect2:
 	var v := _size()
-	return Rect2(v.x * 0.5 - 130, v.y * 0.83 - 42, 260, 84)
+	return Rect2(v.x * 0.5 - 120, v.y - WebPlatform.bottom - 150, 240, 80)
+
+
+## The big button at the end of a match.
+func _next_rect() -> Rect2:
+	var v := _size()
+	return Rect2(v.x * 0.5 - 310, v.y - WebPlatform.bottom - 330, 620, 150)
+
+
+## Where the end buttons are, for the debug hook (canvas pixels), once they answer.
+func end_buttons() -> Dictionary:
+	if _end.is_empty() or _end_t < _buttons_at():
+		return {}
+	return {"next": [_next_rect().get_center().x, _next_rect().get_center().y],
+		"home": [_home_rect().get_center().x, _home_rect().get_center().y]}
+
+
+## Seconds after the end screen opens when its buttons appear: after the climb if she
+## climbs, otherwise once the stars are in.
+func _buttons_at() -> float:
+	if _end.has("ladder") and _end.get("to", 0) != _end.get("from", 0):
+		return CLIMB_AT + CLIMB_T + 0.4
+	return 1.3
+
+
+func _portrait(id: String) -> Texture2D:
+	if not _portraits.has(id):
+		var p := "res://art/portraits/%s.png" % id
+		_portraits[id] = load(p) if ResourceLoader.exists(p) else null
+	return _portraits[id]
+
+
+## A face in a circle: a coloured disc, the portrait clipped to it, a rim.
+func _face(c: Control, id: String, at: Vector2, r: float, rim: Color, dim := 0.0) -> void:
+	c.draw_circle(at, r + 5.0, rim)
+	var col: Color = Game.SUPERS[id].color if Game.SUPERS.has(id) else Color("4aa3ff")
+	c.draw_circle(at, r, col.lerp(Color.WHITE, 0.35))
+	var tex := _portrait(id)
+	if tex != null:
+		var pts := PackedVector2Array()
+		var uvs := PackedVector2Array()
+		for i in 32:
+			var a := TAU * i / 32.0
+			var d := Vector2(cos(a), sin(a))
+			pts.append(at + d * r)
+			# The portrait is a little larger than the disc, its face a little high.
+			uvs.append(Vector2(0.5, 0.47) + d * 0.43)
+		var tint := Color(1, 1, 1).lerp(Color(0.25, 0.28, 0.45), dim)
+		c.draw_polygon(pts, PackedColorArray([tint]), uvs, tex)
+
+
+## The ladder: rails and rungs, each opponent's face beside its rung (gold star once
+## beaten), her face on her rung. After a win she hops up to the next one, which grows
+## and is named.
+func _draw_ladder_climb(c: Control) -> void:
+	if not _end.has("ladder"):
+		return
+	var v := _size()
+	var ids: Array = _end.ladder
+	var n := ids.size()
+	var top := WebPlatform.top + v.y * 0.36
+	var bottom := v.y - WebPlatform.bottom - 400.0
+	var cx := v.x * 0.36
+	var step := (bottom - top) / float(n - 1)
+	var from: int = _end.from
+	var to: int = _end.to
+	var climb := clampf((_end_t - CLIMB_AT) / CLIMB_T, 0.0, 1.0)
+	# A dark board behind it, so the court doesn't show through the faces.
+	_box(c, Rect2(40, top - (step * 1.6 if to >= n else 60.0), v.x - 80, bottom - top + (step * 1.6 if to >= n else 60.0) + 70),
+		Color(NAVY, 0.6), 36)
+	# Rails, gold up to where she is.
+	var wood := Color("c98b4f")
+	var at_y := bottom - step * lerpf(float(from), float(to), climb)
+	for sx in [-52.0, 52.0]:
+		c.draw_line(Vector2(cx + sx, bottom + 30), Vector2(cx + sx, top - 30), NAVY, 20.0, true)
+		c.draw_line(Vector2(cx + sx, bottom + 30), Vector2(cx + sx, top - 30), wood, 12.0, true)
+		c.draw_line(Vector2(cx + sx, bottom + 30), Vector2(cx + sx, at_y), GOLD, 12.0, true)
+	for i in n:
+		var y := bottom - step * i
+		c.draw_line(Vector2(cx - 52, y), Vector2(cx + 52, y), NAVY, 14.0, true)
+		c.draw_line(Vector2(cx - 52, y), Vector2(cx + 52, y), GOLD if y >= at_y - 1.0 else wood, 8.0, true)
+	if to >= n:
+		# The top: a cup for a champion.
+		_cup(c, Vector2(cx, top - step * 0.9), 1.0 + 0.15 * sin(_t * 5.0) * climb)
+	# The opponents, beside their rungs.
+	for i in n:
+		var y := bottom - step * i
+		var beaten: bool = i < from or (i == from and _end.get("won", false))
+		var next: bool = i == to and to != from
+		var grow := smoothstep(0.0, 1.0, (_end_t - CLIMB_AT - CLIMB_T * 0.7) / 0.4) if next else 0.0
+		if i == from and not _end.get("won", false):
+			grow = 1.0
+		var r := 26.0 + 16.0 * grow + (3.0 * sin(_t * 6.0) * grow)
+		var fx := cx + 120.0 + 14.0 * grow
+		_face(c, String(ids[i]), Vector2(fx, y), r, Color.WHITE if grow > 0.0 else NAVY,
+			0.0 if (beaten or grow > 0.0 or i <= to) else 0.7)
+		if beaten:
+			var pop := clampf((_end_t - (CLIMB_AT - 0.7)) / 0.3, 0.0, 1.0) if i == from else 1.0
+			if pop > 0.0:
+				_star_shape(c, Vector2(fx + 24, y - 20), 0.22 * (pop + sin(pop * PI) * 0.5), GOLD)
+		if grow > 0.01:
+			var nm: String = Game.CHARACTERS[ids[i]].short if Game.CHARACTERS.has(ids[i]) else ""
+			var label := ("NEXT: " if _end.get("won", false) else "VS ") + nm.to_upper()
+			c.draw_set_transform(Vector2(fx + 54, y), 0.0, Vector2.ONE * grow)
+			_txt(c, Rect2(0, -30, 300, 60), label, 36, GOLD, HORIZONTAL_ALIGNMENT_LEFT, 10)
+			c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	# Her face on the ladder: it hops from rung to rung, swaying like a climber.
+	var hop := sin(climb * PI) * 26.0
+	var sway := sin(climb * PI * 3.0) * 16.0 * (1.0 - climb)
+	var me_y := at_y - hop if to < n else lerpf(bottom - step * from, top - step * 0.9, smoothstep(0.0, 1.0, climb))
+	_face(c, String(_end.me), Vector2(cx + sway, me_y), 40.0, GOLD)
+
+
+func _cup(c: Control, at: Vector2, k: float) -> void:
+	var w := 46.0 * k
+	c.draw_colored_polygon(PackedVector2Array([at + Vector2(-w, -w), at + Vector2(w, -w),
+		at + Vector2(w * 0.55, w * 0.35), at + Vector2(-w * 0.55, w * 0.35)]), GOLD)
+	c.draw_rect(Rect2(at + Vector2(-w * 0.12, w * 0.35), Vector2(w * 0.24, w * 0.4)), GOLD)
+	c.draw_rect(Rect2(at + Vector2(-w * 0.5, w * 0.72), Vector2(w, w * 0.22)), GOLD)
+	c.draw_arc(at + Vector2(-w, -w * 0.45), w * 0.38, PI * 0.5, PI * 1.5, 16, GOLD, 9.0, true)
+	c.draw_arc(at + Vector2(w, -w * 0.45), w * 0.38, -PI * 0.5, PI * 0.5, 16, GOLD, 9.0, true)
+
+
+## NEXT MATCH (or TRY AGAIN, PLAY AGAIN) with the opponent's face, and MENU under it. They
+## pop in once the climb is done; nothing else on this screen answers a tap.
+func _draw_end_buttons(c: Control) -> void:
+	var u := clampf((_end_t - _buttons_at()) / 0.25, 0.0, 1.0)
+	if u <= 0.0:
+		return
+	var k := lerpf(0.6, 1.0, u) + sin(u * PI) * 0.12 + 0.03 * sin(_t * 4.0)
+	var r := _next_rect()
+	var ctr := r.get_center()
+	c.draw_set_transform(ctr, 0.0, Vector2.ONE * k)
+	var lr := Rect2(-r.size * 0.5, r.size)
+	_box(c, Rect2(lr.position + Vector2(0, 10), lr.size), Color("3f8f2f"), 40)
+	_box(c, lr, Color("5cc23c"), 40, Color.WHITE, 8)
+	var face: String = _end.get("face", "")
+	var tx := -r.size.x * 0.5 + 40.0
+	if face != "":
+		_face(c, face, Vector2(-r.size.x * 0.5 + 82, 0), 50.0, Color.WHITE)
+		tx += 100.0
+	# The text fills the room between the face and the play arrow.
+	_txt(c, Rect2(tx, -40, r.size.x * 0.5 - 90.0 - tx, 80), String(_end.button), 50,
+		Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 12)
+	# A play arrow at the right end.
+	var ax := r.size.x * 0.5 - 62.0
+	c.draw_colored_polygon(PackedVector2Array([Vector2(ax - 18, -28), Vector2(ax + 26, 0), Vector2(ax - 18, 28)]), NAVY)
+	c.draw_colored_polygon(PackedVector2Array([Vector2(ax - 14, -21), Vector2(ax + 18, 0), Vector2(ax - 14, 21)]), Color.WHITE)
+	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var hr := _home_rect()
+	c.draw_set_transform(hr.get_center(), 0.0, Vector2.ONE * lerpf(0.6, 1.0, u))
+	_box(c, Rect2(-hr.size * 0.5, hr.size), Color.WHITE, 40, NAVY, 6)
+	_txt(c, Rect2(-hr.size * 0.5, hr.size), "MENU", 38, NAVY)
+	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 func _corner() -> Vector2:
@@ -694,8 +916,11 @@ func button_hit(pos: Vector2) -> String:
 		return "court"
 	if _picker and pos.distance_to(_two_centre()) < 60.0:
 		return "two"
-	if _home_btn and _home_rect().grow(18).has_point(pos):
-		return "home"
+	if _home_btn and not _end.is_empty() and _end_t >= _buttons_at():
+		if _next_rect().grow(16).has_point(pos):
+			return "next"
+		if _home_rect().grow(18).has_point(pos):
+			return "home"
 	return ""
 
 

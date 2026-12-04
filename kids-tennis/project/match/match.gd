@@ -63,11 +63,18 @@ var last_super := false
 var _rings: Array = []
 ## The CPU's returns so far in this point, not counting a return of serve (core/odds.gd).
 var cpu_returns := 0
+## Her rally hits in this point (serves do not count), for Odds.free.
+var her_hits := 0
 ## -1 or 1 while a wide ball is coming to her side and she has not run to it yet.
 var run_need := 0
 ## Sideways swipes made in matches, for the tip that fades out after a few.
 var runs_done := 0
 var last_dx := 0.0
+## Her last shot, for the debug hook: what the finger asked for and where it went.
+var last_shot := {}
+var ai_hustle := false
+var intents: Array[String] = []
+var shots: Array[String] = []
 ## True while the ball in the air is a serve.
 var ball_is_serve := false
 ## True when the CPU has been set to miss the ball now coming to it.
@@ -190,6 +197,7 @@ func _ready() -> void:
 	add_child(swipe)
 	swipe.intent.connect(_on_intent)
 	swipe.touched.connect(_on_touched)
+	swipe.stroke.connect(hud.trail_point)
 	swipe.dragged.connect(_on_dragged)
 	swipe.released.connect(_on_released)
 	# The menu pauses the game; touches and the debug hook carry on.
@@ -291,6 +299,11 @@ func _spread() -> float:
 	if not two_p and not practice:
 		return lerpf(0.3, 0.7, clampf(Game.level * 0.5, 0.0, 1.0))
 	return 0.0
+
+
+## The CPU's reach: a little longer while it hustles to one of her first balls.
+func _reach_cpu() -> float:
+	return Game.REACH_CPU + (0.8 if ai_hustle else 0.0)
 
 
 func _reach_human() -> float:
@@ -563,6 +576,7 @@ func _enter_serve(reposition: bool) -> void:
 		gauge = 0.0
 		hud.set_gauge(gauge, charges)
 	cpu_returns = 0
+	her_hits = 0
 	miss_planned = false
 	land_ring.visible = false
 	var sv := scoring.server
@@ -637,14 +651,14 @@ func _on_touched(pos: Vector2, index: int) -> void:
 			Sfx.play("start")
 			_start_match(not Game.practiced and not Game.p2_fixed and not Game.two_player)
 	elif state == St.MATCH_END:
+		# Only the two buttons answer (hud.button_hit gives them once they have popped in).
 		swipe.eat = true
-		if state_t > 1.2:
-			if btn == "home":
-				Sfx.play("bounce")
-				_show_picker()
-			else:
-				Sfx.play("start")
-				_start_match()
+		if btn == "home":
+			Sfx.play("bounce")
+			_show_picker()
+		elif btn == "next":
+			Sfx.play("start")
+			_start_match()
 	elif state == St.INTRO and btn != "pause":
 		swipe.eat = true
 		_end_intro()
@@ -666,16 +680,29 @@ func _on_touched(pos: Vector2, index: int) -> void:
 
 
 func _on_intent(d: Dictionary) -> void:
+	if Game.debug:
+		intents.append("%s %s tap=%s lane=%d pow=%.2f run=%d t=%.2f open=%s pend=%s" % [St.keys()[state],
+			["flat", "topspin", "slice", "drop", "lob"][int(d.type)], d.tap, int(d.lane), float(d.power),
+			int(d.get("run", 0)), ball.sim.time if ball else 0.0, _swing_open(), not pending.is_empty()])
+		if intents.size() > 12:
+			intents.pop_front()
 	match state:
 		St.SERVE:
 			if scoring.server == HUMAN and state_t >= serve_ready_t:
 				_toss()
 		St.TOSS:
-			if scoring.server == HUMAN:
+			# The serve is hit with a swipe, like every other shot.
+			if scoring.server == HUMAN and not d.tap:
 				pending = d
 		St.RALLY:
 			if Game.move_mode == "tap" and d.tap and not d.charged:
 				_tap_move(d.pos)
+				return
+			# Only a swipe hits (her playtest: a tap hitting too made swiping feel like it
+			# did nothing). A tap says so.
+			if d.tap:
+				if _ball_coming():
+					hud.flash("SWIPE!", Color.WHITE, 0.5)
 				return
 			# A sideways swipe runs, unless the ball is already hers to hit: then it is a
 			# hit to the outer lane, as it always was.
@@ -737,6 +764,8 @@ func _launch(side: int, spec: Dictionary, q: int, serving_now := false) -> void:
 	ball.sim.launch(from, sol.vel, sol.spin)
 	if side == CPU and last_hitter == HUMAN and not ball_is_serve:
 		cpu_returns += 1
+	if side == HUMAN and not serving_now:
+		her_hits += 1
 	ball_is_serve = serving_now
 	if side == HUMAN:
 		last_q = q
@@ -783,8 +812,14 @@ func _launch(side: int, spec: Dictionary, q: int, serving_now := false) -> void:
 		# A super shot is timed perfectly by the game, so it is not also a perfect hit
 		# here: it adds its 50 points to the CPU's usual chance instead.
 		var miss := Odds.miss_chance(Game.diff(), cpu_returns, q == HitResolver.Q_PERFECT and not super_on,
-			spec.get("charged", false))
+			spec.get("charged", false), her_hits)
+		# Her first balls of a point always come back: the CPU hustles to them.
+		var hustle: bool = not serving_now and Odds.free_hit(her_hits) and not spec.get("charged", false)
+		players[CPU].speed_scale = maxf(float(Game.diff().speed), 1.7) if hustle else float(Game.diff().speed)
+		ai_hustle = hustle
 		ai.plan(pred, court, CPU, 0.0 if serving_now else miss)
+		if hustle:
+			ai.react_left = 0.0
 		miss_planned = ai.fumble
 		if ai.fumble:
 			# Running to slightly the wrong spot: the ball will pass out of the racket's reach.
@@ -915,6 +950,13 @@ func _human_hit() -> void:
 		q = HitResolver.Q_PERFECT
 	var spec := HitResolver.resolve(it, q, players[HUMAN].stats, court, HUMAN, rng,
 		Game.assist, 0.0 if is_super else 0.9 * (1.0 - Game.assist), Game.diff().pace)
+	last_shot = {"type": ["flat", "topspin", "slice", "drop", "lob"][int(spec.type)], "tap": it.get("tap", false),
+		"lane": it.get("lane", -1), "power": snappedf(float(it.get("power", 0.0)), 0.01), "q": q,
+		"x": snappedf(spec.target.x, 0.01), "z": snappedf(spec.target.z, 0.01)}
+	if Game.debug:
+		shots.append(JSON.stringify(last_shot))
+		if shots.size() > 12:
+			shots.pop_front()
 	_launch(HUMAN, spec, q)
 	if is_super:
 		_super_contact()
@@ -928,7 +970,13 @@ func _human_hit() -> void:
 			Sfx.play("super_ready")
 			hud.message("SUPER!", Hud.GOLD)
 	hud.set_gauge(gauge, charges)
-	hud.flash(["OK", "GOOD!", "PERFECT!"][q], [Color.WHITE, Color("9be36b"), Hud.GOLD][q])
+	# Name the shot when the swipe made a special one, so she sees her swipe counted.
+	var named: String = {HitResolver.TOPSPIN: "TOPSPIN!", HitResolver.SLICE: "SLICE!",
+		HitResolver.LOB: "LOB!", HitResolver.DROP: "DROP SHOT!"}.get(int(spec.type), "")
+	if q == HitResolver.Q_PERFECT or named == "":
+		hud.flash(["OK", "GOOD!", "PERFECT!"][q], [Color.WHITE, Color("9be36b"), Hud.GOLD][q])
+	else:
+		hud.flash(named, Color("8fd3ff"), 0.6)
 	miss_streak = 0
 
 
@@ -1243,10 +1291,10 @@ func _tick_rally(dt: float) -> void:
 			swing_started[CPU] = true
 			swing_clip[CPU] = _clip_for_ball(CPU)
 			players[CPU].swing(swing_clip[CPU], maxf(swing_t - t, 0.03))
-			if ai.fumble or not _in_reach(CPU, Game.REACH_CPU):
+			if ai.fumble or not _in_reach(CPU, _reach_cpu()):
 				Sfx.play("whoosh")
 		if ai.active and not ai.resolved and t >= ai.hit_t:
-			if _in_reach(CPU, Game.REACH_CPU) and not ai.fumble:
+			if _in_reach(CPU, _reach_cpu()) and not ai.fumble:
 				_cpu_hit()
 			else:
 				ai.resolved = true
@@ -1314,11 +1362,18 @@ func _tick_point_end(dt: float) -> void:
 				hud.show_overlay(who.to_upper() + " WINS!", "PLAY AGAIN", "Player %d" % (w + 1), 3)
 				hud.confetti()
 			elif Game.p2_fixed:
-				hud.show_overlay("YOU WIN!" if won else "NICE TRY!", "PLAY AGAIN", "", stars)
+				hud.show_overlay("YOU WIN!" if won else "NICE TRY!", "PLAY AGAIN", "", stars, {"face": Game.p2})
 				if won:
 					hud.confetti()
 			else:
+				var ids: Array = Game.ladder()
+				var from := Game.rung
 				var res := Game.record_result(won, stars)
+				var to := from
+				if won:
+					to = ids.size() if res.champion else from + 1
+				var end := {"ladder": ids, "me": Game.p1, "from": from, "to": to, "won": won,
+					"face": Game.next_opponent() if not res.champion else Game.p1}
 				var news := ""
 				for id: String in res.new:
 					var nm: String = Game.CHARACTERS[id].short if Game.CHARACTERS.has(id) else "the " + String(CourtView.COURTS[id].title)
@@ -1328,11 +1383,11 @@ func _tick_point_end(dt: float) -> void:
 				if won:
 					hud.confetti(220 if res.champion else 140)
 				if res.champion:
-					hud.show_overlay("CHAMPION!", "PLAY AGAIN", news if news != "" else "You beat all nine!", stars)
+					hud.show_overlay("CHAMPION!", "PLAY AGAIN", news if news != "" else "You beat all nine!", stars, end)
 				elif won:
-					hud.show_overlay("YOU WIN!", "NEXT: " + String(Game.CHARACTERS[Game.next_opponent()].short).to_upper(), news, stars)
+					hud.show_overlay("YOU WIN!", "NEXT MATCH", news, stars, end)
 				else:
-					hud.show_overlay("NICE TRY!", "TRY AGAIN", news, stars)
+					hud.show_overlay("NICE TRY!", "TRY AGAIN", news, stars, end)
 
 
 ## The super shot (docs/PHASE3.md section 4b). The tap runs her to the ball, swings at
@@ -1511,10 +1566,10 @@ func _publish() -> void:
 			"land_px": _to_screen(pred.land) if _ball_coming() and pred.has_land else [],
 			"in_reach": _ball_coming() and _in_reach(HUMAN, _reach_human()),
 			"stick_px": [hud.stick_centre().x, hud.stick_centre().y], "cpu_note": cpu_note,
-			"opt": hud.options_rects() if hud.options_open else {},
+			"opt": hud.options_rects() if hud.options_open else {}, "end_btn": hud.end_buttons(), "trail": hud._trail.size(),
 			"points": scoring.points if scoring != null else [0, 0],
 			"server": scoring.server if scoring != null else 0, "rally": rally,
-			"toss_t": toss_t, "last_point": last_point, "pending": not pending.is_empty(), "swipe_id": swipe._id, "state_t": state_t, "charges": charges, "widen": widen,
+			"toss_t": toss_t, "last_point": last_point, "pending": not pending.is_empty(), "shot": last_shot, "intents": intents, "shots": shots, "swipe_id": swipe._id, "state_t": state_t, "charges": charges, "widen": widen,
 			"scale": get_viewport().scaling_3d_scale, "p1": Game.p1, "p2": Game.p2, "practice": practice,
 			"swings": swing_clip,
 		}

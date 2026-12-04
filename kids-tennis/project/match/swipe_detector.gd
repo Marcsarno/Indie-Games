@@ -9,6 +9,8 @@ signal intent(d: Dictionary)
 signal touched(pos: Vector2, index: int)
 signal dragged(pos: Vector2, index: int)
 signal released(pos: Vector2, index: int)
+## The finger that may become a swipe, as it goes down and moves (for the drawn trail).
+signal stroke(pos: Vector2, first: bool)
 
 const MIN_SWIPE := 40.0
 const HOLD_T := 0.4
@@ -60,6 +62,7 @@ func _input(e: InputEvent) -> void:
 				_pts = PackedVector2Array([t.position])
 				_t0 = _now()
 				_move_t = -1.0
+				stroke.emit(t.position, true)
 		elif t.index == _id:
 			# A cancelled touch is treated as a release.
 			_pts.append(t.position)
@@ -70,6 +73,7 @@ func _input(e: InputEvent) -> void:
 		var g := e as InputEventScreenDrag
 		if g.index == _id:
 			_pts.append(g.position)
+			stroke.emit(g.position, false)
 			if _move_t < 0.0 and g.position.distance_to(_pts[0]) > 20.0:
 				_move_t = _now()
 		else:

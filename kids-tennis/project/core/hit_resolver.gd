@@ -31,7 +31,9 @@ static func resolve(intent: Dictionary, quality: int, stats: Dictionary, court: 
 	var charged: bool = intent.get("charged", false)
 
 	var depth := lerpf(0.45, 0.86, power)
-	var flight := lerpf(1.05, 0.8, power)
+	# A longer swipe is a clearly faster ball (1.05 to 0.8 until her "swiping does not
+	# seem to work" playtest).
+	var flight := lerpf(1.12, 0.72, power)
 	var spin := 10.0
 	var arc_shot := false
 	match type:

@@ -181,6 +181,10 @@ func _test_ladder() -> void:
 	g.set_level(0.0)
 	var e: Dictionary = g.diff()
 	ok(Odds.miss_chance(e, 0, false, false) == 0.0, "the CPU always returns her first plain ball")
+	ok(Odds.miss_chance(e, 0, true, false, 1) == 0.0 and Odds.miss_chance(e, 5, true, false, 2) == 0.0,
+		"her first two hits of a point always come back, even perfect ones")
+	ok(Odds.miss_chance(e, 2, true, false, 3) > 0.5, "from her third hit a perfect ball can win the point")
+	ok(Odds.miss_chance(e, 0, false, true, 1) >= Odds.CHARGED, "a super is never a free return")
 	ok(absf(Odds.miss_chance(e, 0, true, false) - 0.67) < 0.001, "a perfect first ball beats it two times in three on Easy")
 	ok(absf(Odds.miss_chance(e, 1, false, false) - 0.05) < 0.001 and absf(Odds.miss_chance(e, 9, false, false) - 0.15) < 0.001,
 		"later in a point it tires: 5% more a ball, at most 15% on Easy")
