@@ -38,6 +38,7 @@ await page.mouse.click(W / 2, H / 2);
 await page.waitForTimeout(600);
 
 const seen = new Set();
+const swings = {};
 let hits = 0, last = '', maxRally = 0, fpsSum = 0, fpsN = 0;
 const t0 = Date.now();
 const limit = +(process.env.SECS || 75) * 1000;
@@ -46,13 +47,14 @@ while (Date.now() - t0 < limit) {
   const s = await st();
   if (s.fps) { fpsSum += s.fps; fpsN++; }
   maxRally = Math.max(maxRally, s.rally || 0);
+  for (const c of s.swings || []) swings[c] = 1;
   if (s.state !== last) {
     last = s.state;
     if (s.state === 'POINT_END') console.log('point:', s.last_point);
     if (!seen.has(s.state)) { seen.add(s.state); await page.waitForTimeout(350); await shot(s.state.toLowerCase()); }
     if (s.state === 'MATCH_END') { await page.waitForTimeout(900); await shot('result'); break; }
   }
-  if (s.state === 'SERVE' && s.server === 0 && s.state_t > 0.45) { await page.mouse.click(W / 2, H * 0.7); await page.waitForTimeout(380); await swipe(0, -120); }
+  if (s.state === 'SERVE' && s.server === 0 && s.state_t > 0.45) { await page.mouse.click(W / 2, H * 0.7); await page.waitForTimeout(120); await swipe(0, -120); }
   else if (s.state === 'RALLY' && s.can_hit && !s.pending && !process.env.NOHIT) {
     // Wait a random part of the window, like a child would, then swipe once.
     await page.waitForTimeout(Math.random() * 350);
@@ -63,7 +65,7 @@ while (Date.now() - t0 < limit) {
   await page.waitForTimeout(25);
 }
 const end = await st();
-console.log(JSON.stringify({ hits, maxRally, states: [...seen], end, avgFps: fpsN ? Math.round(fpsSum / fpsN) : 0 }));
-console.log('console errors:', errors.length ? errors.slice(0, 8) : 'none');
+console.log(JSON.stringify({ hits, maxRally, swings: Object.keys(swings), states: [...seen], end, avgFps: fpsN ? Math.round(fpsSum / fpsN) : 0 }));
+console.log('console errors:', errors.length ? JSON.stringify(errors.slice(0, 8)) : 'none');
 await browser.close();
 })();

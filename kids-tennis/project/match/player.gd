@@ -43,6 +43,11 @@ var _oneshot := false
 var _hold := false
 var _yaw := 0.0
 var _flash := 0.0
+var _eyes: EyeBones
+var _blink_in := 2.0
+var _blink_t := -1.0
+## Eyes held at this openness (0 shut, 1 open); below 0 they blink by themselves.
+var eyes_fixed := -1.0
 
 
 ## `p_scale` 0 means the normal on-court size. `on_court` false leaves out the ground
@@ -75,6 +80,11 @@ func setup(p_side: int, p_look: String, p_stats: Dictionary, p_scale := 0.0, on_
 			# The rest-pose bounds are too small for a jump or a full swing.
 			c.extra_cull_margin = 2.0
 	_hand_bone = _skel.find_bone("forearm.L")
+	_eyes = EyeBones.new()
+	_skel.add_child(_eyes)
+	_eyes.add("eye.R")
+	_eyes.add("eye.L")
+	_blink_in = randf_range(0.5, 3.0)
 	var springs := SpringBones.new()
 	_skel.add_child(springs)
 	springs.add("hair", Vector3(0.1, -0.85, -0.5), 90.0, 5.0, 55.0)
@@ -205,7 +215,33 @@ func tick(dt: float) -> void:
 		_vel = Vector3.ZERO
 
 
+## Blinks every few seconds, and squints happily after a win (see EyeBones).
+func _tick_eyes(dt: float) -> void:
+	if not _eyes.has_eyes():
+		return
+	var open := 1.0
+	if eyes_fixed >= 0.0:
+		open = eyes_fixed
+	else:
+		if _blink_t >= 0.0:
+			_blink_t += dt
+			if _blink_t >= 0.14:
+				_blink_t = -1.0
+				# Now and then a quick double blink.
+				_blink_in = 0.18 if randf() < 0.15 else randf_range(2.5, 5.0)
+		else:
+			_blink_in -= dt
+			if _blink_in <= 0.0:
+				_blink_t = 0.0
+		if _blink_t >= 0.0:
+			open = 0.1 + 0.9 * absf(_blink_t / 0.07 - 1.0)
+		if _mood == 1:
+			open = minf(open, 0.35)
+	_eyes.open = open
+
+
 func _process(dt: float) -> void:
+	_tick_eyes(dt)
 	if _flash > 0.0:
 		_flash = maxf(0.0, _flash - dt * 6.0)
 		_mat.set_shader_parameter("flash", _flash * 0.25)

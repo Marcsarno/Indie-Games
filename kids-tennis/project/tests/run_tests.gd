@@ -16,6 +16,7 @@ func _init() -> void:
 	_test_quality()
 	_test_ladder()
 	_test_serve()
+	_test_clips()
 	print("%d checks, %d failed" % [_count, _fail])
 	quit(1 if _fail > 0 else 0)
 
@@ -239,3 +240,21 @@ func _test_serve() -> void:
 		in_all = in_all and CourtSpec.in_box(spec.target, box2)
 	ok(in_all, "a helped second serve always aims inside the box")
 	ok(not CourtSpec.in_box(Vector3(0.5, 0, -4.2), box2), "past the service line is out of the box")
+
+
+## Every character has low and high versions of both swings, meeting the ball
+## lower and higher than the plain one, at the same moment in the clip.
+func _test_clips() -> void:
+	for id: String in ClipTable.DATA:
+		var clips: Dictionary = ClipTable.DATA[id].clips
+		for base in ["forehand", "backhand"]:
+			var lo: Dictionary = clips.get(base + "-low", {})
+			var hi: Dictionary = clips.get(base + "-high", {})
+			var mid: Dictionary = clips[base]
+			ok(not lo.is_empty() and not hi.is_empty(), "%s has %s-low and -high" % [id, base])
+			if lo.is_empty() or hi.is_empty():
+				continue
+			ok(lo.contact_at.z + 0.3 < mid.contact_at.z and mid.contact_at.z + 0.3 < hi.contact_at.z,
+				"%s %s: low %.2f < plain %.2f < high %.2f" % [id, base, lo.contact_at.z, mid.contact_at.z, hi.contact_at.z])
+			ok(is_equal_approx(lo.contact, mid.contact) and is_equal_approx(hi.contact, mid.contact),
+				"%s %s variants share the contact time" % [id, base])

@@ -29,10 +29,16 @@ BONES = [
     ("hair", "head"),
     ("ear.R", "head"),
     ("ear.L", "head"),
+    ("eye.R", "head"),
+    ("eye.L", "head"),
 ]
 BONE_NAMES = [b[0] for b in BONES]
 # Moved by springs in the game, never keyed.
 SPRING_BONES = ["tail", "hair", "ear.R", "ear.L"]
+# Scaled by the game to blink and squint (match/eye_bones.gd), never keyed here, though the
+# exporter still writes a rest track for them. Their head is the eye's centre.
+FACE_BONES = ["eye.R", "eye.L"]
+NOT_KEYED = SPRING_BONES + FACE_BONES
 
 
 def full_joints(joints):
@@ -45,6 +51,7 @@ def full_joints(joints):
 
 
 def make_armature(joints, name="Armature"):
+    """`joints` may leave out the eyes; they then sit at the head joint and do nothing."""
     data = bpy.data.armatures.new(name)
     arm = bpy.data.objects.new(name, data)
     bpy.context.scene.collection.objects.link(arm)
@@ -52,6 +59,8 @@ def make_armature(joints, name="Armature"):
     bpy.ops.object.mode_set(mode="EDIT")
     made = {}
     joints = full_joints(joints)
+    for s in ("R", "L"):
+        joints.setdefault("eye." + s, joints["head"])
     for bone, parent in BONES:
         b = data.edit_bones.new(bone)
         x, y, z = joints[bone]

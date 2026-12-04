@@ -20,6 +20,8 @@ AO_DIST = 0.34
 AO_RAYS = 48
 AO_STRENGTH = 1.7
 AO_FLOOR = 0.3
+# Eye parts in every source model ("Oval eye 1", "Small oval eye -1", "Head eye +1").
+EYE_RE = r"(?i)\beye [+-]?\d"
 
 
 def smooth(a, b, x):
@@ -98,7 +100,7 @@ GROUP_OF_BONE = {
     "upper_arm.L": "armL", "forearm.L": "armL", "upper_arm.R": "armR", "forearm.R": "armR",
     "thigh.L": "legL", "shin.L": "legL", "foot.L": "legL",
     "thigh.R": "legR", "shin.R": "legR", "foot.R": "legR",
-    "racket": "racket",
+    "racket": "racket", "eye.R": "head", "eye.L": "head",
 }
 # Which motion groups may darken which. Parts that move far apart during play (arms
 # against the body) never shade each other, so the baked shading stays true in motion.
@@ -166,6 +168,15 @@ def build(cfg, source_path):
     for o in [o for o in scene.objects if o.type != "MESH"]:
         bpy.data.objects.remove(o)
 
+    # Eye bones at the centre of each eye, so the game can squash the eyes to blink.
+    joints = dict(cfg["joints"])
+    for s_ in ("R", "L"):
+        pts = [v.co for o, _r in parts if re.search(EYE_RE, o.name) for v in o.data.vertices]
+        pts = [p for p in pts if _side(p.x) == s_]
+        if pts:
+            c = sum(pts, Vector()) / len(pts)
+            joints["eye." + s_] = (c.x, c.y, c.z)
+
     # Skin weights and motion group for every vertex of every part.
     info = []
     for o, rule in parts:
@@ -186,7 +197,9 @@ def build(cfg, source_path):
         weights = []
         for v in me.vertices:
             p = v.co
-            if kind == "rigid":
+            if re.search(EYE_RE, o.name):
+                w = {"eye." + side: 1.0}
+            elif kind == "rigid":
                 w = {rule[2]: 1.0}
             elif kind == "side":
                 w = {rule[2] + "." + side: 1.0}
@@ -287,7 +300,7 @@ def build(cfg, source_path):
     body.data.name = "body"
     mat = bpy.data.materials.new("char")
     body.data.materials.append(mat)
-    arm = rig.make_armature(cfg["joints"])
+    arm = rig.make_armature(joints)
     for name in rig.BONE_NAMES:
         if name not in body.vertex_groups:
             body.vertex_groups.new(name=name)

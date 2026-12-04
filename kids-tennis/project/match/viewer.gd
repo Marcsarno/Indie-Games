@@ -18,6 +18,9 @@ func _ready() -> void:
 		p.setup(1, ids[i], {})
 		p.position = Vector3((i - (ids.size() - 1) * 0.5) * gap, 0, 0)
 		p.target = p.position
+		if Game.view_eyes >= 0.0:
+			p.eyes_fixed = Game.view_eyes
+			p._tick_eyes(0.0)
 		var anim := p._anim
 		if anim.has_animation(Game.view_clip):
 			anim.play(Game.view_clip)

@@ -413,10 +413,12 @@ func _stand_for(side: int, hit: Vector3, clip: String) -> Vector3:
 ## Picks forehand or backhand for the coming ball and returns where to stand for it.
 ## Forehand unless the backhand spot is clearly closer.
 func _plan_receive(side: int, hit: Vector3) -> Vector3:
-	var fh := _stand_for(side, hit, "forehand")
-	var bh := _stand_for(side, hit, "backhand")
+	var fh_clip := _with_height(side, "forehand", hit.y)
+	var bh_clip := _with_height(side, "backhand", hit.y)
+	var fh := _stand_for(side, hit, fh_clip)
+	var bh := _stand_for(side, hit, bh_clip)
 	var back := players[side].dist_to(bh) + 0.6 < players[side].dist_to(fh)
-	swing_clip[side] = "backhand" if back else "forehand"
+	swing_clip[side] = bh_clip if back else fh_clip
 	stand[side] = bh if back else fh
 	swing_started[side] = false
 	return stand[side]
@@ -726,7 +728,23 @@ func _clip_for_ball(side: int) -> String:
 	var hit: Vector3 = pred.hit
 	var ball_x := (hit.x - players[side].position.x) * s
 	var mid := (players[side].contact_offset("forehand").x + players[side].contact_offset("backhand").x) * 0.5 * s
-	return "forehand" if ball_x >= mid else "backhand"
+	return _with_height(side, "forehand" if ball_x >= mid else "backhand", hit.y)
+
+
+## The plain, low or high version of a swing: whichever meets the ball nearest its
+## height. The plain one wins close calls, so the low and high ones are for balls that
+## are clearly down at the shoes or up over the shoulder.
+func _with_height(side: int, base: String, y: float) -> String:
+	var best := base
+	var gap := absf(players[side].contact_offset(base).y - y) - 0.12
+	for v: String in [base + "-low", base + "-high"]:
+		if not players[side].info.clips.has(v):
+			continue
+		var g := absf(players[side].contact_offset(v).y - y)
+		if g < gap:
+			best = v
+			gap = g
+	return best
 
 
 ## True while a swipe will count. The ring under the player is green for this long.
@@ -1167,5 +1185,6 @@ func _publish() -> void:
 			"server": scoring.server if scoring != null else 0, "rally": rally,
 			"toss_t": toss_t, "last_point": last_point, "pending": not pending.is_empty(), "swipe_id": swipe._id, "state_t": state_t, "charges": charges, "widen": widen,
 			"scale": get_viewport().scaling_3d_scale, "p1": Game.p1, "p2": Game.p2, "practice": practice,
+			"swings": swing_clip,
 		}
 		JavaScriptBridge.eval("window.TENNIS=" + JSON.stringify(info), true)

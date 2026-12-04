@@ -281,7 +281,7 @@ def build(cid, c):
     s = c["stocky"]
     drop = .078 * s
     # the concept sheets have thicker limbs than Mina; Barnaby's are already that thick
-    chunk_leg, chunk_arm = L(1.18, 1.0, s), L(1.1, 1.0, s)
+    chunk_leg, chunk_arm = L(1.3, 1.06, s), L(1.22, 1.04, s)
     tee = c["top"] == "tee"
 
     # jersey shell and neck

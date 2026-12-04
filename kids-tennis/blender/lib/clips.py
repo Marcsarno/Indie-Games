@@ -143,12 +143,13 @@ READY = dict(
     ftR=(0.07, 0, 0), ftL=(-0.07, 0, 0), frR=(8, 0), frL=(-8, 0),
 )
 
+# Standing, racket held up in front and ready, its head above the hands.
 IDLE = dict(
     root=(0, 0, 0), root_turn=(0,), drop=(0.0,),
     hips=(0, 0, 0), spine=(0, 3, 0), head=(0, 0, 0),
-    uaR=(0.4, 0.1, -0.9), faR=(0.2, 0.6, -0.75),
+    uaR=(0.3, 0.2, -0.93), faR=(-0.2, 0.85, 0.25),
     uaL=(-0.4, 0.05, -0.9), faL=(-0.3, 0.25, -0.92),
-    rk=(-0.1, 0.8, 0.55), rkn=(1, 0, 0.1),
+    rk=(-0.12, 0.3, 0.95), rkn=(0.95, -0.2, 0.1),
     ftR=(0.02, 0, 0), ftL=(-0.02, 0, 0), frR=(6, 0), frL=(-6, 0),
 )
 
@@ -276,6 +277,32 @@ BACKHAND = [
     (27, READY),
 ]
 
+def _height(keys, k):
+    """The same swing met lower (k < 0, knees bent, racket head down) or higher (k > 0,
+    on the toes, arm up). The first and last poses stay the ready pose."""
+    out = [keys[0]]
+    for f, pose in keys[1:-1]:
+        q = dict(pose)
+        if k < 0:
+            q["drop"] = (pose["drop"][0] + 0.09,)
+            q["spine"] = (pose["spine"][0], pose["spine"][1] + 10, pose["spine"][2])
+            q["hips"] = (pose["hips"][0], pose["hips"][1] + 5, pose["hips"][2])
+            q["ftR"] = (pose["ftR"][0] + 0.03, pose["ftR"][1], pose["ftR"][2])
+            q["ftL"] = (pose["ftL"][0] - 0.03, pose["ftL"][1], pose["ftL"][2])
+        else:
+            q["drop"] = (max(0.0, pose["drop"][0] - 0.05),)
+            q["root"] = (pose["root"][0], pose["root"][1], pose["root"][2] + 0.035)
+            q["spine"] = (pose["spine"][0], pose["spine"][1] - 8, pose["spine"][2])
+            q["frR"] = (pose["frR"][0], pose["frR"][1] + 14)
+            q["frL"] = (pose["frL"][0], pose["frL"][1] + 14)
+        for key, dz in (("uaR", 0.32), ("faR", 0.5), ("rk", 0.75)):
+            v = pose[key]
+            q[key] = (v[0], v[1], v[2] + dz * k)
+        out.append((f, q))
+    out.append(keys[-1])
+    return out
+
+
 SERVE_TOSS = [
     (0, IDLE),
     (5, P(IDLE, drop=0.05, hips=(20, 4, 0), spine=(15, 6, 0), head=(5, 0, 0),
@@ -349,6 +376,10 @@ CLIPS = {
     "run-loop": (12, _run, -1),
     "forehand": (27, _keyed(FOREHAND), 9),
     "backhand": (27, _keyed(BACKHAND), 9),
+    "forehand-low": (27, _keyed(_height(FOREHAND, -1)), 9),
+    "backhand-low": (27, _keyed(_height(BACKHAND, -1)), 9),
+    "forehand-high": (27, _keyed(_height(FOREHAND, 1)), 9),
+    "backhand-high": (27, _keyed(_height(BACKHAND, 1)), 9),
     "serve-toss": (15, _keyed(SERVE_TOSS), -1),
     "serve-hit": (22, _keyed(SERVE_HIT), 5),
     "win-loop": (30, _win, -1),
@@ -381,7 +412,7 @@ def bake(arm, g):
     Bi = B.inverted()
     arm.animation_data_create()
     table = {}
-    animated = [b for b in rig.BONE_NAMES if b not in rig.SPRING_BONES]
+    animated = [b for b in rig.BONE_NAMES if b not in rig.NOT_KEYED]
     for pb in arm.pose.bones:
         pb.rotation_mode = "QUATERNION"
     for name, (frames, fn, contact) in CLIPS.items():

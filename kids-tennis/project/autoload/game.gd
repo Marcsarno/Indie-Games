@@ -110,6 +110,8 @@ var view_t := -1.0
 var view_yaw := 0.0
 var view_pitch := 18.0
 var view_dist := 9.0
+## How open the eyes are in the viewer (1 open, 0 shut); below 0 they blink as in play.
+var view_eyes := -1.0
 
 
 func _ready() -> void:
@@ -203,6 +205,8 @@ func _ready() -> void:
 				view_pitch = float(kv[1])
 			"dist":
 				view_dist = float(kv[1])
+			"eyes":
+				view_eyes = float(kv[1])
 
 
 func diff() -> Dictionary:
