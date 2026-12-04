@@ -156,6 +156,11 @@ func set_mood(m: int) -> void:
 		_hold = false
 
 
+## Draws the character as a dark shape with a glowing edge (still to unlock).
+func set_silhouette(on: bool) -> void:
+	_mat.set_shader_parameter("silhouette", 1.0 if on else 0.0)
+
+
 func hit_flash() -> void:
 	_flash = 1.0
 

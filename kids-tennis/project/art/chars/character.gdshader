@@ -12,6 +12,8 @@ uniform float rim_strength = 0.30;
 uniform float wrap = 0.35;
 uniform float ao_strength = 1.0;
 uniform float flash = 0.0;
+// 1 draws a dark shape with a glowing edge: a character still to unlock.
+uniform float silhouette = 0.0;
 
 varying float v_ao;
 varying float v_gloss;
@@ -30,13 +32,14 @@ void fragment() {
 	vec3 col = base * mix(shade_tint, vec3(1.0), ao);
 	// Light from the sky above, bounce from the court below.
 	col *= mix(ground_tint, sky_tint, smoothstep(-0.9, 0.5, v_wn.y));
-	ALBEDO = col;
+	ALBEDO = mix(col, vec3(0.05, 0.07, 0.16), silhouette);
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 	METALLIC = 0.0;
 	float fres = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), 3.0);
 	float up = smoothstep(-0.3, 0.7, v_wn.y);
 	EMISSION = mix(base, rim_tint, 0.6) * fres * up * rim_strength * ao + vec3(flash);
+	EMISSION = mix(EMISSION, vec3(0.45, 0.62, 1.0) * pow(fres, 0.7) * 1.3, silhouette);
 }
 
 void light() {

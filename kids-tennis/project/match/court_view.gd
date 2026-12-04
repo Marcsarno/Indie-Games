@@ -7,12 +7,12 @@ extends Node3D
 
 const COURTS := {
 	"stadium": {
-		"name": "STADIUM", "surface": Color("3d5fa8"), "outer": Color("3a5aa0"),
+		"title": "Stadium", "surface": Color("3d5fa8"), "outer": Color("3a5aa0"),
 		"far": Color("e2673a"), "sky": Color("78c0f2"),
 		"board_at": Vector3(0, 2.55, -10.43), "board_size": 0.0115, "board_ink": Color("1f2f66"),
 	},
 	"beach": {
-		"name": "BEACH", "surface": Color("2f9fae"), "outer": Color("2b93a1"),
+		"title": "Beach", "surface": Color("2f9fae"), "outer": Color("2b93a1"),
 		"far": Color("f2d49b"), "sky": Color("86cdf5"),
 		"board_at": Vector3(0, 2.85, -10.40), "board_size": 0.0085, "board_ink": Color("c0392b"),
 	},

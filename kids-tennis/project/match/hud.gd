@@ -62,6 +62,9 @@ var _opt_paint: Paint
 var _play := false
 var _stick := Vector2.ZERO
 var _ladder := {}
+## On the title: {need: stars for a locked character (0 if unlocked), court: name,
+## court_need: stars for a locked court}.
+var _lock := {}
 var _home_btn := false
 
 
@@ -215,8 +218,9 @@ func flash(text: String, color := GOLD, hold := 0.35) -> void:
 
 ## The title screen with the character picker. `who` is a Game.CHARACTERS row;
 ## `ladder` is {rung, count, next (a short name), laps, stars}.
-func show_picker(who: Dictionary, ladder := {}) -> void:
+func show_picker(who: Dictionary, ladder := {}, lock := {}) -> void:
 	_picker = true
+	_lock = lock
 	_play = false
 	_home_btn = false
 	_ladder = ladder
@@ -231,6 +235,13 @@ func show_picker(who: Dictionary, ladder := {}) -> void:
 	_title.text = "KIDS TENNIS"
 	_foot.text = "TAP TO PLAY"
 	_sub.text = "No sound? Check the silent switch."
+	if int(lock.get("need", 0)) > 0:
+		_foot.text = "%d STARS TO UNLOCK" % int(lock.need)
+		_sub.text = "or beat %s in a match" % String(who.short).to_upper()
+	elif int(lock.get("court_need", 0)) > 0:
+		_foot.text = "%d STARS FOR THE %s" % [int(lock.court_need), String(lock.court).to_upper()]
+		_sub.text = "Tap the court button to change"
+	_foot.add_theme_font_size_override("font_size", 64 if _foot.text.length() <= 12 else 46)
 	_pick_name.text = String(who.name).to_upper()
 	_pick_name.add_theme_font_size_override("font_size", 56 if _pick_name.text.length() <= 13 else 46)
 	_hint.text = ""
@@ -260,6 +271,7 @@ func _end_picker() -> void:
 
 func show_overlay(title: String, foot: String, sub: String, star_count: int) -> void:
 	_end_picker()
+	_foot.add_theme_font_size_override("font_size", 64)
 	_play = false
 	_home_btn = true
 	_paint.queue_redraw()
@@ -298,6 +310,10 @@ func _draw_picker(c: Control) -> void:
 			p + Vector2(26 * dir, 0), p + Vector2(-16 * dir, -28), p + Vector2(-16 * dir, 28)]), CORAL)
 	_draw_corner(c, true)
 	_draw_ladder(c)
+	_draw_court_button(c)
+	var locked := int(_lock.get("need", 0)) > 0
+	if locked:
+		_lock_icon(c, Vector2(v.x * 0.5, v.y * 0.43), 1.6)
 	# four stats, five dots each
 	var font := ThemeDB.fallback_font
 	var keys := ["speed", "power", "control", "spin"]
@@ -308,7 +324,7 @@ func _draw_picker(c: Control) -> void:
 		for k in 5:
 			var p := Vector2(v.x * 0.5 - 6 + k * 42.0, y)
 			c.draw_circle(p, 16, NAVY)
-			c.draw_circle(p, 12, GOLD if k < int(_pick.get(keys[r], 0)) else Color(1, 1, 1, 0.3))
+			c.draw_circle(p, 12, GOLD if k < int(_pick.get(keys[r], 0)) and not locked else Color(1, 1, 1, 0.3))
 
 
 func _draw_hud(c: Control) -> void:
@@ -377,10 +393,13 @@ func stick_centre() -> Vector2:
 	return Vector2(136.0 if Game.stick_left else v.x - 136.0, v.y - WebPlatform.bottom - 142.0)
 
 
-## Which button a touch is on: "gear" (title), "pause" (in a match), "home" (results), or "".
+## Which button a touch is on: "gear" or "court" (title), "pause" (in a match),
+## "home" (results), or "".
 func button_hit(pos: Vector2) -> String:
 	if (_picker or _play) and pos.distance_to(_corner()) < 72.0:
 		return "gear" if _picker else "pause"
+	if _picker and _court_rect().grow(16).has_point(pos):
+		return "court"
 	if _home_btn and _home_rect().grow(18).has_point(pos):
 		return "home"
 	return ""
@@ -502,6 +521,46 @@ func _draw_corner(c: Control, gear: bool) -> void:
 	else:
 		c.draw_rect(Rect2(p.x - 15, p.y - 17, 11, 34), NAVY)
 		c.draw_rect(Rect2(p.x + 4, p.y - 17, 11, 34), NAVY)
+
+
+func _court_rect() -> Rect2:
+	var v := _size()
+	return Rect2(v.x * 0.5 - 170, v.y * 0.105 + 84.0 + 112.0, 340, 66)
+
+
+## The court button: the court's name between two little arrows; a padlock when locked.
+func _draw_court_button(c: Control) -> void:
+	if _lock.is_empty():
+		return
+	var r := _court_rect()
+	var locked := int(_lock.get("court_need", 0)) > 0
+	var fill := Color("2fb3a3") if String(_lock.court) == "Beach" else CORAL
+	if locked:
+		fill = fill.darkened(0.45)
+	c.draw_circle(r.position + Vector2(33, 33), 36, NAVY)
+	c.draw_circle(r.end - Vector2(33, 33), 36, NAVY)
+	c.draw_rect(Rect2(r.position.x + 33, r.position.y - 3, r.size.x - 66, r.size.y + 6), NAVY)
+	c.draw_circle(r.position + Vector2(33, 33), 30, fill)
+	c.draw_circle(r.end - Vector2(33, 33), 30, fill)
+	c.draw_rect(Rect2(r.position.x + 33, r.position.y + 3, r.size.x - 66, r.size.y - 6), fill)
+	for i in 2:
+		var dir := -1.0 if i == 0 else 1.0
+		var p := Vector2(r.position.x + 34 if i == 0 else r.end.x - 34, r.position.y + 33)
+		c.draw_colored_polygon(PackedVector2Array([p + Vector2(13 * dir, 0), p + Vector2(-9 * dir, -15), p + Vector2(-9 * dir, 15)]), Color.WHITE)
+	var label := String(_lock.court).to_upper()
+	var shift := 22.0 if locked else 0.0
+	_txt(c, Rect2(r.position.x + 60 - shift, r.position.y + 4, r.size.x - 120, r.size.y - 8), label, 36, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 8)
+	if locked:
+		_lock_icon(c, Vector2(r.end.x - 82, r.position.y + 35), 0.62)
+
+
+func _lock_icon(c: Control, at: Vector2, k: float) -> void:
+	c.draw_arc(at + Vector2(0, -14) * k, 20 * k, PI, TAU, 20, NAVY, 14 * k, true)
+	c.draw_arc(at + Vector2(0, -14) * k, 20 * k, PI, TAU, 20, Color.WHITE, 7 * k, true)
+	var body := Rect2(at + Vector2(-30, -10) * k, Vector2(60, 46) * k)
+	c.draw_rect(body.grow(5 * k), NAVY)
+	c.draw_rect(body, GOLD)
+	c.draw_circle(at + Vector2(0, 10) * k, 7 * k, NAVY)
 
 
 ## Under the title: one dot per ladder match (won, next, still to come) and who is next.

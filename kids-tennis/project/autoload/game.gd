@@ -8,6 +8,9 @@ const DIFFICULTY := [
 		"early": 0.45, "late": 0.22, "qscale": 1.15},
 	{"name": "Hard", "react": 0.10, "speed": 1.05, "aim_err": 0.4, "hard": 0.55, "perfect": 0.45, "pace": 1.0, "fumble": 0.03,
 		"early": 0.35, "late": 0.18, "qscale": 1.0},
+	# Past Hard, for a second and third time up the ladder.
+	{"name": "Super", "react": 0.06, "speed": 1.12, "aim_err": 0.25, "hard": 0.70, "perfect": 0.60, "pace": 0.94, "fumble": 0.015,
+		"early": 0.32, "late": 0.16, "qscale": 0.95},
 ]
 
 ## In picker order. Four stats from 1 to 5, twelve points each (docs/PHASE1.md).
@@ -40,19 +43,29 @@ const LADDER_STEP := 0.2
 const LOSS_EASE := 0.1
 ## A finished ladder starts again this much harder.
 const LAP_STEP := 0.3
+## Playable from the start (docs/PHASE2.md: the first four characters).
+const STARTERS := ["mina", "penny", "barnaby", "zip"]
+## The others unlock when the player beats them, or at this many stars in total.
+const UNLOCK_STARS := {"kiki": 5, "wobble": 10, "pogo": 15, "gus": 20, "luna": 25, "dash": 30}
+## Courts after the first unlock at this many stars.
+const COURT_STARS := {"beach": 8}
 const MOVE_MODES := ["auto", "tap", "stick"]
 const SAVE_KEY := "kids-tennis-v1"
 
-## 0 = Easy, 1 = Medium, 2 = Hard; anything between blends two rows. `base_level` is
+## 0 = Easy, 1 = Medium, 2 = Hard, 3 = Super; anything between blends two rows. `base_level` is
 ## where the ladder starts (`?diff=`), `level` is the match being played.
 var base_level := 0.0
 var level := 0.0
 var _diff := {}
-## Saved progress and settings.
+## Saved progress and settings. rung, laps and losses belong to the character being
+## played (`p1`); `progress` keeps every character's own.
 var rung := 0
 var laps := 0
 var losses := 0
+var progress := {}
 var stars := 0
+var unlocked: Array = STARTERS.duplicate()
+var courts_unlocked: Array = ["stadium"]
 ## How the near player moves: "auto" runs by itself, "tap" runs to a tapped spot,
 ## "stick" follows an on-screen joystick.
 var move_mode := "auto"
@@ -65,7 +78,10 @@ var _can_save := true
 var force_fumble := false
 ## Test only (`?fault=1`): every first serve goes long; 2: every serve does.
 var force_fault := 0
+## How much the child's shots are helped in: 1 lands everything, 0 is none. It eases
+## off as the matches get harder, unless the page address sets it (`?assist=`).
 var assist := 0.7
+var assist_auto := true
 var points_to_win := 3
 var cam_tilt_deg := 60.0
 var cam_fov := 48.0
@@ -109,7 +125,7 @@ func _ready() -> void:
 			continue
 		match kv[0]:
 			"diff":
-				base_level = clampf(float(kv[1]), 0.0, 2.0)
+				base_level = clampf(float(kv[1]), 0.0, float(DIFFICULTY.size() - 1))
 				set_level(base_level)
 			"move":
 				if MOVE_MODES.has(kv[1]):
@@ -119,12 +135,21 @@ func _ready() -> void:
 			"rung":
 				rung = clampi(int(kv[1]), 0, 8)
 				_can_save = false
+			"laps":
+				laps = clampi(int(kv[1]), 0, 9)
+				_can_save = false
 			"fumble":
 				force_fumble = kv[1] == "1"
 			"fault":
 				force_fault = int(kv[1])
 			"assist":
 				assist = clampf(float(kv[1]), 0.0, 1.0)
+				assist_auto = false
+			"unlock":
+				# Test only: everything unlocked.
+				unlocked = CHARACTERS.keys()
+				courts_unlocked = CourtView.COURTS.keys()
+				_can_save = false
 			"points":
 				points_to_win = clampi(int(kv[1]), 1, 9)
 			"cam":
@@ -182,6 +207,9 @@ func set_level(l: float) -> void:
 			_diff[key] = "L%.1f" % level
 		else:
 			_diff[key] = lerpf(float(a[key]), float(b[key]), k)
+	if assist_auto:
+		# 0.76 on Easy, 0.5 on Hard (shots are no longer pulled into the court), 0.37 on Super.
+		assist = clampf(0.76 - 0.13 * level, 0.3, 0.8)
 
 
 ## The nine opponents for the current character.
@@ -195,14 +223,20 @@ func next_opponent() -> String:
 
 
 func match_level() -> float:
-	return clampf(base_level + laps * LAP_STEP + rung * LADDER_STEP - mini(losses, 3) * LOSS_EASE, 0.0, 2.0)
+	return clampf(base_level + laps * LAP_STEP + rung * LADDER_STEP - mini(losses, 3) * LOSS_EASE,
+		0.0, float(DIFFICULTY.size() - 1))
 
 
-## Books a finished match. Returns true when that win finished the ladder.
-func record_result(won: bool, earned: int) -> bool:
+## Books a finished match. Returns {champion: the win finished the ladder,
+## new: characters and courts unlocked by it}.
+func record_result(won: bool, earned: int) -> Dictionary:
 	stars += earned
 	var champion := false
+	var fresh: Array = []
 	if won:
+		if not unlocked.has(p2):
+			unlocked.append(p2)
+			fresh.append(p2)
 		losses = 0
 		rung += 1
 		if rung >= ladder().size():
@@ -211,8 +245,44 @@ func record_result(won: bool, earned: int) -> bool:
 			champion = true
 	else:
 		losses += 1
+	fresh.append_array(_unlock_by_stars())
 	save()
-	return champion
+	return {"champion": champion, "new": fresh}
+
+
+func _unlock_by_stars() -> Array:
+	var fresh: Array = []
+	for id: String in UNLOCK_STARS:
+		if stars >= int(UNLOCK_STARS[id]) and not unlocked.has(id):
+			unlocked.append(id)
+			fresh.append(id)
+	for id: String in COURT_STARS:
+		if stars >= int(COURT_STARS[id]) and not courts_unlocked.has(id):
+			courts_unlocked.append(id)
+			fresh.append(id)
+	return fresh
+
+
+func is_unlocked(id: String) -> bool:
+	return unlocked.has(id) if CHARACTERS.has(id) else courts_unlocked.has(id)
+
+
+## Stars needed for a character or a court that is still locked (0 when unlocked).
+func stars_needed(id: String) -> int:
+	if is_unlocked(id):
+		return 0
+	return int(UNLOCK_STARS.get(id, COURT_STARS.get(id, 0)))
+
+
+## Switches the near player's character, keeping each character's ladder apart.
+func pick(id: String) -> void:
+	progress[p1] = {"rung": rung, "laps": laps, "losses": losses}
+	p1 = id
+	var pr: Dictionary = progress.get(id, {})
+	rung = clampi(int(pr.get("rung", 0)), 0, 8)
+	laps = maxi(0, int(pr.get("laps", 0)))
+	losses = maxi(0, int(pr.get("losses", 0)))
+	save()
 
 
 func reset_ladder() -> void:
@@ -229,8 +299,10 @@ func apply_sound() -> void:
 func save() -> void:
 	if not _can_save:
 		return
+	progress[p1] = {"rung": rung, "laps": laps, "losses": losses}
 	var text := JSON.stringify({"rung": rung, "laps": laps, "losses": losses, "stars": stars,
-		"move": move_mode, "stick_left": stick_left, "sound": sound, "seen": seen_options, "p1": p1})
+		"move": move_mode, "stick_left": stick_left, "sound": sound, "seen": seen_options, "p1": p1,
+		"progress": progress, "unlocked": unlocked, "courts": courts_unlocked, "court": court})
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval("try{localStorage.setItem('%s',%s)}catch(e){}" % [SAVE_KEY, JSON.stringify(text)], true)
 	else:
@@ -261,6 +333,20 @@ func _load() -> void:
 	seen_options = bool(d.get("seen", false))
 	if CHARACTERS.has(d.get("p1", "")):
 		p1 = d.p1
+	if d.get("progress") is Dictionary:
+		progress = d.progress
+	for id: Variant in d.get("unlocked", []):
+		if CHARACTERS.has(id) and not unlocked.has(id):
+			unlocked.append(id)
+	for id: Variant in d.get("courts", []):
+		if CourtView.COURTS.has(id) and not courts_unlocked.has(id):
+			courts_unlocked.append(id)
+	# Stars earned before unlocks existed count too.
+	_unlock_by_stars()
+	if not unlocked.has(p1):
+		unlocked.append(p1)
+	if courts_unlocked.has(d.get("court", "")):
+		court = d.court
 	apply_sound()
 
 

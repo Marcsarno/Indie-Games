@@ -154,7 +154,7 @@ func _test_ladder() -> void:
 	ok(g.ladder().size() == 9 and not g.ladder().has("mina"), "the ladder is the nine other characters")
 	var first: String = g.next_opponent()
 	var l0: float = g.match_level()
-	ok(not g.record_result(true, 3) and g.rung == 1, "a win moves one step up")
+	ok(not g.record_result(true, 3).champion and g.rung == 1, "a win moves one step up")
 	ok(g.next_opponent() != first and g.match_level() > l0, "the next match is a new opponent and harder")
 	var l1: float = g.match_level()
 	g.record_result(false, 1)
@@ -163,15 +163,42 @@ func _test_ladder() -> void:
 	ok(g.losses == 0 and g.rung == 2, "a win clears the easing")
 	var champion := false
 	for i in 7:
-		champion = g.record_result(true, 3)
+		champion = g.record_result(true, 3).champion
 	ok(champion and g.rung == 0 and g.laps == 1, "nine wins finish the ladder and start a harder one")
 	ok(g.match_level() > l0, "the second ladder starts harder than the first")
 	g.set_level(0.5)
 	var d: Dictionary = g.diff()
 	ok(absf(float(d.fumble) - 0.16) < 0.001 and absf(float(d.pace) - 1.15) < 0.001, "a level between two rows blends them")
 	g.set_level(5.0)
-	ok(float(g.diff().fumble) == 0.03, "the level stops at the hardest row")
+	ok(float(g.diff().fumble) == 0.015, "the level stops at the hardest row")
+	g.set_level(0.0)
+	var easy_assist: float = g.assist
+	g.set_level(2.0)
+	ok(easy_assist >= 0.75 and g.assist <= 0.5, "help eases off on harder levels")
 	g.free()
+
+	# Unlocks: the first four to start with, a beaten opponent and star totals add more,
+	# and every character keeps its own place on the ladder.
+	var u: Node = load("res://autoload/game.gd").new()
+	u._can_save = false
+	u.p1 = "mina"
+	ok(u.is_unlocked("zip") and not u.is_unlocked("kiki") and not u.is_unlocked("beach"), "four characters and the Stadium to start")
+	u.p2 = "kiki"
+	var r: Dictionary = u.record_result(true, 3)
+	ok(u.is_unlocked("kiki") and r.new.has("kiki"), "beating a character unlocks them")
+	u.p2 = "barnaby"
+	u.stars = 5
+	r = u.record_result(true, 3)
+	ok(u.is_unlocked("beach") and r.new.has("beach") and u.is_unlocked("wobble") == false, "eight stars unlock the Beach")
+	ok(u.stars_needed("wobble") == 10 and u.stars_needed("zip") == 0, "a locked character shows its star count")
+	u.pick("zip")
+	ok(u.rung == 0, "a new character starts its own ladder")
+	u.rung = 4
+	u.pick("mina")
+	ok(u.rung == 2, "the first character's place is kept")
+	u.pick("zip")
+	ok(u.rung == 4, "and the second's")
+	u.free()
 
 
 func _test_quality() -> void:

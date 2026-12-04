@@ -37,6 +37,9 @@ var last_hitter := -1
 var pred := {}
 var rally := 0
 var serving := false
+## The character shown on the title, which may still be locked (Game.p1 is the last
+## unlocked one chosen).
+var browse := ""
 ## The first serve of this point was a fault; this is the second.
 var second_serve := false
 var serve_box := Vector4.ZERO
@@ -166,6 +169,7 @@ func _show_picker() -> void:
 	tap_mark.visible = false
 	_drop_stick()
 	hud.set_play(false)
+	browse = Game.p1
 	_set_showcase(Game.p1)
 
 
@@ -180,7 +184,9 @@ func _set_showcase(look: String) -> void:
 	showcase.setup(1, look, {}, s, false)
 	showcase.position = Vector3(0, 0.04 * view_h - 0.9 * s, -dist)
 	showcase.rotation.y = -0.3
-	hud.show_picker(Game.CHARACTERS[look], _ladder_info())
+	showcase.set_silhouette(not Game.is_unlocked(look))
+	hud.show_picker(Game.CHARACTERS[look], _ladder_info(), {"need": Game.stars_needed(look),
+		"court": CourtView.COURTS[Game.court].title, "court_need": Game.stars_needed(Game.court)})
 
 
 func _ladder_info() -> Dictionary:
@@ -445,12 +451,24 @@ func _on_touched(pos: Vector2, index: int) -> void:
 		var step := hud.picker_hit(pos)
 		if step != 0:
 			var ids := Game.CHARACTERS.keys()
-			Game.p1 = ids[posmod(ids.find(Game.p1) + step, ids.size())]
-			Game.save()
+			browse = ids[posmod(ids.find(browse) + step, ids.size())]
+			if Game.is_unlocked(browse):
+				Game.pick(browse)
 			Sfx.play("bounce")
-			_set_showcase(Game.p1)
+			_set_showcase(browse)
 		elif btn == "gear":
 			_open_options(false)
+		elif btn == "court":
+			var cs := CourtView.COURTS.keys()
+			Game.court = cs[(cs.find(Game.court) + 1) % cs.size()]
+			if Game.is_unlocked(Game.court):
+				Game.save()
+			Sfx.play("bounce")
+			_build_court()
+			_set_showcase(browse)
+		elif not Game.is_unlocked(browse) or not Game.is_unlocked(Game.court):
+			Sfx.play("net")
+			hud.flash("LOCKED", Hud.GOLD, 0.6)
 		elif not Game.seen_options:
 			# First visit: choose how to move before the first match.
 			start_after_menu = true
@@ -872,12 +890,20 @@ func _tick_point_end(dt: float) -> void:
 			stand_mark.visible = false
 			if Game.p2_fixed:
 				hud.show_overlay("YOU WIN!" if won else "NICE TRY!", "PLAY AGAIN", "", stars)
-			elif Game.record_result(won, stars):
-				hud.show_overlay("CHAMPION!", "PLAY AGAIN", "You beat all nine!", stars)
-			elif won:
-				hud.show_overlay("YOU WIN!", "NEXT: " + String(Game.CHARACTERS[Game.next_opponent()].short).to_upper(), "", stars)
 			else:
-				hud.show_overlay("NICE TRY!", "TRY AGAIN", "", stars)
+				var res := Game.record_result(won, stars)
+				var news := ""
+				for id: String in res.new:
+					var nm: String = Game.CHARACTERS[id].short if Game.CHARACTERS.has(id) else "the " + String(CourtView.COURTS[id].title)
+					news += (", " if news != "" else "New: ") + nm
+				if news != "":
+					news += "!"
+				if res.champion:
+					hud.show_overlay("CHAMPION!", "PLAY AGAIN", news if news != "" else "You beat all nine!", stars)
+				elif won:
+					hud.show_overlay("YOU WIN!", "NEXT: " + String(Game.CHARACTERS[Game.next_opponent()].short).to_upper(), news, stars)
+				else:
+					hud.show_overlay("NICE TRY!", "TRY AGAIN", news, stars)
 
 
 func _process(dt: float) -> void:
