@@ -143,9 +143,72 @@ Proposed, in ladder order (gentlest first), matched to the characters' plan role
 
 The last one ends the ladder by asking for the one shot she has never needed: the lob.
 
-**Her own special**: the charged shot (hold, then swipe) becomes the character's own
-signature when she plays as them. Arianna's is a "Star Shot" (sparkle trail, extra pace).
-Unlocking a character then also means a new special to try.
+**Her own special** is the super shot (section 4b): each character's super has its own
+colour, trail and name; Arianna's is the "Star Shot". Unlocking a character then also
+means a new super to see.
+
+**The opponents use theirs the same way**: a signature move mostly comes after the CPU
+has hit three balls in a point, so she learns that long points are when the big shots
+happen, on both sides of the net.
+
+## 4b. The super shot (the user's idea)
+
+The user's words: "Once you hit the 3rd volley, if you haven't scored yet, it charges a
+meter for a super shot, which a button prompt will appear that you have to tap for
+forgiving timing, and it will be a cinematic, slow motion shot, that will add an extra 50%
+chance of scoring the point. You'll have to add a fun, epic animation."
+
+**It replaces the special gauge there is now** (it fills on good hits over several points,
+stores two charges, and is spent by holding a finger down before a swipe, which a child
+seldom discovers). One special, earned in a way she can see, is simpler.
+
+How it plays:
+
+1. **Charging**: the meter at the bottom centre fills one third with each of her hits in
+   a point. Her third hit, with the point still going, fills it: the meter flashes and
+   says "SUPER!".
+2. **The button**: on the next ball coming to her, a big round SUPER button pulses at the
+   bottom centre, under her thumb, with a ring around it that runs down while the ball
+   comes. Any tap on it before the ball reaches her counts: that is the forgiving timing.
+   A swipe instead plays a normal shot and the meter stays full for the next ball.
+3. **She cannot fluff it**: the tap runs her to the ball (even a wide one), swings at
+   the perfect moment, and aims at the open side of the court, away from the opponent.
+4. **The odds**: the CPU's chance of missing that ball goes up by 50 points: on Easy
+   from about 15% to 65%, on Hard from about 5% to 55%. If the CPU does get it back,
+   the point goes on ("What a save!"), and her meter starts again.
+5. **A full meter stays full** until she uses it, even into the next point, so a long
+   point is never wasted. It cannot be used on a serve.
+
+The cinematic, about 2 seconds of game time:
+
+| time | what she sees |
+|---|---|
+| tap | a "SUPER!" burst on the button, the screen edges darken, speed lines |
+| 0.0 to 0.4 s | time slows to about a fifth; the camera swings from behind her to a low view beside her, close |
+| 0.4 to 1.2 s | her super animation: crouch, a big jump with a spin, the racket glowing and leaving a light trail, sparkles gathering on the ball |
+| contact | a white flash, a shock ring in the air, a big sound and the crowd roaring |
+| 1.2 to 2.0 s | the camera rushes back behind her and follows the ball, now a comet in her colour; time speeds back up before the ball crosses the net |
+| after | if the CPU misses: the opponent spins round dizzy and sits down, "SUPER WINNER!"; if not: "What a save!" |
+
+What has to be made for it:
+
+- **The super animation**: one new clip, the jump-spin smash, made once in Blender and
+  put on all ten rigs by `blender/build_all.py` (the rigs share their bones), so every
+  character has it; Arianna's is checked first and most closely against her source renders.
+- **A dizzy reaction clip** for the opponent who misses a super (also for all ten).
+- **In the game**: a camera path for the cinematic (as the intro fly-in has one), slow
+  motion through `Engine.time_scale` (the ball already follows it, as `?speed=` shows), a
+  light trail on the racket and the ball, sparkle and shock-ring effects kept small for the
+  iPhone, the darkened edges and speed lines on the HUD, a rising whoosh, a hit sound and
+  a music sting.
+- **The SUPER button**, which must not also count as a tap for a drop shot (the swipe
+  detector already lets a button take a touch).
+
+How it changes the balance, checked in the simulation before tuning anything else: points
+that reach her third hit become much easier to win, so a long point turns into her
+chance. That suits the CPU that returns her first ball (section 1b): early, points last;
+from the third hit on she has a way to finish them. The simulation gets the super shot
+(and the opponents' signature moves) so the win rates in section 6 include it.
 
 ## 5. Progression: why play the next match
 
@@ -187,7 +250,8 @@ and the numbers are set from it, not by feel:
 - **From match 4**: no tips, unless she misses three balls in a row; then one comes back,
   once.
 - New things get one card when they first matter: the first match where she must swipe to
-  run, and each opponent's signature move on the VS card.
+  run, the first time the super meter fills ("TAP SUPER!" with the finger), and each
+  opponent's signature move on the VS card.
 
 ## 8. Phone only, fingers only
 
@@ -225,9 +289,11 @@ and a check of the live build stamp.
    narrower perfect window and its reward, the new difficulty curve.
 3. Swipe sideways to run (with its tests and simulation model).
 4. Tips that shrink; rally counter; stars for rallies.
-5. Signature moves: the shots and banners first, then the nine wind-up animations.
-6. Ladder path, cups, the Champion Tour.
-7. App icon and full screen, auto-pause, loading screen.
+5. The super shot: meter, button and the CPU's odds first (simulation), then the
+   cinematic: camera, slow motion, effects, sounds, then the jump-spin and dizzy clips.
+6. Signature moves: the shots and banners first, then the nine wind-up animations.
+7. Ladder path, cups, the Champion Tour.
+8. App icon and full screen, auto-pause, loading screen.
 
 ## 11. Answered
 
