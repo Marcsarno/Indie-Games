@@ -123,8 +123,12 @@ var cam_crop := 1.0
 var cam_pan := 0.4
 ## Test only (`?camat=x,y,z,lx,ly,lz`): a fixed camera at x,y,z looking at lx,ly,lz.
 var cam_at := PackedFloat32Array()
-## Characters are drawn larger than life so small children can read them.
-var char_scale := 1.45
+## Characters are drawn larger than life so small children can read them: 1.7 at first,
+## 1.45 in the third round ("slightly smaller"), 1.15 after the phase 3 playtest ("make the
+## court bigger, characters are too big for the court"). The court fills the phone's width
+## already, so a bigger court means smaller players on it; distances in play are court
+## metres and do not change with this.
+var char_scale := 1.15
 var court_variant := "stylised"
 ## Which court is played on: "stadium" or "beach" (match/court_view.gd).
 var court := "stadium"

@@ -328,7 +328,7 @@ Side 0 is the player at z > 0, hitting towards -z. Side 1 is the CPU. Y is up.
   reach distance, so the game is as forgiving as before.
 - **Serve**: the ball is held in the free hand, tossed to where the serve swing meets it,
   and hit 0.1 s after the swipe so the racket is seen to arrive.
-- **Characters are drawn 1.45x life size** (1.7 until the third round) (`Game.char_scale`) and the ball is drawn at 0.2 m
+- **Characters are drawn 1.15x life size** (1.7 until the third round, then 1.45 until the phase 3 playtest) (`Game.char_scale`) and the ball is drawn at 0.2 m
   while it is simulated at 0.09 m. The concept art has the same oversized look, and at true
   size the players were about 50 px tall on a phone.
 - **Camera**: tilt 45 degrees (`Game.cam_tilt_deg`), not the plan's 60: the user first kept
@@ -563,6 +563,15 @@ animation of climbing the ladder to the next opponent."
   new fist pump (`cheer`), a lost point alternates `lose` (now shaking the head and
   scuffing a foot) with a new shrug (`shrug`); the match winner always does the big jump.
   `docs/shots/animation_pass.png` is the before and after.
+
+- **Bigger court** ("make the court bigger, characters are too big for the court"): the
+  court already fills the phone's width, so the court got bigger relative to the players
+  by drawing them smaller, `Game.char_scale` 1.15 (was 1.45; `?cscale=` to compare). Play
+  is in court metres and doesn't change: reach, run speed and ball flight are the same,
+  and the balance simulation doesn't use the size. A wide ball's standing spot moves about
+  0.2 m further out (the arm is shorter), a few hundredths of a second at her speed.
+  The camera, which fits the far player's head, comes in a little. Before and after:
+  `docs/shots/bigger_court.png`.
 
 Balance now (tests/balance.gd, 240 matches a cell; the ladder is 0.2 a match, so match
 n is level 0.2(n-1)): the child wins
