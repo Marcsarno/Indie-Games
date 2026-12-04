@@ -3,6 +3,8 @@ extends SceneTree
 ## level and for the child at several assist levels; then whole matches against the
 ## CPU at each step of the ladder, for three kinds of child (see `_matches`).
 ## Run: godot --headless --path project -s tests/balance.gd
+## Quick look while tuning (typical child, the odd ladder rungs, 120 matches, no serves):
+##   godot --headless --path project -s tests/balance.gd -- quick [dash=2.0] [spread=0.3,0.8]
 
 const N := 4000
 
@@ -14,6 +16,22 @@ func _init() -> void:
 	var stats := {"power": 3, "control": 3, "spin": 3}
 	var game: Node = load("res://autoload/game.gd").new()
 	game._can_save = false
+	for a in OS.get_cmdline_user_args():
+		if a == "quick":
+			quick = true
+		elif a.begins_with("dash="):
+			dash = float(a.substr(5))
+		elif a.begins_with("spread="):
+			var p := a.substr(7).split(",")
+			spread_lo = float(p[0])
+			spread_hi = float(p[1])
+		elif a.begins_with("wide="):
+			wide = float(a.substr(5))
+	if quick:
+		_matches(game, c, rng)
+		game.free()
+		quit()
+		return
 	print("CPU serves (first-serve faults, double faults):")
 	for lvl in [0.0, 1.0, 2.0, 3.0]:
 		if lvl > float(game.DIFFICULTY.size() - 1):
@@ -73,13 +91,17 @@ func _faults(c: CourtSpec, rng: RandomNumberGenerator, stats: Dictionary, side: 
 #    cannot run to (its reaction time, then its speed) within reach.
 #  - swiping to run (from match 3, level 0.5 here): the CPU's friendly shots spread
 #    across the court (match.gd `_spread`); a ball whose standing spot is more than
-#    WIDE to her side needs a sideways swipe, which she makes on `run_p` of them,
-#    `run_t` seconds after the CPU's hit; then she sprints at DASH times her speed.
+#    `wide` to her side needs a sideways swipe, which she makes on `run_p` of them,
+#    `run_t` seconds after the CPU's hit; then she sprints at `dash` times her speed.
 # Charged shots and drop shots are left out, so a real child does a little better.
 
-## Copied from match.gd (a -s script cannot load it).
-const WIDE := 1.4
-const DASH := 1.6
+## Copied from match.gd (a -s script cannot load it); `quick` can override them.
+var wide := 1.4
+var dash := 1.6
+## match.gd `_spread` in AUTO: the share of the court's width friendly shots use.
+var spread_lo := 0.45
+var spread_hi := 0.85
+var quick := false
 
 const KIDS := [
 	{"name": "steady", "late": 0.04, "sd": 0.14, "run_p": 0.95, "run_t": 0.35},
@@ -95,11 +117,18 @@ func _matches(game: Node, c: CourtSpec, rng: RandomNumberGenerator) -> void:
 	print("\nMatches to %d against the CPU, moving by AUTO (%d per cell):" % [game.points_to_win, MATCHES])
 	print("  child wins the match % (points won %, shots a point) at each level")
 	var levels := [0.0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5]
+	var n_matches := MATCHES
+	var kids := KIDS
+	if quick:
+		levels = [0.0, 0.5, 1.0, 1.5, 2.0]
+		n_matches = 120
+		kids = [KIDS[1]]
+		print("quick: dash %.2f, spread %.2f-%.2f, wide %.2f" % [dash, spread_lo, spread_hi, wide])
 	var head := "  %-8s" % ""
 	for l in levels:
 		head += "  L%.1f          " % l
 	print(head)
-	for kid: Dictionary in KIDS:
+	for kid: Dictionary in kids:
 		var line := "  %-8s" % kid.name
 		var line2 := "  %-8s" % ""
 		for l: float in levels:
@@ -110,7 +139,7 @@ func _matches(game: Node, c: CourtSpec, rng: RandomNumberGenerator) -> void:
 			var rallies := 0
 			var tot := {"kid_hits": 0, "kid_perfect": 0, "faced_first": 0, "beat_first": 0, "supers": 0, "super_won": 0,
 				"wides": 0, "wide_lost": 0}
-			for m in MATCHES:
+			for m in n_matches:
 				var r := _match(game, c, rng, kid, kid_stats, cpu_stats, m % 2)
 				won += 1 if r.won else 0
 				pts += r.points
@@ -118,11 +147,11 @@ func _matches(game: Node, c: CourtSpec, rng: RandomNumberGenerator) -> void:
 				rallies += r.rallies
 				for k: String in tot:
 					tot[k] += r.st[k]
-			line += "  %3.0f%% (%2.0f%%, %3.1f)" % [100.0 * won / MATCHES, 100.0 * pts.x / (pts.x + pts.y),
+			line += "  %3.0f%% (%2.0f%%, %3.1f)" % [100.0 * won / n_matches, 100.0 * pts.x / (pts.x + pts.y),
 				float(shots) / maxf(1.0, rallies)]
 			line2 += "  P%2.0f 1st%2.0f S%.1f/%2.0f%% W%.1f/%2.0f%%" % [100.0 * tot.kid_perfect / maxf(1, tot.kid_hits),
-				100.0 * tot.beat_first / maxf(1, tot.faced_first), float(tot.supers) / MATCHES,
-				100.0 * tot.super_won / maxf(1, tot.supers), float(tot.wides) / MATCHES,
+				100.0 * tot.beat_first / maxf(1, tot.faced_first), float(tot.supers) / n_matches,
+				100.0 * tot.super_won / maxf(1, tot.supers), float(tot.wides) / n_matches,
 				100.0 * tot.wide_lost / maxf(1, tot.wides)]
 		print(line)
 		print(line2)
@@ -175,7 +204,7 @@ func _reaches(pos: Vector3, pred: Dictionary, speed: float, react: float, reach:
 func _wide(pos: Vector3, pred: Dictionary) -> bool:
 	var hx: float = pred.hit.x
 	var sx := hx - 0.75 if absf(hx - 0.75 - pos.x) < absf(hx + 0.75 - pos.x) else hx + 0.75
-	return absf(sx - pos.x) > WIDE
+	return absf(sx - pos.x) > wide
 
 
 ## Plays one point; returns the winner (0 the child, 1 the CPU).
@@ -235,7 +264,7 @@ func _point(game: Node, c: CourtSpec, rng: RandomNumberGenerator, d: Dictionary,
 				st.wides += 1
 				var t_run := maxf(0.2, rng.randfn(float(kid.run_t), 0.1))
 				if rng.randf() > float(kid.run_p) \
-						or not _reaches(pos[0], pred, speed[0] * DASH, t_run, game.REACH_HUMAN):
+						or not _reaches(pos[0], pred, speed[0] * dash, t_run, game.REACH_HUMAN):
 					st.wide_lost += 1
 					return 1
 			elif not use_super and not _reaches(pos[0], pred, speed[0], 0.0, game.REACH_HUMAN):
@@ -277,7 +306,7 @@ func _point(game: Node, c: CourtSpec, rng: RandomNumberGenerator, d: Dictionary,
 				return 0
 			if not _reaches(pos[1], pred, speed[1], float(d.react), game.REACH_CPU):
 				return 0
-			intent = _cpu_intent(c, rng, d, pos[0], lerpf(0.45, 0.85, clampf(float(game.level) * 0.5, 0.0, 1.0)))
+			intent = _cpu_intent(c, rng, d, pos[0], lerpf(spread_lo, spread_hi, clampf(float(game.level) * 0.5, 0.0, 1.0)))
 			var x := rng.randf()
 			q = HitResolver.Q_PERFECT if x < float(d.perfect) else (HitResolver.Q_GOOD if x < 0.75 else HitResolver.Q_OK)
 			pred = _fly(c, pred.hit, HitResolver.resolve(intent, q, cpu_stats, c, 1, rng, 0.0, d.aim_err, d.pace))
