@@ -497,6 +497,19 @@ The plan is `docs/PHASE3.md`; the user said "go ahead, start building". Done so 
   The test browser is too slow for a bot to swipe in time (one swipe takes about 900 ms
   there), so the browser checks of the run use `?speed=0.4`.
 
+Balance with swipe-to-run (tests/balance.gd, 240 matches a cell; the ladder's levels are
+0.22 a match, read between the table's columns): the child wins
+
+| child | 1 | 3 | 5 | 7 | 9 |
+|---|---|---|---|---|---|
+| steady | 100% | 100% | 100% | 100% | 98% |
+| typical | 97% | 83% | 64% | 41% | 21% |
+| wild | 36% | 25% | 9% | 4% | 2% |
+
+The typical child loses about 1 wide ball in 25 (no swipe, then too slow at a jog), the
+wild one about 1 in 10. `docs/shots/swipe_run_arrow.png` shows the arrow (with the SUPER
+button, its finger tip and the swipe finger at once, the busiest the screen gets).
+
 Balance after the super shot (tests/balance.gd, 240 matches a cell, before swipe-to-run): the
 child wins match 1 / 3 / 5 / 7 / 9 (levels 0, 0.5, 1.0, 1.5, 2.0):
 
