@@ -223,6 +223,35 @@ def _sprint(t):
     return _stride(t, 10 / FPS, stride=0.25, lift=0.24, lean=34, pump=0.9, bounce=0.06, drop=0.08, sway=0.03)
 
 
+def _shuffle(t):
+    """Side steps to the right, facing the net, low and ready: the right foot steps out,
+    the left one closes in after it, with a little bounce. The game plays it backwards
+    for steps to the left. The feet are planted on the ground while the body moves past
+    them (the game moves the character `L` per cycle)."""
+    period = 9 / FPS
+    k = (t / period) % 1.0
+    L = 0.26
+
+    def ease(a):
+        return a * a * (3.0 - 2.0 * a)
+
+    if k < 0.5:
+        a = k / 0.5
+        r, l = 0.07 + L * ease(a), -0.07
+        lr, ll = 0.075 * math.sin(math.pi * a), 0.0
+    else:
+        a = (k - 0.5) / 0.5
+        r, l = 0.07 + L, -0.07 + L * ease(a)
+        lr, ll = 0.0, 0.055 * math.sin(math.pi * a)
+    move = L * k
+    up = 0.02 * abs(math.sin(2.0 * math.pi * k))
+    w = 2.0 * math.pi * k
+    return P(READY, drop=0.1, root=(0.0, 0.0, up),
+             hips=(0, 10, 2.5 * math.sin(w)), spine=(0, 16, -2.0 * math.sin(w)), head=(0, 2, 0),
+             ftR=(r - move, 0.0, lr), ftL=(l - move, 0.0, ll), frR=(12, 0), frL=(-12, 0),
+             rk=(-0.45 + 0.03 * math.sin(w), 0.62, 0.62))
+
+
 def _win(t):
     w = 2.0 * math.pi * t / 1.0
     a = math.sin(w - math.pi / 2)
@@ -437,6 +466,7 @@ CLIPS = {
     "ready-loop": (24, _ready, -1),
     "run-loop": (12, _run, -1),
     "sprint-loop": (10, _sprint, -1),
+    "shuffle-loop": (9, _shuffle, -1),
     "forehand": (27, _keyed(FOREHAND), 9),
     "backhand": (27, _keyed(BACKHAND), 9),
     "forehand-low": (27, _keyed(_height(FOREHAND, -1)), 9),

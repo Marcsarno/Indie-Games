@@ -65,8 +65,8 @@ What is playable now:
   count for the ladder). The stats are the plan's first drafts. All four change play:
   Speed the run speed, Power the shot's pace, Control the scatter, Spin the curve
   (`HitResolver.resolve`).
-  Each has sixteen clips: idle, ready, run, sprint, forehand and backhand (each also low
-  and high), serve toss, serve hit, win, cheer, lose, shrug. The swing starts before the ball arrives so the
+  Each has seventeen clips: idle, ready, run, sprint, a side-step shuffle, forehand and
+  backhand (each also low and high), serve toss, serve hit, win, cheer, lose, shrug. The swing starts before the ball arrives so the
   racket meets it; the player picks forehand or backhand from the side the ball is on, and
   the low, plain or high version from its height.
 - Sounds are generated in code (`autoload/sfx.gd`); the two music loops are made by
@@ -130,7 +130,8 @@ the sounds keep running (`PROCESS_MODE_ALWAYS`); the debug hook hangs off the tr
 - The standing spot is kept on screen (clamped to just inside the edges), a dotted trail
   and an arrow lead from the player to it, and the hints show a finger doing what to do.
 
-**The CPU's misses** (`ai_controller.gd`: `fumble`, `whiff_dt`, `whiff_off`): a fumble used
+**The CPU's misses** (replaced by "The CPU always tries" below: it no longer plans misses
+on balls it can reach). What follows is history. (`ai_controller.gd`: `fumble`, `whiff_dt`, `whiff_off`): a fumble used
 to be a swing at exactly the right moment from the right spot, so the ball went through
 the racket. Now the CPU runs to a spot 0.5 to 0.9 m too far from the ball and swings 0.2
 to 0.3 s late (two times in three) or early, with a whoosh, so the ball is seen to go
@@ -194,7 +195,7 @@ blender42 -b --disable-autoexec --python blender/build_all.py -- --only mina \
   limbs move), everything joined into one mesh with one material. Triangle counts are kept
   (Mina 10.7k, Barnaby 10.1k, Penny 4.0k; the generated seven are 10.6k to 11.6k, limit
   12k); nothing is decimated.
-- `lib/clips.py`: the sixteen clips, written once as pose tables in the character's own terms
+- `lib/clips.py`: the seventeen clips (the side-step shuffle added in "The CPU always tries"), written once as pose tables in the character's own terms
   (which way each arm segment points, where the feet stand, how far the hips drop) and
   solved per character, legs by two-bone IK. The same table works on all ten bodies.
 - Output: `project/art/chars/<id>.glb` (mesh, skeleton, clips) and `clip_table.gd`, which
@@ -295,7 +296,8 @@ Vercel connector. The Actions flow is still possible later if a `VERCEL_TOKEN` i
   `ball_sim.gd` (gravity, drag, Magnus, bounce, net; fixed 120 Hz steps, two per tick),
   `shot_solver.gd` (`solve` for a launch velocity, `predict` for landing and hit points),
   `hit_resolver.gd` (intent + timing quality + stats -> target, flight time, spin),
-  `scoring.gd`.
+  `tactics.gd` (where shots go, how stretched a player is, when the CPU gets a ball
+  wrong; shared with the balance simulation), `scoring.gd`.
 - `match/match.gd` builds the scene and runs the state machine
   Boot -> Intro -> Serve -> Toss -> Rally -> PointEnd -> MatchEnd. `swipe_detector.gd` (touches ->
   intent; `classify` is static and tested; `touched` reports every touch first, and a
@@ -701,6 +703,116 @@ sort of borderlands style."
 Pictures: `docs/shots/timing_meter.png`, `docs/shots/rankings.png`,
 `docs/shots/opponent_card.png`.
 
+## The CPU always tries; forehand, backhand and slam; a harder ladder (Dec 4, 2026)
+
+Her next message: "She beat the whole thing with out losing many points at all. You have
+to add some more challenge. You can't have it where the opponent is standing next to the
+ball without even having to move and then not swing. They need to always at least make
+an attempt to the swing, which also means the the times you should get the most points
+are when you're hitting it, not in an easy spot for them to return. Like in rare
+occasions, they can miss the swing sure, but there shouldn't be any occasions where they
+don't swing at all unless they're so far away from the ball, so for the majority of the
+returns, you should have to have them, you know, sidestep and run and try to return the
+ball and also send the ball in a way where you might have to move and get to it to make
+it more realistic like tennis and then again, having to swipe left for your backhand or
+right for the forehand, I think is important, or if you want to slam it, you can swipe
+straight forward, but you have to add some more difficulty and you need to add more
+variety of where the ball lands and clean up the way they run and maneuver to get and
+return the ball"
+
+- **A bug made the CPU give up on her balls.** `_tick_rally` read the ball's clock once
+  at the top of the frame; when her hit in that same frame started a new ball (whose
+  clock starts again at 0), the CPU's part of the frame still had the old ball's time.
+  Whenever the CPU's ball had taken longer to reach her than hers would take to come
+  back, the CPU swung at nothing at once and was marked as beaten, then stood still. That
+  is exactly what she saw ("standing next to the ball ... and then not swing"), and it
+  happened on a large share of her balls, so the game was much easier than the balance
+  simulation said. The clock is now read again after her hit. Found by filming the CPU
+  after the other changes (it was "short by 2 m" while standing at home).
+- **The CPU goes for every ball** (`core/tactics.gd`, `ai_controller.gd`, `match.gd`):
+  the planned misses (`core/odds.gd`, gone) are replaced by physics and a stretch. It runs
+  for every ball that is going in and always swings. It misses only a ball it cannot
+  reach (it lunges with the low swing), or gets a ball wrong with a real swing that puts
+  it into the net (about half), long or wide (`Tactics.cpu_error`: `err` on a comfortable
+  ball plus `press` times the stretch squared). The stretch (`Tactics.stretch`) is how
+  little time it had to spare getting to the spot: arriving 0.5 s early or more is no
+  stretch, arriving just in reach is 1. So **her good shots win points**: a fast ball to
+  the far corner stretches it, and a stretched CPU errs more and hits a softer, more
+  central ball. Against a super shot it may lunge and just miss. Debug shows
+  `cpu_stretch` and the CPU's error in `cpu_note`.
+- **Her strokes** (`swipe_detector.gd` `side`, `match.gd` `_stroke_for`, `Tactics.her_intent`):
+  - Swipe **right = forehand**, **left = backhand** (more than 30 degrees from up),
+    **straight up = SLAM**, pulled back = drop shot (as before). The ball's side decides
+    which is right (`side_need`); a ball straight at her takes either (`side_either`).
+  - **Her timing decides where the ball goes**: PERFECT goes deep and fast to the far
+    corner away from the CPU, GOOD to the open side, OK a slower ball near the middle (an
+    easy one the CPU attacks). With the CPU in the middle she goes cross-court.
+  - **The wrong way** comes off the frame: WRONG WAY! on the meter, a slow loopy ball to
+    the middle that the CPU attacks.
+  - **SLAM** is the fastest ball and needs GOOD timing: an OK slam goes long (early) or
+    wide (late). PERFECT SLAM! and SLAM! flash.
+  - A sideways swipe before the ball is hers to hit, or towards a wide ball she has not
+    run to, is still a run; the swipe in the window is the stroke. A sideways swipe too
+    early or too late says TOO EARLY! / TOO LATE! on the meter.
+  - In pass-and-play and when moving by hand (TAP, STICK) the swipe still aims by its
+    angle, as before.
+- **The meter** shows the stroke: a big green arrow at the bar's end with FOREHAND or
+  BACKHAND (both when either works), bobbing in the GOOD and PERFECT zones; a small SLAM
+  mark under the middle. The old aim arrow and dotted path are gone. The finger hint
+  swipes sideways the way the arrow points. `tools/timing-check.cjs` now swipes the way
+  the arrow points (and once the wrong way); 17 of 17 swipes agreed in a match before its
+  time limit (serves, perfect, good, early, too early, too late, edges).
+- **The CPU's shots vary** (`Tactics.cpu_intent`): ordinary balls land anywhere across
+  `width` of the court at depths from short to deep and paces from soft to firm; a
+  comfortable CPU attacks (`hard`) away from her, deep and fast, sometimes with topspin
+  or a drop shot when she is deep; her weak balls (OK, wrong way) get attacked much more
+  often; a stretched CPU hits softer and nearer the middle. Its serves go anywhere across
+  the box.
+- **Movement** (`player.gd`, `clips.py`): players speed up over `Tactics.ACCEL_T`
+  (0.18 s) and brake into their spot instead of starting and stopping at full speed; a
+  change of direction costs speed. A **split step** (a small hop) as the other player
+  hits. With time to spare and the spot near, they **side-step** facing the net (the new
+  `shuffle` clip, at 0.55 of full speed, `SHUFFLE_K`) instead of turning and running;
+  that is also how they drift back to the middle after a shot. A far ball is a run or a
+  sprint as before. The CPU lunges (low swing) at a ball it only just reaches.
+- **Run from match 2** (`_run_required`, rung 1 on): wide balls need the sideways swipe
+  from the second match (it was the third).
+- **Difficulty** (`Game.DIFFICULTY`, new columns `err`, `press`, `super`; `tire` and
+  `beat` gone): the super shot still adds the user's 50% on Easy, but the later
+  opponents save more of them (`super` 0.36 Medium, 0.2 Hard, 0.1 Super); with the CPU
+  returning everything, rallies are longer and she gets a super nearly every point, so
+  it decided almost every point at match 9. Her timing window narrows a little with each
+  match (late 0.45 s on Easy to 0.2 on Hard). Comfortable-ball errors: 10% on Easy, 3%
+  Medium, under 1% Hard.
+- **Balance simulation** (`tests/balance.gd`) rewritten on the same rules (`Tactics`,
+  reach with acceleration, side steps). A fourth child, "sharp" (timing within 0.08 s,
+  always the right way), joins steady, typical and wild. `-- quick kid=steady
+  set=err:0.1,0.03,0.008,0.004` tries other values for a column. Before the change
+  (old rules, quick run) a steady child won 88 to 100% of every match and 65% of the
+  points at match 9; the real game was easier still because of the bug above.
+  After, the full run (240 matches a cell; the match number is the first ladder):
+
+  | child | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+  |---|---|---|---|---|---|---|---|---|---|
+  | sharp | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% |
+  | steady | 100% | 100% | 100% | 100% | 100% | 95% | 88% | 65% | 51% |
+  | typical | 88% | 77% | 66% | 47% | 32% | 12% | 5% | 6% | 0% |
+  | wild | 38% | 21% | 18% | 8% | 3% | 0% | 0% | 0% | 0% |
+
+  A steady child wins 95% of the points at match 1, 80% at match 5 and 50% at match 9,
+  with rallies about twice as long (4.7 shots a point at match 1, 10.8 at match 9). The
+  CPU gets 23% of her plain balls wrong at match 1 and 3% at match 9; it saves 6% of her
+  supers at match 1 and 66% at match 9. A "sharp" child (timing within 0.08 s, always
+  the right way) still wins everything: nothing in this game is out of reach for a child
+  who swipes early to run, so a perfect player cannot lose. If she is that good, the next
+  lever is faster CPU balls at the top (`pace`), which also make the forehand/backhand
+  choice harder. A typical child now stops around match 5 (32%; 40% after three losses
+  ease it). Second ladder, first match (level 0.5): steady 100%, typical 54%.
+
+Pictures: `docs/shots/cpu_chases.png` (before: her perfect ball goes to the middle and the
+CPU waits; after: it goes to the far corner and the CPU runs for it),
+`docs/shots/strokes_meter.png` (the forehand and backhand arrows, WRONG WAY!, GOOD!).
+
 ## Next steps
 
 **Phase 3 is planned in `docs/PHASE3.md`** (Dec 4, 2026, after the user's playtest: too
@@ -710,7 +822,7 @@ sideways to run, a signature move per opponent, shrinking tips, cups and a ladde
 and no settings ("just for my daughter").
 
 1. Get the iPhone numbers from the user and tune hit windows, pace and camera from them.
-   The download now carries ten characters with sixteen clips each and two courts.
+   The download now carries ten characters with seventeen clips each and two courts.
 2. Watch a real child play: whether the practice rally and the finger hints are enough,
    how late their swipes are (the balance table's "typical" is a guess), whether TAP and
    the floating stick are usable, and whether the sliding camera helps or distracts. The

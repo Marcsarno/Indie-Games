@@ -76,6 +76,17 @@ static func resolve(intent: Dictionary, quality: int, stats: Dictionary, court: 
 		flight = 0.62
 		spin = 20.0
 		arc_shot = false
+	# Her slam (straight up): the fastest ordinary ball, flat and deep.
+	if intent.get("slam", false) and not charged:
+		depth = 0.82
+		flight = 0.6
+		spin = 20.0
+	# Off the frame (a sideways swipe the wrong way): slow, loopy and short.
+	if intent.get("weak", false) and power <= 0.01:
+		depth = 0.5
+		flight = 1.35
+		spin = 5.0
+		arc_shot = true
 
 	var p_stat: float = stats.get("power", 3)
 	var c_stat: float = stats.get("control", 3)
@@ -93,7 +104,21 @@ static func resolve(intent: Dictionary, quality: int, stats: Dictionary, court: 
 	if assist >= 0.5:
 		target.x = clampf(target.x, -(court.half_w - 0.25), court.half_w - 0.25)
 		target.z = -sgn * clampf(absf(target.z), 1.0, court.half_len - 0.25)
-	return {"target": target, "flight": flight, "spin": spin, "type": type, "charged": charged}
+	# A ball that is meant to miss (an OK slam, a CPU error), after the help above.
+	match String(intent.get("out", "")):
+		"long":
+			target.z = -sgn * (court.half_len + rng.randf_range(0.6, 1.2))
+		"wide":
+			var w := signf(target.x) if absf(target.x) > 0.3 else (1.0 if rng.randf() < 0.5 else -1.0)
+			target.x = w * (court.half_w + rng.randf_range(0.5, 1.0))
+		"net":
+			# Low and flat into the tape (ShotSolver.into_net, not the solver, which would
+			# lift it over).
+			target = Vector3(clampf(target.x * 0.5, -court.half_w + 0.5, court.half_w - 0.5), 0.0, 0.0)
+			flight = 0.45
+			spin = 0.0
+	return {"target": target, "flight": flight, "spin": spin, "type": type, "charged": charged,
+		"into_net": String(intent.get("out", "")) == "net"}
 
 
 ## A serve aimed into `box` (x0, z0, x1, z1): the finger's aim moves it across the box,

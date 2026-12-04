@@ -58,7 +58,7 @@ const METER_PRE := 0.35
 const MARK_T := 1.1
 const METER_WORDS := {"perfect": ["PERFECT!", "ffd23f"], "good": ["GOOD!", "6be36b"], "early": ["EARLY", "ffffff"],
 	"late": ["LATE", "ffffff"], "too early": ["TOO EARLY!", "ffa04d"], "too late": ["TOO LATE!", "ffa04d"],
-	"run first": ["RUN FIRST!", "ffa04d"]}
+	"run first": ["RUN FIRST!", "ffa04d"], "wrong way": ["WRONG WAY!", "ff6b5a"]}
 ## The meter as last shown, for a swipe made just after it went (TOO LATE!).
 var _last_meter := {}
 var run_at := Vector2.ZERO
@@ -425,7 +425,7 @@ func _draw_meter(c: Control) -> void:
 				"early":
 					word = "READY..."
 				"good":
-					word = "SWIPE UP!"
+					word = "SWIPE!"
 					col = Color("6be36b")
 				"perfect":
 					word = "NOW!"
@@ -437,21 +437,28 @@ func _draw_meter(c: Control) -> void:
 	var lr := Rect2(r.position.x, y0 - 82.0, r.size.x, 64.0)
 	if word != "":
 		_txt(c, lr, word, size, Color(col, a), HORIZONTAL_ALIGNMENT_CENTER, 12)
-	# Which way: up, leaning to the open side of the court, with a dotted path to it.
-	if on and not show_mark and not bool(m.swung) and int(m.run) == 0 and String(m.phase) in ["early", "good", "perfect", "late"]:
-		var aim := float(m.aim)
-		var tip := Vector2(r.get_center().x + 150.0, y0 - 52.0)
-		var dir := Vector2(0.55 * aim, -1.0).normalized()
-		_arrow(c, tip - dir * 30.0, tip + dir * 30.0, col)
-		if m.has("aim_at"):
-			var to: Vector2 = m.aim_at
-			var from := Vector2(r.get_center().x, y0 - 90.0)
-			var n := int(from.distance_to(to) / 26.0)
-			for i in range(1, n):
-				c.draw_circle(from.lerp(to, float(i) / n), 5.0, Color(1, 1, 1, 0.55))
-			var pulse := 0.5 + 0.5 * sin(_t * 8.0)
-			c.draw_arc(to, 26.0 + 4.0 * pulse, 0, TAU, 32, Color(col, 0.85), 5.0, true)
-			c.draw_circle(to, 9.0, Color(col, 0.85))
+	# Which way (the user: "swipe left for your backhand or right for the forehand"): a big
+	# arrow off the end of the bar on the ball's side, FOREHAND or BACKHAND under it, both
+	# when the ball comes straight at her; and a small SLAM up the middle while it is GOOD.
+	if on and not show_mark and not bool(m.swung) and int(m.run) == 0 and not bool(m.get("serve", false)):
+		var ph := String(m.phase)
+		var live := ph in ["early", "good", "perfect", "late"]
+		var k := 1.0 if live else 0.45
+		var sd := int(m.get("side", 1))
+		var bob := 6.0 * sin(_t * 10.0) if ph in ["good", "perfect"] else 0.0
+		for s2: int in [-1, 1]:
+			if s2 != sd and not bool(m.get("either", false)):
+				continue
+			var ac := (col if live else Color.WHITE)
+			var x0 := r.get_center().x + s2 * (r.size.x * 0.5 - 36.0) + s2 * bob
+			_arrow(c, Vector2(x0 - s2 * 46.0, y0 - 46.0), Vector2(x0 + s2 * 34.0, y0 - 46.0), Color(ac, k))
+			var stroke_name := "FOREHAND" if s2 > 0 else "BACKHAND"
+			_txt(c, Rect2(x0 - 80.0, y0 - 100.0, 160.0, 30.0), stroke_name, 22, Color(1, 1, 1, 0.85 * k), HORIZONTAL_ALIGNMENT_CENTER, 6)
+		if ph in ["good", "perfect"]:
+			var mid := Vector2(r.get_center().x, y0 + h + 34.0)
+			_txt(c, Rect2(mid.x - 70.0, mid.y + 4.0, 140.0, 28.0), "SLAM", 20, Color(1, 1, 1, 0.65), HORIZONTAL_ALIGNMENT_CENTER, 5)
+			c.draw_colored_polygon(PackedVector2Array([mid + Vector2(0, -12), mid + Vector2(-10, 4), mid + Vector2(10, 4)]),
+				Color(1, 1, 1, 0.65))
 	# The ball, sliding towards the gold.
 	if on and float(m.dt) <= l + 0.05:
 		var b := Vector2(_meter_x(r, e, l, float(m.dt)), cy)
@@ -672,10 +679,14 @@ func _draw_hint_icon(c: Control) -> void:
 			_finger(c, at + Vector2(0, 14.0 * press))
 		"swipe":
 			var k := smoothstep(0.1, 0.7, cyc)
-			# Under the timing meter's left end, so it never crosses the bar or sits on
-			# the SUPER button (bottom right).
+			# Under the timing meter, sideways the way the meter's arrow points (up for a
+			# serve), clear of the SUPER button (bottom right).
+			var sd := int(meter.get("side", 0)) if not meter.is_empty() else 0
 			var a := Vector2(v.x * 0.5 - 210.0, meter_rect().end.y + 230.0)
 			var b := a - Vector2(0, 170)
+			if sd != 0:
+				a = Vector2(v.x * 0.5 - sd * 150.0, meter_rect().end.y + 200.0)
+				b = a + Vector2(sd * 240.0, -30.0)
 			var at := a.lerp(b, k)
 			if k > 0.02 and cyc < 0.85:
 				c.draw_line(a, at, Color(1, 1, 1, 0.55), 18.0, true)

@@ -1,16 +1,25 @@
 extends Node
 ## Settings, tuning tables and the current selection. Autoload: Game.
 
+## Per row: `react` (s) and `speed` (share of its run speed) for getting to the ball;
+## `aim_err` its scatter; `hard` how often a comfortable CPU attacks the open side;
+## `width` how much of the court's width its ordinary balls use; `perfect` its share of
+## perfect hits; `pace` a multiplier on flight times (above 1 is slower); `err` the
+## chance it gets a comfortable ball wrong and `press` the extra chance when it had to
+## stretch all the way (Tactics.cpu_error); `super` the extra chance her super shot
+## gives it (the user's 50% on Easy; the later opponents save more of them);
+## `early`/`late`/`qscale` her timing window. Tuned with tests/balance.gd after she won
+## the whole ladder losing few points (NOTES.md, "The CPU always tries").
 const DIFFICULTY := [
-	{"name": "Easy", "react": 0.35, "speed": 0.80, "aim_err": 1.3, "hard": 0.10, "perfect": 0.10, "pace": 1.22, "tire": 0.05, "beat": 0.67,
-		"early": 0.60, "late": 0.40, "qscale": 1.4},
-	{"name": "Medium", "react": 0.20, "speed": 0.95, "aim_err": 0.8, "hard": 0.30, "perfect": 0.25, "pace": 1.08, "tire": 0.035, "beat": 0.45,
-		"early": 0.45, "late": 0.32, "qscale": 1.15},
-	{"name": "Hard", "react": 0.10, "speed": 1.05, "aim_err": 0.4, "hard": 0.55, "perfect": 0.45, "pace": 1.0, "tire": 0.02, "beat": 0.3,
-		"early": 0.35, "late": 0.26, "qscale": 1.0},
+	{"name": "Easy", "react": 0.35, "speed": 0.80, "aim_err": 1.3, "hard": 0.12, "width": 0.6, "perfect": 0.10, "pace": 1.22,
+		"err": 0.10, "press": 0.7, "super": 0.5, "early": 0.60, "late": 0.45, "qscale": 1.4},
+	{"name": "Medium", "react": 0.20, "speed": 0.95, "aim_err": 0.8, "hard": 0.30, "width": 0.85, "perfect": 0.25, "pace": 1.08,
+		"err": 0.03, "press": 0.38, "super": 0.36, "early": 0.44, "late": 0.30, "qscale": 1.15},
+	{"name": "Hard", "react": 0.10, "speed": 1.05, "aim_err": 0.4, "hard": 0.5, "width": 1.0, "perfect": 0.45, "pace": 1.0,
+		"err": 0.008, "press": 0.2, "super": 0.2, "early": 0.31, "late": 0.20, "qscale": 1.0},
 	# Past Hard, for later times up the ladder (each one starts LAP_STEP harder).
-	{"name": "Super", "react": 0.06, "speed": 1.12, "aim_err": 0.25, "hard": 0.70, "perfect": 0.60, "pace": 0.94, "tire": 0.012, "beat": 0.2,
-		"early": 0.32, "late": 0.22, "qscale": 0.95},
+	{"name": "Super", "react": 0.06, "speed": 1.12, "aim_err": 0.25, "hard": 0.65, "width": 1.0, "perfect": 0.60, "pace": 0.94,
+		"err": 0.004, "press": 0.14, "super": 0.1, "early": 0.27, "late": 0.16, "qscale": 0.95},
 ]
 
 ## In picker order. Four stats from 1 to 5, twelve points each (docs/PHASE1.md).
@@ -128,7 +137,7 @@ var practiced := false
 ## Super shots played so far; the "TAP SUPER!" tip shows for the first few.
 var super_taps := 0
 var _can_save := true
-## Debug: the CPU misses every ball it reaches (`?fumble=1`), to look at the miss.
+## Debug: the CPU gets every ball it reaches wrong (`?fumble=1`), to look at its errors.
 var force_fumble := false
 ## Test only (`?fault=1`): every first serve goes long; 2: every serve does.
 var force_fault := 0

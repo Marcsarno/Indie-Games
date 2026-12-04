@@ -11,6 +11,11 @@ const BLEND := 0.12
 const RUN_STRIDE := 1.7
 ## The same for the sprint clip (longer strides in a shorter cycle).
 const SPRINT_STRIDE := 2.6
+## The same for the side-step shuffle (a step out and a step in per cycle).
+const SHUFFLE_STRIDE := 1.15
+## Seconds to reach full speed from standing, and to brake into a spot from full speed
+## (Tactics.ACCEL_T is what the reach rules allow for the start).
+const DECEL_T := 0.14
 ## Long ears swing more: stiffness, damping, limit in degrees.
 const EAR_SPRING := {"zip": [120.0, 6.0, 26.0], "luna": [200.0, 8.0, 18.0], "dash": [200.0, 8.0, 18.0]}
 
@@ -22,6 +27,9 @@ var stats := {}
 var run_speed := 6.0
 var speed_scale := 1.0
 var target := Vector3.ZERO
+## True while the player has time to side-step to `target` facing the net (the match
+## sets it, with a slower speed_scale); a long or hurried move is a run.
+var shuffle := false
 ## Manual movement (joystick): x is court right, y is towards the far end, length 0..1.
 ## While it is not zero the player goes that way instead of to `target`.
 var drive := Vector2.ZERO
@@ -45,6 +53,11 @@ var _moods := [0, 0, 0]
 var _stance := "idle"
 var _vel := Vector3.ZERO
 var _moving := false
+## Current ground speed (it builds up and brakes, rather than jumping) and the split
+## step's hop (seconds into it, or below 0).
+var _v_now := 0.0
+var _left := 0.0
+var _hop_t := -1.0
 var _oneshot := false
 var _hold := false
 var _yaw := 0.0
@@ -237,13 +250,29 @@ func tick(dt: float) -> void:
 		return
 	var to := Vector3(target.x - position.x, 0.0, target.z - position.z)
 	var d := to.length()
+	_left = d
 	_moving = d > 0.06
 	if d > 0.001:
-		var stp := minf(d, run_speed * speed_scale * dt)
-		position += to / d * stp
-		_vel = to / d * (stp / dt)
+		var dir := to / d
+		var vmax := run_speed * speed_scale
+		# A change of direction costs speed (a turn back means stopping first); then it
+		# builds up over ACCEL_T, and brakes into the spot so it arrives without a jolt.
+		if _vel.length() > 0.1:
+			_v_now *= clampf(0.35 + 0.65 * dir.dot(_vel.normalized()), 0.0, 1.0)
+		_v_now = minf(_v_now + vmax / Tactics.ACCEL_T * dt, vmax)
+		_v_now = minf(_v_now, sqrt(2.0 * vmax / DECEL_T * d) + 0.3)
+		var stp := minf(d, _v_now * dt)
+		position += dir * stp
+		_vel = dir * (stp / dt)
 	else:
 		_vel = Vector3.ZERO
+		_v_now = 0.0
+
+
+## A split step: the little hop a player makes as the other one hits, to be ready to go
+## either way.
+func split_step() -> void:
+	_hop_t = 0.0
 
 
 ## Blinks every few seconds, and squints happily after a win (see EyeBones).
@@ -292,7 +321,13 @@ func _process(dt: float) -> void:
 			var ang := atan2(right, fwd)
 			var v := _vel.length()
 			speed = clampf(v / (RUN_STRIDE * model_scale), 0.8, 1.7)
-			if absf(ang) <= deg_to_rad(115.0):
+			if shuffle and absf(right) > absf(fwd) * 1.2 and _anim.has_animation("shuffle"):
+				# Side steps facing the net: the clip steps right; played backwards it
+				# steps left.
+				clip = "shuffle"
+				speed = clampf(v / (SHUFFLE_STRIDE * model_scale), 0.7, 2.2) * signf(right)
+				yaw = 0.0
+			elif absf(ang) <= deg_to_rad(115.0):
 				yaw = -clampf(ang, -1.3, 1.3)
 				# Dashing (after a swipe, or the CPU hustling): the sprint clip.
 				if speed_scale >= 1.4 and v > run_speed * 1.2 and _anim.has_animation("sprint"):
@@ -302,7 +337,7 @@ func _process(dt: float) -> void:
 				yaw = -clampf(wrapf(ang - PI, -PI, PI), -0.8, 0.8)
 				speed = -speed
 		if _anim.current_animation != clip:
-			_anim.play(clip, 0.12 if clip == "sprint" else (0.18 if clip == "run" else 0.22))
+			_anim.play(clip, 0.12 if clip == "sprint" else (0.18 if clip == "run" or clip == "shuffle" else 0.22))
 		_anim.speed_scale = speed
 	else:
 		_anim.speed_scale = 1.0
@@ -314,6 +349,11 @@ func _process(dt: float) -> void:
 func _tick_jump(dt: float) -> void:
 	_spin = 0.0
 	var lift := 0.0
+	if _hop_t >= 0.0:
+		_hop_t += dt
+		lift = 0.07 * sin(clampf(_hop_t / 0.22, 0.0, 1.0) * PI)
+		if _hop_t >= 0.22:
+			_hop_t = -1.0
 	if _jump_t >= 0.0:
 		_jump_t += dt
 		var k := _jump_t / _jump_len

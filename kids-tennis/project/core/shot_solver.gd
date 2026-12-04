@@ -23,6 +23,13 @@ static func fly(court: CourtSpec, from: Vector3, vel: Vector3, spin_amount: floa
 	return {"pos": s.pos, "time": s.contact_time if not s.net_hit else s.time, "net": s.net_hit, "clear": s.net_cross_y}
 
 
+## A ball that will not clear: aimed low at the net, `t` seconds away (a CPU error).
+static func into_net(from: Vector3, x: float, t: float) -> Dictionary:
+	var p := Vector3(x, 0.4, 0.0)
+	var v := (p - from) / t + Vector3(0.0, 0.5 * BallSim.GRAVITY * t, 0.0)
+	return {"vel": v, "spin": Vector3.ZERO}
+
+
 ## Launch velocity so the first bounce is at `target` after about `flight` seconds.
 ## Starts from the drag-free answer, then corrects with simulate-and-adjust passes.
 ## If the arc would not clear the net, the flight time is raised until it does.

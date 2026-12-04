@@ -150,8 +150,11 @@ func _test_swipes() -> void:
 	var side_l := SwipeDetector.classify(_stroke(Vector2(360, 900), Vector2(160, 915)), 0.05, h)
 	ok(side_l.run == -1, "a swipe to the left that dips a little is still a run to the left")
 	var steep := SwipeDetector.classify(_stroke(Vector2(360, 1000), Vector2(210, 874)), 0.05, h)
-	ok(steep.run == 0 and steep.lane == 0, "50 degrees from up is a hit to the outer lane, not a run")
-	ok(up.run == 0 and left.run == 0 and down.run == 0 and tap.run == 0, "hits, drops and taps are not runs")
+	ok(steep.side == -1 and steep.run == -1, "50 degrees to the left is a backhand (a run before the ball is hers)")
+	ok(left.side == -1 and right.side == 0, "38 degrees to the left is a backhand; 19 to the right is still a slam")
+	ok(side.side == 1, "a sideways swipe to the right is a forehand")
+	ok(up.side == 0 and down.side == 0 and tap.side == 0, "straight up (a slam), drops and taps have no side")
+	ok(up.run == 0 and down.run == 0 and tap.run == 0, "slams, drops and taps are not runs")
 
 
 func _test_ladder() -> void:
@@ -175,19 +178,12 @@ func _test_ladder() -> void:
 	ok(g.match_level() > l0, "the second ladder starts harder than the first")
 	g.set_level(0.5)
 	var d: Dictionary = g.diff()
-	ok(absf(float(d.tire) - 0.0425) < 0.001 and absf(float(d.pace) - 1.15) < 0.001, "a level between two rows blends them")
+	var rows: Array = g.DIFFICULTY
+	ok(absf(float(d.err) - lerpf(rows[0].err, rows[1].err, 0.5)) < 0.0001 and absf(float(d.pace) - 1.15) < 0.001,
+		"a level between two rows blends them")
 	g.set_level(5.0)
-	ok(float(g.diff().tire) == 0.012, "the level stops at the hardest row")
-	g.set_level(0.0)
-	var e: Dictionary = g.diff()
-	ok(Odds.miss_chance(e, 0, false, false) == 0.0, "the CPU always returns her first plain ball")
-	ok(Odds.miss_chance(e, 0, true, false, 1) == 0.0 and Odds.miss_chance(e, 5, true, false, 2) == 0.0,
-		"her first two hits of a point always come back, even perfect ones")
-	ok(Odds.miss_chance(e, 2, true, false, 3) > 0.5, "from her third hit a perfect ball can win the point")
-	ok(Odds.miss_chance(e, 0, false, true, 1) >= Odds.CHARGED, "a super is never a free return")
-	ok(absf(Odds.miss_chance(e, 0, true, false) - 0.67) < 0.001, "a perfect first ball beats it two times in three on Easy")
-	ok(absf(Odds.miss_chance(e, 1, false, false) - 0.05) < 0.001 and absf(Odds.miss_chance(e, 9, false, false) - 0.15) < 0.001,
-		"later in a point it tires: 5% more a ball, at most 15% on Easy")
+	ok(float(g.diff().err) == float(rows[-1].err), "the level stops at the hardest row")
+	_test_tactics(g)
 	g.set_level(0.0)
 	var easy_assist: float = g.assist
 	g.set_level(2.0)
@@ -216,6 +212,65 @@ func _test_ladder() -> void:
 	u.pick("zip")
 	ok(u.rung == 4, "and the second's")
 	u.free()
+
+
+## core/tactics.gd: the CPU always tries, gets a stretched ball wrong more often, and her
+## timing decides where her ball goes.
+func _test_tactics(g: Node) -> void:
+	g.set_level(0.0)
+	var e: Dictionary = g.diff()
+	ok(Tactics.stretch(1.0, 1.2, 5.0, 0.9) == 0.0, "a ball it gets to with time to spare is no stretch")
+	ok(Tactics.stretch(3.0, 0.6, 5.0, 0.9) > 0.8, "a fast ball to the far side is a big stretch")
+	ok(Tactics.stretch(2.0, 0.9, 5.0, 0.9) > Tactics.stretch(1.0, 0.9, 5.0, 0.9), "further is more of a stretch")
+	ok(Tactics.cpu_error(e, 0.0) == float(e.err) and float(e.err) <= 0.1, "a comfortable ball is rarely wrong")
+	ok(Tactics.cpu_error(e, 1.0) > 0.6, "a full stretch is often wrong on Easy")
+	ok(absf(Tactics.cpu_error(e, 0.0, true) - float(e.err) - 0.5) < 0.0001, "a super adds the user's 50% on Easy")
+	g.set_level(2.0)
+	var hd: Dictionary = g.diff()
+	ok(Tactics.cpu_error(hd, 0.5) < Tactics.cpu_error(e, 0.5), "a harder opponent gets fewer wrong")
+	ok(Tactics.cpu_error(hd, 0.0, true) < Tactics.cpu_error(e, 0.0, true), "and saves more supers")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var kinds := [0, 0, 0]
+	for i in 400:
+		kinds[Tactics.error_kind(rng)] += 1
+	ok(kinds[Tactics.ERR_NET] > kinds[Tactics.ERR_LONG] and kinds[Tactics.ERR_WIDE] > 40, "errors: mostly the net, some long or wide")
+	# The open side: away from the opponent; with the opponent in the middle, cross-court.
+	ok(Tactics.open_side(0, 1.5, 0.0) == -1.0 and Tactics.open_side(0, -1.5, 0.0) == 1.0, "she aims away from the CPU")
+	ok(Tactics.open_side(1, 1.5, 0.0) == 1.0, "the CPU's aim is from its own side")
+	ok(Tactics.open_side(0, 0.0, 1.0) == -1.0, "with the CPU in the middle she goes cross-court")
+	var p := Tactics.her_intent(Tactics.FH, HitResolver.Q_PERFECT, false, 1.0)
+	var o := Tactics.her_intent(Tactics.FH, HitResolver.Q_OK, false, 1.0)
+	ok(p.aim > 0.9 and p.power > o.power and absf(o.aim) < 0.3 and o.weak and not p.weak,
+		"a perfect hit goes fast to the far corner, an OK one slow near the middle")
+	var w := Tactics.her_intent(Tactics.WRONG, HitResolver.Q_PERFECT, false, 1.0)
+	ok(w.weak and w.power == 0.0, "the wrong way is a weak pop-up")
+	var sg := Tactics.her_intent(Tactics.SLAM, HitResolver.Q_GOOD, false, 1.0)
+	ok(sg.slam and not sg.has("out"), "a good slam stays in")
+	ok(Tactics.her_intent(Tactics.SLAM, HitResolver.Q_OK, true, 1.0).out == "long"
+		and Tactics.her_intent(Tactics.SLAM, HitResolver.Q_OK, false, 1.0).out == "wide", "an OK slam goes long (early) or wide (late)")
+	# Her weak balls get attacked: the CPU's ball goes further from her.
+	var c := CourtSpec.stylised()
+	var her := Vector3(-1.0, 0, c.half_len - 0.3)
+	var far := [0.0, 0.0]
+	for weak in [false, true]:
+		for i in 400:
+			var it := Tactics.cpu_intent(c, rng, hd, 1, her, weak, 0.0)
+			var x: float = it.aim * (c.half_w - 0.7) * CourtSpec.side_sign(1)
+			far[int(weak)] += absf(x - her.x) / 400.0
+	ok(far[1] > far[0] + 0.5, "a weak ball of hers is punished: the CPU's ball goes further from her")
+	# Errors are real shots: into the net, long or wide.
+	for k in [Tactics.ERR_NET, Tactics.ERR_LONG, Tactics.ERR_WIDE]:
+		var spec := HitResolver.resolve(Tactics.error_intent(k, 0.3), HitResolver.Q_GOOD,
+			{"power": 3, "control": 3, "spin": 3}, c, 1, rng, 0.0, 0.4, 1.0)
+		var from := Vector3(0.5, 1.0, -c.half_len + 0.5)
+		var sol := ShotSolver.into_net(from, spec.target.x, spec.flight) if spec.into_net \
+			else ShotSolver.solve(c, from, spec.target, spec.flight, spec.spin)
+		var sim := BallSim.new(c)
+		sim.launch(from, sol.vel, sol.spin)
+		var pr := ShotSolver.predict(sim, c.half_len + 0.4)
+		ok(pr.net if k == Tactics.ERR_NET else (pr.has_land and not c.is_in(pr.land, 0)),
+			"a CPU error %s really misses" % ["into the net", "long", "wide"][k])
 
 
 func _test_quality() -> void:

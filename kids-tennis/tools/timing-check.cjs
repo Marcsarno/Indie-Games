@@ -23,8 +23,13 @@ const speed = +((query.match(/speed=([\d.]+)/) || [0, 1])[1]);
   const cdp = await ctx.newCDPSession(page);
   const st = () => page.evaluate(() => window.TENNIS);
   const send = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
-  // A quick upward swipe: the finger starts moving at once.
-  const swipe = async () => { await send('touchStart', 195, 650); await send('touchMove', 195, 590); await send('touchMove', 195, 520); await send('touchEnd'); };
+  // A quick swipe: the finger starts moving at once. `side` 1 is a forehand (up and to
+  // the right, 60 degrees from up), -1 a backhand, 0 straight up (a slam, or the serve).
+  const swipe = async (side = 0) => {
+    const dx = side * 52, dy = side ? -30 : -60;
+    await send('touchStart', 195, 650); await send('touchMove', 195 + dx, 650 + dy);
+    await send('touchMove', 195 + 2 * dx, 650 + 2 * dy); await send('touchEnd');
+  };
   const tap = async () => { await send('touchStart', 195, 600); await send('touchEnd'); };
   await tap(); await page.waitForTimeout(800);
   // Where on the meter to aim (seconds from the ideal moment), from the zone sizes.
@@ -32,10 +37,12 @@ const speed = +((query.match(/speed=([\d.]+)/) || [0, 1])[1]);
     ['perfect', m => 0], ['good, early', m => -(m.p + m.g) / 2], ['ok, early', m => -(m.g + m.e) / 2],
     ['too early', m => -m.e - 0.2], ['good, late', m => (m.p + m.g) / 2], ['ok, late', m => (m.g + m.l) / 2],
     ['edge, early', m => -m.e + 0.03], ['edge, perfect', m => -m.p + 0.01], ['too late', m => m.l + 0.1],
+    ['wrong way', m => 0, true],
   ];
   const Q = ['ok', 'good', 'perfect'];
   // What each meter word promises.
-  const promise = { perfect: 'perfect', good: 'good', early: 'ok', late: 'ok', 'too early': 'none', 'too late': 'none', 'run first': 'none' };
+  const promise = { perfect: 'perfect', good: 'good', early: 'ok', late: 'ok', 'too early': 'none', 'too late': 'none', 'run first': 'none',
+    'wrong way': 'ok' };
   const rows = []; let k = 0, lag = 0.07, lags = [], lastN = 0, busy = false; const t0 = Date.now();
   while (rows.length < want && Date.now() - t0 < 900000) {
     const s = await st();
@@ -43,11 +50,13 @@ const speed = +((query.match(/speed=([\d.]+)/) || [0, 1])[1]);
     if (s.state === 'SERVE' && s.server === 0 && s.state_t > 0.5) await tap();
     const m = s.meter;
     if (m && m.dt !== undefined && !m.swung) {
-      const [name, f] = targets[k % targets.length];
+      const [name, f, flip] = targets[k % targets.length];
       const aim = m.serve ? 0 : f(m);
       if (m.dt >= aim - lag && m.dt < aim - lag + 0.05) {
         const sent = m.dt, shot0 = JSON.stringify(s.shot);
-        await swipe();
+        // The way the meter's arrow points (either way when it shows both).
+        const side = m.serve ? 0 : (m.side || 1) * (flip && !m.either ? -1 : 1);
+        await swipe(side);
         // Wait for the result, then for the hit (an early swing waits for the ball).
         let r = null, after = null; const w0 = Date.now();
         while (Date.now() - w0 < 2500 / Math.max(speed, 0.2)) {

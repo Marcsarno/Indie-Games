@@ -18,9 +18,11 @@ const HOLD_T := 0.4
 const LOB_FRAC := 0.5
 const CURVE_FRAC := 0.18
 const MAX_ANGLE := 0.7
-## A swipe more than this far from straight up (and not pulled back down) is a run to
-## that side, not a hit (phase 3). Between MAX_ANGLE and this it hits to the outer lane.
-const RUN_ANGLE := 1.0472   # 60 degrees
+## Within this of straight up a swipe is a SLAM; further over it goes left (a backhand,
+## or a run left before the ball is hers) or right (a forehand, or a run right). The user:
+## "swipe left for your backhand or right for the forehand ... or if you want to slam it,
+## you can swipe straight forward".
+const SLAM_ANGLE := 0.5236   # 30 degrees
 
 ## The zone, as fractions of the viewport height.
 var zone_top := 0.12
@@ -105,7 +107,7 @@ func cancel() -> void:
 
 ## Pure classification, so recorded touch sequences can be unit tested.
 static func classify(pts: PackedVector2Array, hold_before_move: float, view_h: float) -> Dictionary:
-	var out := {"type": HitResolver.FLAT, "aim": 0.0, "lane": 2, "power": 0.5, "charged": false, "tap": false, "run": 0}
+	var out := {"type": HitResolver.FLAT, "aim": 0.0, "lane": 2, "power": 0.5, "charged": false, "tap": false, "run": 0, "side": 0}
 	if pts.is_empty():
 		return out
 	var a := pts[0]
@@ -126,10 +128,12 @@ static func classify(pts: PackedVector2Array, hold_before_move: float, view_h: f
 	out.lane = lane
 	out.aim = (lane - 2) / 2.0
 	out.power = clampf(inverse_lerp(MIN_SWIPE, view_h * 0.3, length), 0.0, 1.0)
-	# `run` is -1 or 1 for a sideways swipe; the hit fields stay filled in, so a game
-	# that has nowhere to run can still take it as a hit to the outer lane.
-	if not down and atan2(absf(d.x), -d.y) > RUN_ANGLE:
-		out.run = -1 if d.x < 0.0 else 1
+	# `side` is -1 or 1 for a sideways swipe (0: straight up, a slam). `run` repeats it:
+	# before the ball is hers to hit, a sideways swipe is a run that way. The lane fields
+	# stay filled in for pass-and-play and the serve, which aim by angle.
+	if not down and atan2(absf(d.x), -d.y) > SLAM_ANGLE:
+		out.side = -1 if d.x < 0.0 else 1
+		out.run = out.side
 	if down:
 		out.type = HitResolver.DROP
 		return out

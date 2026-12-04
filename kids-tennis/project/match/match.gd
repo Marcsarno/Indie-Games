@@ -28,6 +28,8 @@ const STICK_GRAB := 175.0
 const WIDE := 1.4
 const JOG := 0.25
 const DASH_SPEED := 2.0
+## Side steps go at this share of full speed (player.gd plays the shuffle clip).
+const SHUFFLE_K := 0.55
 
 var court: CourtSpec
 var rng := RandomNumberGenerator.new()
@@ -63,10 +65,20 @@ var super_on := false
 var last_super := false
 ## Shock rings from super hits: [mesh, material, real seconds].
 var _rings: Array = []
-## The CPU's returns so far in this point, not counting a return of serve (core/odds.gd).
+## The CPU's returns so far in this point, not counting a return of serve.
 var cpu_returns := 0
-## Her rally hits in this point (serves do not count), for Odds.free.
+## Her rally hits in this point (serves do not count).
 var her_hits := 0
+## How far the CPU had to stretch for the ball now coming to it (Tactics.stretch), and
+## whether her last ball was an easy one (it attacks those).
+var cpu_stretch := 0.0
+var her_weak := false
+## True when the CPU could not get to her last ball, or lunged and missed it: WINNER!
+var cpu_beaten := false
+## Which way she must swipe for the ball now coming: 1 forehand (right), -1 backhand
+## (left); `side_either` when the ball comes so straight at her that either will do.
+var side_need := 1
+var side_either := false
 ## -1 or 1 while a wide ball is coming to her side and she has not run to it yet.
 var run_need := 0
 ## Sideways swipes made in matches, for the tip that fades out after a few.
@@ -74,7 +86,6 @@ var runs_done := 0
 var last_dx := 0.0
 ## Her last shot, for the debug hook: what the finger asked for and where it went.
 var last_shot := {}
-var ai_hustle := false
 var intents: Array[String] = []
 var shots: Array[String] = []
 ## The timing meter as last shown, and where her last swipe fell on it (debug and tests).
@@ -89,8 +100,6 @@ var _marks := 0
 const LATE_GRACE := 0.2
 ## True while the ball in the air is a serve.
 var ball_is_serve := false
-## True when the CPU has been set to miss the ball now coming to it.
-var miss_planned := false
 ## Quality of the last shot the child hit (HitResolver.Q_*).
 var last_q := 0
 var serving := false
@@ -301,21 +310,9 @@ func _manual() -> bool:
 	return Game.move_mode != "auto" and not two_p
 
 
-## How much of the court's width the CPU's ordinary shots use against a player who
-## moves by hand: more on the harder levels.
-func _spread() -> float:
-	if _manual():
-		return lerpf(0.6, 0.95, Game.level * 0.5)
-	# Swiping to run: some wide balls from the first match (she runs by herself there,
-	# with the arrow), more of them the further up the ladder.
-	if not two_p and not practice:
-		return lerpf(0.3, 0.7, clampf(Game.level * 0.5, 0.0, 1.0))
-	return 0.0
-
-
-## The CPU's reach: a little longer while it hustles to one of her first balls.
+## The CPU's reach (it used to be longer while it hustled to her first balls).
 func _reach_cpu() -> float:
-	return Game.REACH_CPU + (0.8 if ai_hustle else 0.0)
+	return Game.REACH_CPU
 
 
 func _reach_human() -> float:
@@ -494,6 +491,11 @@ func _plan_receive(side: int, hit: Vector3) -> Vector3:
 	var back := players[side].dist_to(bh) + 0.6 < players[side].dist_to(fh)
 	swing_clip[side] = bh_clip if back else fh_clip
 	stand[side] = bh if back else fh
+	if side == HUMAN:
+		# The swipe she must make for it: right for a forehand, left for a backhand.
+		# A ball straight at her takes either.
+		side_need = -1 if back else 1
+		side_either = absf(players[side].dist_to(bh) - players[side].dist_to(fh)) < 0.9
 	swing_started[side] = false
 	return stand[side]
 
@@ -592,7 +594,7 @@ func _enter_serve(reposition: bool) -> void:
 	hud.set_gauge(gauge, charges)
 	cpu_returns = 0
 	her_hits = 0
-	miss_planned = false
+	cpu_beaten = false
 	land_ring.visible = false
 	var sv := scoring.server
 	serve_box = court.serve_box(sv, _from_right())
@@ -728,27 +730,36 @@ func _on_intent(d: Dictionary) -> void:
 				if _ball_coming():
 					hud.flash("SWIPE!", Color.WHITE, 0.5)
 				return
-			# A sideways swipe runs, unless the ball is already hers to hit: then it is a
-			# hit to the outer lane, as it always was.
-			if int(d.get("run", 0)) != 0 and not _manual() and not two_p \
-					and not (run_need == 0 and _swing_open()):
-				_dash(int(d.run))
-				return
 			# The first swipe inside the window counts; mashing does not improve it. Its
 			# timing counts from when the finger began to move, which is when the timing
 			# meter says to swipe; a slow swipe begun in time still counts.
 			var at := _frame_time(ball.sim.time - float(d.get("lag", 0.0)) * Engine.time_scale)
 			var grace := not pred.is_empty() and ball.sim.time <= float(pred.hit_t) + _late_w() + LATE_GRACE
-			# A wide ball she has to run to first (from match 3): the meter says RUN!, so a
+			var open := _swing_open() or (_swing_open(HUMAN, at) and grace)
+			var dir := int(d.get("side", 0))
+			# A sideways swipe before the ball is hers to hit, or towards a wide ball she has
+			# not run to yet, is a run that way. Inside the window it is her forehand
+			# (right) or backhand (left).
+			if dir != 0 and not _manual() and not two_p and (run_need != 0 or not open):
+				if run_need == 0 and pending.is_empty():
+					# Too early or too late to be a stroke: the meter says which.
+					if _ball_coming() and _shown_at(at) == "too early":
+						_mark_meter(at, false)
+					elif _missable() and _shown_at(at) != "too early":
+						_mark_meter(at, false)
+				_dash(dir)
+				return
+			# A wide ball she has to run to first (from match 2): the meter says RUN!, so a
 			# swipe up does not count yet; she can still run and swipe again.
 			if _must_run() and pending.is_empty():
 				_mark_meter(at, false, "run first")
 				return
-			if _swing_open() or (_swing_open(HUMAN, at) and grace):
+			if open:
 				if pending.is_empty():
 					pending = d
 					pending.at = at
-					_mark_meter(at, true)
+					pending.stroke = _stroke_for(d)
+					_mark_meter(at, true, "wrong way" if int(pending.stroke) == Tactics.WRONG else "")
 			else:
 				if _missable() and pending.is_empty():
 					_mark_meter(at, false)
@@ -802,7 +813,8 @@ func _serve_hit(side: int, intent: Dictionary, q: int) -> void:
 func _launch(side: int, spec: Dictionary, q: int, serving_now := false) -> void:
 	var from := ball.sim.pos
 	from.y = clampf(from.y, 0.45, 2.9)
-	var sol := ShotSolver.solve(court, from, spec.target, spec.flight, spec.spin)
+	var sol := ShotSolver.into_net(from, spec.target.x, spec.flight) if spec.get("into_net", false) \
+		else ShotSolver.solve(court, from, spec.target, spec.flight, spec.spin)
 	ball.sim.launch(from, sol.vel, sol.spin)
 	if side == CPU and last_hitter == HUMAN and not ball_is_serve:
 		cpu_returns += 1
@@ -812,7 +824,7 @@ func _launch(side: int, spec: Dictionary, q: int, serving_now := false) -> void:
 	if side == HUMAN:
 		last_q = q
 	last_super = false
-	miss_planned = false
+	cpu_beaten = false
 	last_hitter = side
 	serving = false
 	rally += 1
@@ -827,8 +839,12 @@ func _launch(side: int, spec: Dictionary, q: int, serving_now := false) -> void:
 	if side == CPU or not _manual():
 		players[side].target = _home(side)
 	run_need = 0
-	if side == HUMAN and not super_on:
-		players[HUMAN].speed_scale = 1.0
+	if not (side == HUMAN and super_on):
+		# Back towards the middle: side steps facing the net when it is near.
+		var base := float(Game.diff().speed) if side == CPU and not two_p else 1.0
+		var rec := not two_p and players[side].dist_to(_home(side)) < 2.6
+		players[side].shuffle = rec
+		players[side].speed_scale = base * (SHUFFLE_K if rec else 1.0)
 	for p in players:
 		p.set_stance("ready")
 	var rc := 1 - side
@@ -849,25 +865,23 @@ func _launch(side: int, spec: Dictionary, q: int, serving_now := false) -> void:
 		players[CPU].target = goal
 	elif rc == CPU:
 		cpu_goal = goal
-		# The CPU returns her first ball unless it was perfect, and tires later in a
-		# point (core/odds.gd). A serve is always returned when it can be reached.
-		# A super shot is timed perfectly by the game, so it is not also a perfect hit
-		# here: it adds its 50 points to the CPU's usual chance instead.
-		var miss := Odds.miss_chance(Game.diff(), cpu_returns, q == HitResolver.Q_PERFECT and not super_on,
-			spec.get("charged", false), her_hits)
-		# Her first balls of a point always come back: the CPU hustles to them.
-		var hustle: bool = not serving_now and Odds.free_hit(her_hits) and not spec.get("charged", false)
-		players[CPU].speed_scale = maxf(float(Game.diff().speed), 1.7) if hustle else float(Game.diff().speed)
-		ai_hustle = hustle
-		ai.plan(pred, court, CPU, 0.0 if serving_now else miss)
-		if hustle:
-			ai.react_left = 0.0
-		miss_planned = ai.fumble
-		if ai.fumble:
-			# Running to slightly the wrong spot: the ball will pass out of the racket's reach.
+		# The CPU goes for every ball that is going in and swings at it. It returns the
+		# ones it gets to, except now and then, more often when it had to stretch
+		# (core/tactics.gd). A super shot adds its 50 points.
+		var dd := Game.diff()
+		var spd := players[CPU].run_speed * float(dd.speed)
+		cpu_stretch = Tactics.stretch(players[CPU].dist_to(goal), float(pred.hit_t) - float(dd.react),
+			spd, Game.REACH_CPU - 0.4)
+		var sup: bool = spec.get("charged", false)
+		_set_pace(CPU, goal, float(pred.hit_t) - float(dd.react), float(dd.speed))
+		players[CPU].split_step()
+		ai.plan(pred, court, CPU, Tactics.cpu_error(dd, cpu_stretch, sup), sup)
+		if ai.whiff:
+			# A super it cannot handle: it lunges to just short of the ball.
 			var away := signf(goal.x - pred.hit.x)
 			cpu_goal.x += (away if away != 0.0 else 1.0) * ai.whiff_off
 	elif rc == HUMAN and not two_p and not _manual():
+		players[HUMAN].split_step()
 		_plan_run(goal)
 	elif not _manual():
 		players[rc].target = goal
@@ -901,8 +915,8 @@ func _in_reach(side: int, reach: float) -> bool:
 
 ## Forehand or backhand, from which side of the player the ball is on right now.
 func _run_required() -> bool:
-	# Matches 1 and 2 (and the practice rally) only show the arrow: she runs by herself.
-	return not practice and not two_p and not _manual() and (Game.rung >= 2 or Game.laps > 0)
+	# Match 1 (and the practice rally) only shows the arrow: she runs by herself.
+	return not practice and not two_p and not _manual() and (Game.rung >= 1 or Game.laps > 0)
 
 
 ## She is about to receive: run to the ball by herself, unless it is wide and running
@@ -913,12 +927,25 @@ func _plan_run(goal: Vector3) -> void:
 	last_dx = dx
 	var going_in: bool = pred.has_land and court.is_in(pred.land, HUMAN)
 	if absf(dx) <= WIDE or not going_in:
+		_set_pace(HUMAN, goal, float(pred.hit_t), 1.0)
 		me.target = goal
 		return
 	run_need = 1 if dx > 0.0 else -1
 	me.target = goal
-	if _run_required():
-		me.speed_scale = JOG
+	me.shuffle = false
+	me.speed_scale = JOG if _run_required() else 1.0
+
+
+## How a player goes to `goal` with `t` seconds to get there at `full` speed: side steps
+## facing the net at SHUFFLE_K of it when there is plenty of time and it is near, else a
+## run. Either way it gets there in time when it can (the reach rules use full speed).
+func _set_pace(side: int, goal: Vector3, t: float, full: float) -> void:
+	var p := players[side]
+	var dist := p.dist_to(goal)
+	var calm := not two_p and dist < 2.6 \
+		and dist / maxf(p.run_speed * full * SHUFFLE_K, 0.1) + Tactics.ACCEL_T + 0.3 < t
+	p.shuffle = calm
+	p.speed_scale = full * (SHUFFLE_K if calm else 1.0)
 
 
 ## A sideways swipe: towards a wide ball she sprints to it; the wrong way she takes a
@@ -934,6 +961,7 @@ func _dash(dir: int) -> void:
 		run_need = 0
 		me.target = stand[HUMAN]
 		me.speed_scale = DASH_SPEED
+		me.shuffle = false
 		return
 	if coming and run_need == 0:
 		# A ball she is already running to by herself: a swipe the other way does not
@@ -942,6 +970,33 @@ func _dash(dir: int) -> void:
 	var x := clampf(me.position.x + dir * 1.0, -(court.half_w + 1.2), court.half_w + 1.2)
 	me.target = Vector3(x, 0.0, me.target.z)
 	me.speed_scale = 1.0
+	me.shuffle = false
+
+
+## Her stroke from the swipe (core/tactics.gd): straight up a SLAM, sideways the right
+## way a forehand or backhand, the wrong way off the frame, pulled back a drop shot.
+## -1 in pass-and-play and when moving by hand, which keep aiming by the swipe's angle.
+func _stroke_for(d: Dictionary) -> int:
+	if two_p or _manual():
+		return -1
+	if int(d.get("type", 0)) == HitResolver.DROP:
+		return Tactics.DROP
+	var dir := int(d.get("side", 0))
+	if dir == 0:
+		return Tactics.SLAM
+	if dir == side_need or side_either:
+		return Tactics.FH if dir > 0 else Tactics.BH
+	return Tactics.WRONG
+
+
+## The swing she plays: the side her swipe chose when it may (a wrong-way swipe is seen
+## to be wrong), else the side of the ball; low, plain or high from its height.
+func _her_clip() -> String:
+	var st := int(pending.get("stroke", -1))
+	if st == Tactics.FH or st == Tactics.BH or st == Tactics.WRONG:
+		var dir := int(pending.get("side", 0))
+		return _with_height(HUMAN, "forehand" if dir > 0 else "backhand", float(pred.hit.y))
+	return _clip_for_ball(HUMAN)
 
 
 func _clip_for_ball(side: int) -> String:
@@ -1053,15 +1108,14 @@ func _update_meter() -> void:
 		if _ball_coming():
 			var d := Game.diff()
 			var qs := float(d.qscale) * widen
-			var aim := -1.0 if players[CPU].position.x > 0.0 else 1.0
 			m = {"dt": ball.sim.time - float(pred.hit_t), "e": float(d.early) * widen, "l": _late_w(),
-				"qs": qs, "swung": not pending.is_empty(), "aim": aim,
+				"qs": qs, "swung": not pending.is_empty(),
 				"run": run_need if _must_run() else 0,
-				# The open side of the far court, where a swipe that way sends the ball.
-				"aim_at": cam.unproject_position(Vector3(aim * court.half_w * 0.55, 0.0, -court.half_len * 0.62))}
+				# Which way to swipe: right for a forehand, left for a backhand.
+				"side": side_need, "either": side_either}
 		elif state == St.TOSS and scoring.server == HUMAN and serve_at < 0.0:
 			m = {"dt": (toss_t - toss_apex) * 0.8, "e": toss_apex * 0.8, "l": toss_apex * 0.8, "qs": 1.0,
-				"swung": not pending.is_empty(), "aim": 0.0, "run": 0, "serve": true}
+				"swung": not pending.is_empty(), "side": 0, "either": false, "run": 0, "serve": true}
 	if not m.is_empty():
 		m.phase = HitResolver.timing_label(float(m.dt), float(m.e), float(m.l), float(m.qs))
 		var now := toss_t if m.has("serve") else ball.sim.time
@@ -1085,9 +1139,22 @@ func _human_hit() -> void:
 	it.charged = is_super
 	if is_super:
 		q = HitResolver.Q_PERFECT
+	var stroke := int(it.get("stroke", -1))
+	if not is_super and stroke >= 0:
+		# Her timing decides where it goes (core/tactics.gd): a perfect forehand or backhand
+		# to the far corner away from the CPU, an OK one near the middle.
+		var fall := 1.0 if stroke == Tactics.FH else -1.0
+		var open := Tactics.open_side(HUMAN, players[CPU].position.x, players[HUMAN].position.x, fall)
+		var placed := Tactics.her_intent(stroke, q, float(it.at) < float(pred.hit_t), open)
+		placed.pos = it.get("pos", Vector2.ZERO)
+		it = placed
+		if stroke == Tactics.WRONG:
+			q = HitResolver.Q_OK
+	her_weak = bool(it.get("weak", false))
 	var spec := HitResolver.resolve(it, q, players[HUMAN].stats, court, HUMAN, rng,
 		Game.assist, 0.0 if is_super else 0.9 * (1.0 - Game.assist), Game.diff().pace)
 	last_shot = {"type": ["flat", "topspin", "slice", "drop", "lob"][int(spec.type)], "tap": it.get("tap", false),
+		"stroke": ["fh", "bh", "slam", "wrong", "drop"][stroke] if stroke >= 0 else "",
 		"lane": it.get("lane", -1), "power": snappedf(float(it.get("power", 0.0)), 0.01), "q": q,
 		"x": snappedf(spec.target.x, 0.01), "z": snappedf(spec.target.z, 0.01)}
 	if Game.debug:
@@ -1112,10 +1179,12 @@ func _human_hit() -> void:
 		HitResolver.LOB: "LOB!", HitResolver.DROP: "DROP SHOT!"}.get(int(spec.type), "")
 	# The timing meter says GOOD!, EARLY or LATE; the middle of the screen keeps PERFECT!
 	# and the shot's name.
+	if stroke == Tactics.SLAM and q != HitResolver.Q_OK:
+		named = "SLAM!"
 	if q == HitResolver.Q_PERFECT:
-		hud.flash("PERFECT!", Hud.GOLD)
+		hud.flash("PERFECT SLAM!" if named == "SLAM!" else "PERFECT!", Hud.GOLD)
 	elif named != "":
-		hud.flash(named, Color("8fd3ff"), 0.6)
+		hud.flash(named, Color("ff8a5c") if named == "SLAM!" else Color("8fd3ff"), 0.6)
 	miss_streak = 0
 
 
@@ -1163,8 +1232,14 @@ func _on_intent_p2(d: Dictionary) -> void:
 
 
 func _cpu_hit() -> void:
-	var it := ai.make_intent(court, CPU, players[HUMAN].position, _spread())
-	var q := ai.quality()
+	var it: Dictionary
+	if ai.error:
+		# A real swing that goes wrong: into the net, long or wide.
+		it = Tactics.error_intent(ai.error_kind, rng.randf_range(-0.7, 0.7))
+		cpu_note = "error: " + ["net", "long", "wide"][ai.error_kind]
+	else:
+		it = ai.make_intent(court, CPU, players[HUMAN].position, her_weak, cpu_stretch, practice)
+	var q := ai.quality(cpu_stretch)
 	var spec := HitResolver.resolve(it, q, players[CPU].stats, court, CPU, rng, 0.0,
 		Game.diff().aim_err, Game.diff().pace)
 	ai.active = false
@@ -1215,7 +1290,7 @@ func _end_point(winner: int, text: String) -> void:
 		return
 	if winner == HUMAN:
 		view.cheer(1.0)
-		var beat := miss_planned and last_hitter == HUMAN and last_q == HitResolver.Q_PERFECT
+		var beat := cpu_beaten and last_hitter == HUMAN
 		var word := "WINNER!" if beat else "POINT!"
 		if beat and last_super:
 			word = "SUPER WINNER!"
@@ -1397,7 +1472,7 @@ func _tick_toss(dt: float) -> void:
 				serve_at = cpu_serve_t
 				players[CPU].swing("serve-hit", lead)
 	elif toss_t >= serve_at:
-		var it := pending if sv == HUMAN else (pending2 if two_p else ai.make_intent(court, CPU, players[HUMAN].position, _spread()))
+		var it := pending if sv == HUMAN else (pending2 if two_p else ai.serve_intent())
 		_serve_hit(sv, it, serve_q)
 		if sv == HUMAN and serve_q == HitResolver.Q_PERFECT:
 			hud.flash("PERFECT!")
@@ -1415,34 +1490,49 @@ func _tick_rally(dt: float) -> void:
 		# Start the swing early enough that its contact frame lands on the hit.
 		if not swing_started[HUMAN] and t >= hit_at - players[HUMAN].clip_time(swing_clip[HUMAN], "contact"):
 			swing_started[HUMAN] = true
-			swing_clip[HUMAN] = _clip_for_ball(HUMAN)
+			swing_clip[HUMAN] = _her_clip()
 			players[HUMAN].swing(swing_clip[HUMAN], maxf(hit_at - t, 0.03))
 		if t >= hit_at:
 			if reach or pending.get("super", false):
 				_human_hit()
 			elif not _swing_open():
 				pending = {}
+	# Her hit just above starts a new ball, whose clock starts again from 0. Reading the
+	# old ball's time here made the CPU give up on her ball at once whenever the CPU's own
+	# ball had taken longer to reach her than hers would take to reach it: it swung at
+	# nothing straight away and stood still (the user: "standing next to the ball without
+	# even having to move and then not swing").
+	t = ball.sim.time
 	if last_hitter == HUMAN and two_p:
 		_tick_p2(t)
 	elif last_hitter == HUMAN:
 		ai.react_left -= dt
 		if ai.react_left <= 0.0:
 			players[CPU].target = cpu_goal
-		# The CPU always swings at a ball that is going in. A fumble is a swing at the
-		# wrong moment (`whiff_dt`), so the ball is seen to go past the racket.
+		# The CPU always swings at a ball that is going in, even one it cannot get to (a
+		# lunge: the low swing, reaching). Its errors are real swings into the net or out
+		# (`_cpu_hit`); against a super it may lunge and miss (`whiff_dt`).
 		var swing_t := ai.hit_t + ai.whiff_dt
 		if ai.active and not swing_started[CPU] and t >= swing_t - players[CPU].clip_time(swing_clip[CPU], "contact"):
 			swing_started[CPU] = true
-			swing_clip[CPU] = _clip_for_ball(CPU)
+			var reach_now := _in_reach(CPU, _reach_cpu())
+			var clip := _clip_for_ball(CPU)
+			var gap := players[CPU].dist_to(stand[CPU])
+			if (not reach_now or ai.whiff or gap > 0.45 or cpu_stretch > 0.7) and not clip.ends_with("-high"):
+				var low := clip.trim_suffix("-low") + "-low"
+				if players[CPU].info.clips.has(low):
+					clip = low
+			swing_clip[CPU] = clip
 			players[CPU].swing(swing_clip[CPU], maxf(swing_t - t, 0.03))
-			if ai.fumble or not _in_reach(CPU, _reach_cpu()):
+			if ai.whiff or not reach_now:
 				Sfx.play("whoosh")
 		if ai.active and not ai.resolved and t >= ai.hit_t:
-			if _in_reach(CPU, _reach_cpu()) and not ai.fumble:
+			if _in_reach(CPU, _reach_cpu()) and not ai.whiff:
 				_cpu_hit()
 			else:
 				ai.resolved = true
-				cpu_note = ("fumble %+.2f s" % ai.whiff_dt) if ai.fumble else "short by %.1f m" % (players[CPU].dist_to(pred.hit) - Game.REACH_CPU)
+				cpu_beaten = true
+				cpu_note = "lunged and missed" if ai.whiff else "short by %.1f m" % (players[CPU].dist_to(pred.hit) - Game.REACH_CPU)
 		if ai.active and ai.resolved and swing_started[CPU]:
 			ai.active = false
 	for i in _ball_steps(dt):
@@ -1716,7 +1806,13 @@ func _publish() -> void:
 			"opt": hud.options_rects() if hud.options_open else {}, "end_btn": hud.end_buttons(), "trail": hud._trail.size(),
 			"meter": {} if meter.is_empty() else {"phase": meter.phase, "dt": snappedf(float(meter.dt), 0.001),
 				"e": meter.e, "l": meter.l, "g": HitResolver.GOOD_T * float(meter.qs), "p": HitResolver.PERFECT_T * float(meter.qs),
-				"swung": meter.swung, "serve": meter.get("serve", false)}, "meter_res": meter_res,
+				"swung": meter.swung, "serve": meter.get("serve", false), "side": meter.get("side", 0),
+				"either": meter.get("either", false)}, "meter_res": meter_res, "cpu_stretch": snappedf(cpu_stretch, 0.01),
+			"cpu": [snappedf(players[CPU].position.x, 0.01), snappedf(players[CPU].position.z, 0.01),
+				snappedf(players[CPU].target.x, 0.01), snappedf(players[CPU].target.z, 0.01),
+				snappedf(players[CPU].speed_scale, 0.01), players[CPU].shuffle],
+			"hit": [snappedf(float(pred.get("hit", Vector3.ZERO).x), 0.01), snappedf(float(pred.get("hit", Vector3.ZERO).y), 0.01),
+				snappedf(float(pred.get("hit", Vector3.ZERO).z), 0.01), snappedf(float(pred.get("hit_t", 0.0)), 0.01)],
 			"points": scoring.points if scoring != null else [0, 0],
 			"server": scoring.server if scoring != null else 0, "rally": rally,
 			"toss_t": toss_t, "last_point": last_point, "pending": not pending.is_empty(), "shot": last_shot, "intents": intents, "shots": shots, "swipe_id": swipe._id, "state_t": state_t, "charges": charges, "widen": widen,
