@@ -13,12 +13,14 @@ const DIFFICULTY := [
 const CHARACTERS := {
 	"mina": {"name": "Mina", "speed": 3, "power": 2, "control": 4, "spin": 3},
 	"penny": {"name": "Penny Puffin", "speed": 3, "power": 3, "control": 3, "spin": 3},
+	"barnaby": {"name": "Barnaby Bear", "speed": 2, "power": 4, "control": 3, "spin": 2},
 }
 
 ## A swipe counts from `early` seconds before the ideal moment to `late` seconds after
-## (per difficulty row). An early swipe is held until the ball is this close in time,
-## so the racket always meets the ball near the player.
-const CONTACT_LEAD := 0.10
+## (per difficulty row). An early swipe is held until the ball is this close in time
+## to the spot the swing clip reaches, so the racket visibly meets the ball.
+const CONTACT_LEAD := 0.03
+## How far from the ideal standing spot a player can be and still reach the ball, plus 0.4.
 const REACH_HUMAN := 1.7
 const REACH_CPU := 1.3
 
@@ -33,6 +35,16 @@ var court_variant := "stylised"
 var debug := false
 var seed_value := 0
 var build_stamp := "dev"
+## Who plays: the near player and the far (CPU) player.
+var p1 := "mina"
+var p2 := "penny"
+## Character viewer (see match/viewer.gd): ids to show, clip, time in the clip, camera.
+var viewer := ""
+var view_clip := "idle"
+var view_t := -1.0
+var view_yaw := 0.0
+var view_pitch := 18.0
+var view_dist := 9.0
 
 
 func _ready() -> void:
@@ -68,6 +80,26 @@ func _ready() -> void:
 				debug = kv[1] == "1"
 			"seed":
 				seed_value = int(kv[1])
+			"speed":
+				Engine.time_scale = clampf(float(kv[1]), 0.05, 4.0)
+			"p1":
+				if CHARACTERS.has(kv[1]):
+					p1 = kv[1]
+			"p2":
+				if CHARACTERS.has(kv[1]):
+					p2 = kv[1]
+			"viewer":
+				viewer = kv[1]
+			"clip":
+				view_clip = kv[1]
+			"t":
+				view_t = float(kv[1])
+			"yaw":
+				view_yaw = float(kv[1])
+			"pitch":
+				view_pitch = float(kv[1])
+			"dist":
+				view_dist = float(kv[1])
 
 
 func diff() -> Dictionary:

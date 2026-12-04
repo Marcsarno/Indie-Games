@@ -1,45 +1,79 @@
 class_name TennisPlayer
 extends Node3D
-## A placeholder character built from primitives, with code-driven motion.
-## It auto-runs to `target`; the real rigged characters replace this in M2.
-## Built facing -Z; the far player is turned around.
+## One character on court: the rigged model, its clips, and the auto-run to `target`.
+## The models and clips come from blender/build_all.py; ClipTable says where and when
+## each swing meets the ball, so the match can stand the player in the right spot.
 
-const SKIN := Color("f2b98a")
+## Models are about 1.8 m tall; this is on top of Game.char_scale.
+const MODEL_SCALE := 0.95
+const BLEND := 0.12
+## Ground speed that matches the run clip at normal playback, per unit of model scale.
+const RUN_STRIDE := 1.7
+
+static var _shader: Shader
 
 var side := 0
+var look := ""
 var stats := {}
 var run_speed := 6.0
 var speed_scale := 1.0
 var target := Vector3.ZERO
+var info := {}
+var model_scale := 1.0
 
-var _body: Node3D
-var _arm: Node3D
+var _pivot: Node3D
+var _anim: AnimationPlayer
+var _skel: Skeleton3D
+var _mat: ShaderMaterial
+var _hand_bone := -1
 var _ring: MeshInstance3D
 var _ring_mat: StandardMaterial3D
 var _mood := 0
-var _t := 0.0
-var _swing := -1.0
+var _stance := "idle"
+var _vel := Vector3.ZERO
 var _moving := false
-var _lean := 0.0
+var _oneshot := false
+var _hold := false
+var _yaw := 0.0
+var _flash := 0.0
 
 
-func setup(p_side: int, look: String, p_stats: Dictionary) -> void:
+func setup(p_side: int, p_look: String, p_stats: Dictionary) -> void:
 	side = p_side
+	look = p_look
 	stats = p_stats
+	info = ClipTable.DATA[look]
 	run_speed = Game.run_speed(stats)
-	Look.blob(self, 0.48 * Game.char_scale)
-	_body = Node3D.new()
-	_body.scale = Vector3.ONE * Game.char_scale
-	add_child(_body)
-	if side == 1:
-		_body.rotation.y = PI
-	_arm = Node3D.new()
-	_body.add_child(_arm)
-	if look == "penny":
-		_build_penny()
-	else:
-		_build_mina()
-	_build_racket()
+	model_scale = Game.char_scale * MODEL_SCALE
+	Look.blob(self, 0.33 * model_scale)
+	_pivot = Node3D.new()
+	_pivot.scale = Vector3.ONE * model_scale
+	add_child(_pivot)
+	var scene: PackedScene = load("res://art/chars/%s.glb" % look)
+	var model := scene.instantiate()
+	_pivot.add_child(model)
+	_skel = model.find_child("Skeleton3D", true, false)
+	_anim = model.find_child("AnimationPlayer", true, false)
+	if _shader == null:
+		_shader = load("res://art/chars/character.gdshader")
+	_mat = ShaderMaterial.new()
+	_mat.shader = _shader
+	for c in _skel.get_children():
+		if c is MeshInstance3D:
+			c.material_override = _mat
+			c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			# The rest-pose bounds are too small for a jump or a full swing.
+			c.extra_cull_margin = 2.0
+	_hand_bone = _skel.find_bone("forearm.L")
+	var springs := SpringBones.new()
+	_skel.add_child(springs)
+	springs.add("hair", Vector3(0.1, -0.85, -0.5), 90.0, 5.0, 55.0)
+	springs.add("tail", Vector3(0, -0.2, -1.0), 140.0, 7.0, 30.0)
+	springs.add("ear.L", Vector3(0.3, 1.0, 0), 260.0, 9.0, 14.0)
+	springs.add("ear.R", Vector3(-0.3, 1.0, 0), 260.0, 9.0, 14.0)
+	_anim.animation_finished.connect(_on_clip_done)
+	_anim.play("idle")
+	_face(0.0)
 	if side == 0:
 		_ring_mat = StandardMaterial3D.new()
 		_ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -53,73 +87,66 @@ func setup(p_side: int, look: String, p_stats: Dictionary) -> void:
 		set_ring(false)
 
 
-func _build_mina() -> void:
-	var b := _body
-	var s := Look.sphere(0.5)
-	for x in [-0.15, 0.15]:
-		Look.part(b, s, Color.WHITE, Vector3(x, 0.08, -0.03), Vector3(0.2, 0.15, 0.3))
-		Look.part(b, Look.cyl(0.065, 0.07, 0.32), SKIN, Vector3(x * 0.95, 0.3, 0))
-		Look.part(b, Look.box(Vector3(0.02, 0.2, 0.1)), Color.WHITE, Vector3(x * 1.65, 0.52, 0))
-	Look.part(b, Look.cyl(0.23, 0.25, 0.24), Color("1f2f66"), Vector3(0, 0.52, 0))
-	Look.part(b, s, Color("f0604d"), Vector3(0, 0.86, 0), Vector3(0.54, 0.62, 0.44))
-	Look.part(b, Look.sphere(0.31), SKIN, Vector3(0, 1.36, 0))
-	Look.part(b, Look.sphere(0.33), Color("4a2c22"), Vector3(0, 1.41, 0.06))
-	Look.part(b, Look.sphere(0.17), Color("4a2c22"), Vector3(0, 1.2, 0.4), Vector3(1, 1.25, 1))
-	Look.part(b, Look.sphere(0.075), Color("f08a2b"), Vector3(0, 1.34, 0.33))
-	for x in [-0.11, 0.11]:
-		Look.part(b, Look.sphere(0.045, 8), Color.BLACK, Vector3(x, 1.37, -0.28))
-		Look.part(b, Look.sphere(0.06, 8), SKIN, Vector3(x * 2.8, 1.33, 0))
-	var la := Look.part(b, Look.cyl(0.055, 0.06, 0.34), SKIN, Vector3(-0.31, 0.84, -0.05))
-	la.rotation = Vector3(0.5, 0, -0.35)
-	_arm.position = Vector3(0.3, 0.95, 0)
-	var ua := Look.part(_arm, Look.cyl(0.06, 0.055, 0.32), SKIN, Vector3(0, 0, -0.16))
-	ua.rotation.x = PI / 2
-	Look.part(_arm, Look.cyl(0.07, 0.07, 0.07), Color.WHITE, Vector3(0, 0, -0.3)).rotation.x = PI / 2
+## The model is built facing +Z. Side 0 looks towards -Z, side 1 towards +Z.
+func _face(yaw: float) -> void:
+	_pivot.rotation.y = (PI if side == 0 else 0.0) + yaw
 
 
-func _build_penny() -> void:
-	var b := _body
-	var s := Look.sphere(0.5)
-	var navy := Color("2b2d42")
-	var orange := Color("ff8c42")
-	for x in [-0.17, 0.17]:
-		Look.part(b, s, orange, Vector3(x, 0.06, -0.1), Vector3(0.24, 0.11, 0.32))
-		Look.part(b, Look.sphere(0.05, 8), Color.BLACK, Vector3(x * 0.75, 1.27, -0.3))
-	Look.part(b, s, navy, Vector3(0, 0.58, 0), Vector3(0.92, 1.0, 0.82))
-	Look.part(b, s, Color.WHITE, Vector3(0, 0.54, -0.17), Vector3(0.68, 0.8, 0.52))
-	Look.part(b, Look.sphere(0.33), navy, Vector3(0, 1.22, 0))
-	Look.part(b, Look.sphere(0.27), Color.WHITE, Vector3(0, 1.19, -0.11), Vector3(1.05, 0.9, 0.8))
-	Look.part(b, Look.cyl(0.0, 0.13, 0.3), orange, Vector3(0, 1.15, -0.4)).rotation.x = -PI / 2
-	var band := Look.part(b, Look.torus(0.29, 0.35), Color("2bb3a3"), Vector3(0, 1.38, 0.02))
-	band.rotation.x = 0.18
-	band.scale.y = 1.3
-	Look.part(b, s, navy, Vector3(-0.44, 0.64, 0), Vector3(0.16, 0.5, 0.34)).rotation.z = -0.25
-	_arm.position = Vector3(0.42, 0.78, 0)
-	Look.part(_arm, s, navy, Vector3(0, 0, -0.14), Vector3(0.15, 0.2, 0.42))
+func clip_time(clip: String, key: String) -> float:
+	return float(info.clips[clip].get(key, 0.0))
 
 
-func _build_racket() -> void:
-	var orange := Color("f08a2b")
-	var r := Node3D.new()
-	r.position = Vector3(0, 0, -0.32)
-	_arm.add_child(r)
-	Look.part(r, Look.cyl(0.03, 0.03, 0.34, 8), orange.darkened(0.25), Vector3(0, 0, -0.17)).rotation.x = PI / 2
-	var head := Node3D.new()
-	head.position = Vector3(0, 0, -0.58)
-	head.rotation.z = 0.9
-	head.scale = Vector3(0.85, 1.0, 1.15)
-	r.add_child(head)
-	Look.part(head, Look.torus(0.2, 0.25, 20), orange, Vector3.ZERO)
-	Look.part(head, Look.cyl(0.2, 0.2, 0.012, 16), Color(1, 1, 1, 0.55), Vector3.ZERO, Vector3.ONE, true)
+## Where the racket meets the ball in `clip`, as a world offset from the feet.
+func contact_offset(clip: String) -> Vector3:
+	var c: Vector3 = info.clips[clip].contact_at * model_scale
+	var s := CourtSpec.side_sign(side)
+	return Vector3(c.x * s, c.z, -c.y * s)
 
 
-func swing() -> void:
-	_swing = 0.0
+## The free hand, where the ball is held before a serve.
+func hand_pos() -> Vector3:
+	var hand: Vector3 = info.hand_l
+	return _skel.global_transform * (_skel.get_bone_global_pose(_hand_bone) * hand) + Vector3(0, 0.12, 0)
+
+
+## Plays a one-shot clip so that its contact frame comes `lead` seconds from now.
+func swing(clip := "forehand", lead := -1.0) -> void:
+	var contact := clip_time(clip, "contact")
+	var from := 0.0 if lead < 0.0 else clampf(contact - lead, 0.0, contact)
+	_anim.play(clip, 0.06 if from > 0.05 else BLEND)
+	_anim.seek(from, true)
+	_oneshot = true
+	_hold = false
+
+
+func is_swinging() -> bool:
+	return _oneshot and not _hold
+
+
+## Ball toss: goes up into the trophy pose and waits there for the hit.
+func toss() -> void:
+	_anim.play("serve-toss", BLEND)
+	_oneshot = true
+	_hold = true
+
+
+## "idle" between points, "ready" when a ball may come.
+func set_stance(s: String) -> void:
+	_stance = s
+	if _hold:
+		_hold = false
+		_oneshot = false
 
 
 func set_mood(m: int) -> void:
 	_mood = m
-	_t = 0.0
+	if m != 0:
+		_oneshot = false
+		_hold = false
+
+
+func hit_flash() -> void:
+	_flash = 1.0
 
 
 func set_ring(ready: bool) -> void:
@@ -134,6 +161,11 @@ func dist_to(p: Vector3) -> float:
 	return Vector2(p.x - position.x, p.z - position.z).length()
 
 
+func _on_clip_done(_clip: StringName) -> void:
+	if not _hold:
+		_oneshot = false
+
+
 ## Movement, called from the fixed tick.
 func tick(dt: float) -> void:
 	var to := Vector3(target.x - position.x, 0.0, target.z - position.z)
@@ -142,38 +174,42 @@ func tick(dt: float) -> void:
 	if d > 0.001:
 		var stp := minf(d, run_speed * speed_scale * dt)
 		position += to / d * stp
-		_lean = clampf(to.x / maxf(d, 0.5), -1.0, 1.0) if _moving else 0.0
+		_vel = to / d * (stp / dt)
 	else:
-		_lean = 0.0
+		_vel = Vector3.ZERO
 
 
 func _process(dt: float) -> void:
-	_t += dt
-	var y := 0.0
-	var tilt := 0.0
-	var arm_y := -0.5
-	var arm_x := 0.0
-	if _mood == 1:
-		y = absf(sin(_t * 7.0)) * 0.4
-		arm_x = 1.1
-		arm_y = 0.2
-	elif _mood == 2:
-		tilt = -0.28
-		y = -0.03
-	elif _moving:
-		y = absf(sin(_t * 13.0)) * 0.08
+	if _flash > 0.0:
+		_flash = maxf(0.0, _flash - dt * 6.0)
+		_mat.set_shader_parameter("flash", _flash * 0.25)
+	var yaw := 0.0
+	if not _oneshot:
+		var clip := _stance
+		var speed := 1.0
+		if _mood == 1:
+			clip = "win"
+		elif _mood == 2:
+			clip = "lose"
+		elif _moving:
+			clip = "run"
+			# Turn part of the way towards where the feet are going; backpedal when
+			# the way is behind, so the player never turns away from the net.
+			var s := CourtSpec.side_sign(side)
+			var fwd := -_vel.z * s
+			var right := _vel.x * s
+			var ang := atan2(right, fwd)
+			var v := _vel.length()
+			speed = clampf(v / (RUN_STRIDE * model_scale), 0.8, 1.7)
+			if absf(ang) <= deg_to_rad(115.0):
+				yaw = -clampf(ang, -1.3, 1.3)
+			else:
+				yaw = -clampf(wrapf(ang - PI, -PI, PI), -0.8, 0.8)
+				speed = -speed
+		if _anim.current_animation != clip:
+			_anim.play(clip, 0.18 if clip == "run" else 0.22)
+		_anim.speed_scale = speed
 	else:
-		y = sin(_t * 3.0) * 0.012
-	if _swing >= 0.0:
-		_swing += dt / 0.3
-		var k := clampf(_swing, 0.0, 1.0)
-		var e := 1.0 - pow(1.0 - k, 3.0)
-		arm_y = lerpf(-2.1, 1.3, e)
-		arm_x = sin(k * PI) * 0.35
-		if _swing >= 1.5:
-			_swing = -1.0
-	_body.position.y = y
-	_body.rotation.x = lerpf(_body.rotation.x, tilt, minf(1.0, dt * 10.0))
-	var face := 1.0 if side == 0 else -1.0
-	_body.rotation.z = lerpf(_body.rotation.z, -_lean * 0.16 * face, minf(1.0, dt * 10.0))
-	_arm.rotation = Vector3(arm_x, lerp_angle(_arm.rotation.y, arm_y, minf(1.0, dt * 30.0)), 0)
+		_anim.speed_scale = 1.0
+	_yaw = lerp_angle(_yaw, yaw, minf(1.0, dt * 12.0))
+	_face(_yaw)

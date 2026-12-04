@@ -85,7 +85,9 @@ static func predict(sim: BallSim, max_z: float) -> Dictionary:
 					d.hit_t = s.time
 				break
 		elif d.has_land and not d.has_hit:
-			if (vy > 0.0 and s.vel.y <= 0.0) or absf(s.pos.z) >= max_z:
+			# The top of the bounce, or the back limit. A ball that lands close to the
+			# limit still gets room to come up off the ground.
+			if (vy > 0.0 and s.vel.y <= 0.0) or absf(s.pos.z) >= maxf(max_z, absf(d.land.z) + 0.7):
 				d.has_hit = true
 				d.hit = s.pos
 				d.hit_t = s.time

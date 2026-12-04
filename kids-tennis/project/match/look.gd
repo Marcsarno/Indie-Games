@@ -72,3 +72,20 @@ static func blob(parent: Node3D, radius: float) -> MeshInstance3D:
 	var mi := part(parent, sphere(1.0, 16), Color(0.05, 0.08, 0.2, 0.28), Vector3(0, 0.02, 0),
 		Vector3(radius, 0.002, radius), true)
 	return mi
+
+
+## Sky colour, ambient light and the sun, shared by the match and the character viewer.
+static func light_scene(parent: Node) -> void:
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("78c0f2")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color.WHITE
+	env.ambient_light_energy = 0.8
+	var we := WorldEnvironment.new()
+	we.environment = env
+	parent.add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-52, 28, 0)
+	sun.light_energy = 0.85
+	parent.add_child(sun)

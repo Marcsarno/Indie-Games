@@ -7,11 +7,12 @@ test plan). `docs/Concept Art.png` is the visual target.
 
 Play link: see "Deploy" below.
 
-## Where it stands (Dec 3, 2026)
+## Where it stands (Dec 4, 2026)
 
-Done: M0 (pipeline) and M1 (feel spike), plus a basic match loop from M3.
-Not started: M2 (Blender rig, real characters, toon and outline shaders), menus,
-character select, pass-and-play, tutorial, music.
+Done: M0 (pipeline), M1 (feel spike), a basic match loop from M3, and most of M2: the
+user's three character models (Mina, Barnaby Bear, Penny Puffin) are rigged, animated and
+in the game. See "Characters" below.
+Not started: menus, character select, pass-and-play, tutorial, music, the second court.
 
 What is playable now:
 
@@ -25,16 +26,69 @@ What is playable now:
 - Special gauge (bottom centre) fills on good and perfect hits and stores two charges.
 - CPU on Easy, Medium or Hard. It uses the same resolver and solver as the player.
 - Points count 1, 2, 3. The server switches every point. A loss still earns stars.
-- Placeholder Mina (near) and Penny Puffin (far), built from primitives in code.
+- Mina (near) plays Penny Puffin (far). `?p1=barnaby&p2=mina` picks other characters.
+  Each has nine clips: idle, ready, run, forehand, backhand, serve toss, serve hit, win, lose.
+  The swing starts before the ball arrives so the racket meets it, and the player picks
+  forehand or backhand from the side the ball is on.
 - Sounds are generated in code (`autoload/sfx.gd`), so there are no audio files yet.
 
 ## Still waiting on the user
 
-The spike's whole point is numbers from a real iPhone, which only the user can get:
+The camera tilt (see "Next steps", item 2). And numbers from a real iPhone, which only the user can get:
 frame rate (shown bottom left with the render scale and build stamp), load time, whether
 sound plays after the tap, whether the layout respects the notch and home bar, and whether
 a child can return five balls in a row. Also still open from the plan: which iPhone and iOS
 version, and confirmation of the first four characters and two courts.
+
+## Characters
+
+The user supplied the models on Dec 4, 2026 (`blender/sources/`: GLBs, their own build
+scripts and reference renders) and set them as the quality floor: the game may not look
+worse than those renders. They arrive static: separate named parts, no rig, no animation.
+
+`blender/build_all.py` turns each one into a game character. Nothing is modelled by hand,
+so a new character is a new `blender/chars/<id>.json` and one command:
+
+```bash
+bash ../gobble-kitchen/scripts/setup-blender.sh     # headless Blender 4.2 as `blender42`
+blender42 -b --disable-autoexec --python blender/build_all.py
+blender42 -b --disable-autoexec --python blender/build_all.py -- --only mina \
+    --preview /tmp/pv --clips "forehand:5,9,12"     # Cycles pictures of single poses
+```
+
+- `chars/<id>.json`: joint positions, and a rule per part name saying which bones move it
+  (`rigid`, `side`, `arm`, `leg`, `jersey`, `shorts`). The racket hangs off its own bone.
+- `lib/rig.py`: one 19-bone skeleton for everyone. Every bone points straight up, so every
+  rest rotation is the identity in Blender, glTF and Godot.
+- `lib/character.py`: skin weights by rule, extra edge rings at the knees, baked soft
+  shading (ambient occlusion by ray casts, kept apart per body part so it stays true when
+  limbs move), everything joined into one mesh with one material. Triangle counts are kept
+  (Mina 10.7k, Barnaby 10.1k, Penny 4.0k); nothing is decimated.
+- `lib/clips.py`: the nine clips, written once as pose tables in the character's own terms
+  (which way each arm segment points, where the feet stand, how far the hips drop) and
+  solved per character, legs by two-bone IK. The same table works on all three bodies.
+- Output: `project/art/chars/<id>.glb` (mesh, skeleton, clips) and `clip_table.gd`, which
+  tells the game each clip's length and where and when a swing meets the ball.
+
+In Godot: `art/chars/character.gdshader` (vertex colour is the base colour, its alpha the
+baked shading, UV.x marks glossy parts; wrapped soft light, a rim, no outline, to match
+the clay look of the renders), `match/player.gd` (model, clips, run facing),
+`match/spring_bones.gd` (ponytail, tail and ears lag and swing; those bones are not keyed).
+The `.glb.import` files are committed because they turn off LODs and track stripping.
+
+Things that were not obvious:
+
+- Godot decodes vertex colours from sRGB by itself. The colours are therefore stored
+  sRGB-encoded (which also avoids banding in the dark navy) and the shader must not
+  decode them again; doing so made everything dark and oversaturated.
+- Godot drops the `-loop` suffix from clip names on import (`idle-loop` becomes `idle`).
+- Blender's glTF export uses the scene frame rate, so the scene is set to 30 fps.
+- A mesh attribute reference goes stale as soon as another attribute is added; fetch it
+  again by name.
+
+Checking the look: `node tools/view.cjs <dir> "name=viewer=mina,barnaby,penny&clip=forehand&t=0.3&yaw=15"`
+opens the character viewer (`match/viewer.gd`) in the web build and saves a picture.
+`?speed=0.3` slows the whole game for looking at swings.
 
 ## Run, test, build
 
@@ -57,7 +111,8 @@ headless Chromium are software-rendered and mean nothing for the iPhone.
 
 URL parameters for tuning on the phone: `diff=0|1|2`, `assist=0..1`, `points=N`, `cam=<tilt>`,
 `fov=<deg>`, `cscale=<character size>`, `court=real` (real proportions at 70%), `seed=N`,
-`debug=1`. Example: `?diff=1&cam=55&fov=50`.
+`debug=1`, `p1=` and `p2=` (`mina`, `barnaby`, `penny`), `speed=<time scale>`,
+`viewer=<ids>` with `clip=`, `t=`, `yaw=`, `pitch=`, `dist=`. Example: `?diff=1&cam=55&fov=50`.
 
 ## Deploy
 
@@ -84,20 +139,33 @@ Vercel connector. The Actions flow is still possible later if a `VERCEL_TOKEN` i
   `scoring.gd`.
 - `match/match.gd` builds the scene and runs the state machine
   Boot -> Serve -> Toss -> Rally -> PointEnd -> MatchEnd. `swipe_detector.gd` (touches ->
-  intent; `classify` is static and tested), `ai_controller.gd`, `player.gd` (placeholder
-  body, auto-run, code-driven swing), `ball.gd`, `camera_rig.gd` (fits the court to any
+  intent; `classify` is static and tested), `ai_controller.gd`, `player.gd` (rigged
+  model, clips, auto-run), `spring_bones.gd`, `viewer.gd`, `ball.gd`, `camera_rig.gd` (fits the court to any
   portrait size), `court_view.gd` (Stadium court), `hud.gd`, `look.gd` (shared materials).
 - `autoload/game.gd` holds every tuning table: difficulty rows, character stats, hit
   windows, reach, camera defaults. `sfx.gd` makes the sounds. `web_platform.gd` reads the
   safe-area insets from CSS.
 - `web/shell.html` is the HTML shell: loading bar, rotate-to-portrait overlay, an
   unsupported-browser message, and the build stamp.
-- The main scene is `scenes/main.tscn`, one node with `match.gd`; everything else is made in code.
+- The main scene is `scenes/main.tscn`, one node with `main.gd`, which starts the match or
+  the character viewer; everything else is made in code.
 
 Side 0 is the player at z > 0, hitting towards -z. Side 1 is the CPU. Y is up.
 
 ## Where the build differs from the plan, and why
 
+- **Clips are baked into each character's file**, not kept in one shared animation
+  library. They are still written once: the build solves the same pose tables for each
+  body, which fits each character better than replaying one set of bone angles would.
+- **No outline and no hard toon bands.** The user's reference renders are soft and matte,
+  so the shader copies that.
+- **Standing spot**: a player now runs to where the chosen swing puts the racket on the
+  ball (about 1.2 m to the side and 1 m behind it at this character size), and the ball
+  is hit at the top of its bounce or 0.4 m past the baseline, whichever comes first.
+  A player who does not get all the way there can still return any ball within the old
+  reach distance, so the game is as forgiving as before.
+- **Serve**: the ball is held in the free hand, tossed to where the serve swing meets it,
+  and hit 0.1 s after the swipe so the racket is seen to arrive.
 - **Characters are drawn 1.7x life size** (`Game.char_scale`) and the ball is drawn at 0.2 m
   while it is simulated at 0.09 m. The concept art has the same oversized look, and at true
   size the players were about 50 px tall on a phone.
@@ -130,8 +198,11 @@ Side 0 is the player at z > 0, hitting towards -z. Side 1 is the CPU. Y is up.
 ## Next steps
 
 1. Get the iPhone numbers from the user and tune hit windows, pace and camera from them.
-2. M2: shared Blender rig, Penny, three clips, toon and outline shaders, shared animation
-   library in Godot. `gobble-kitchen/scripts/setup-blender.sh` installs headless Blender 4.2.
-3. Headless CPU-versus-CPU balance simulation (needs the match rules moved out of
+   Two skinned 10k-triangle characters are new since the last numbers.
+2. Camera: at the planned 60 degree tilt the near player is mostly the top of a head. 52
+   shows the new models much better (`?cam=52`). Waiting for the user to choose.
+3. Characters: faces do not change yet (no blink, no mouth shapes); swing height does not
+   follow the ball's height; the fourth character and character stats screen are open.
+4. Headless CPU-versus-CPU balance simulation (needs the match rules moved out of
    `match.gd` into a node-free class).
-4. Menus, character select, results with saved stars, pass-and-play, tutorial.
+5. Menus, character select, results with saved stars, pass-and-play, tutorial.

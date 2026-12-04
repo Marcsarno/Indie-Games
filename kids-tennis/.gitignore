@@ -1,3 +1,4 @@
 build/
 .vercel/
 .cache/
+__pycache__/
