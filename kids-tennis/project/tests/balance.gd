@@ -25,6 +25,8 @@ func _init() -> void:
 			var p := a.substr(7).split(",")
 			spread_lo = float(p[0])
 			spread_hi = float(p[1])
+		elif a.begins_with("slow="):
+			slow = float(a.substr(5))
 		elif a.begins_with("wide="):
 			wide = float(a.substr(5))
 	if quick:
@@ -102,6 +104,8 @@ var dash := 1.6
 var spread_lo := 0.45
 var spread_hi := 0.85
 var quick := false
+## Without the sideways swipe she jogs towards a wide ball at this share of her speed.
+var slow := 0.0
 
 const KIDS := [
 	{"name": "steady", "late": 0.04, "sd": 0.14, "run_p": 0.95, "run_t": 0.35},
@@ -123,7 +127,7 @@ func _matches(game: Node, c: CourtSpec, rng: RandomNumberGenerator) -> void:
 		levels = [0.0, 0.5, 1.0, 1.5, 2.0]
 		n_matches = 120
 		kids = [KIDS[1]]
-		print("quick: dash %.2f, spread %.2f-%.2f, wide %.2f" % [dash, spread_lo, spread_hi, wide])
+		print("quick: dash %.2f, spread %.2f-%.2f, wide %.2f, slow %.2f" % [dash, spread_lo, spread_hi, wide, slow])
 	var head := "  %-8s" % ""
 	for l in levels:
 		head += "  L%.1f          " % l
@@ -263,8 +267,9 @@ func _point(game: Node, c: CourtSpec, rng: RandomNumberGenerator, d: Dictionary,
 				# A wide ball: she swipes sideways (or not), then sprints.
 				st.wides += 1
 				var t_run := maxf(0.2, rng.randfn(float(kid.run_t), 0.1))
-				if rng.randf() > float(kid.run_p) \
-						or not _reaches(pos[0], pred, speed[0] * dash, t_run, game.REACH_HUMAN):
+				var swiped := rng.randf() <= float(kid.run_p)
+				if (swiped and not _reaches(pos[0], pred, speed[0] * dash, t_run, game.REACH_HUMAN)) \
+						or (not swiped and not _reaches(pos[0], pred, speed[0] * slow, 0.0, game.REACH_HUMAN)):
 					st.wide_lost += 1
 					return 1
 			elif not use_super and not _reaches(pos[0], pred, speed[0], 0.0, game.REACH_HUMAN):

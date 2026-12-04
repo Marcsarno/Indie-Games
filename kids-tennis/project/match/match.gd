@@ -21,12 +21,12 @@ const TAP_SNAP := 2.2
 ## A touch this close to the joystick's centre takes hold of it (canvas pixels).
 const STICK_GRAB := 175.0
 ## Swipe to run (phase 3): a ball whose standing spot is more than WIDE metres to her
-## side needs a sideways swipe from match 3 on. Without one she only shuffles SHUFFLE
-## metres towards it and can return it only from within RUN_REACH of the spot.
+## side needs a sideways swipe from match 3 on. Without one she only jogs towards it at
+## JOG of her speed, so a really wide ball goes past; with one she sprints (DASH_SPEED).
+## tests/balance.gd chose these (`quick` mode).
 const WIDE := 1.4
-const SHUFFLE := 0.5
-const RUN_REACH := 0.6
-const DASH_SPEED := 1.6
+const JOG := 0.5
+const DASH_SPEED := 2.0
 
 var court: CourtSpec
 var rng := RandomNumberGenerator.new()
@@ -819,8 +819,6 @@ func _launch(side: int, spec: Dictionary, q: int, serving_now := false) -> void:
 func _in_reach(side: int, reach: float) -> bool:
 	if side == HUMAN and _manual():
 		return players[side].dist_to(stand[side]) <= REACH_MANUAL
-	if side == HUMAN and run_need != 0 and _run_required():
-		return players[side].dist_to(stand[side]) <= RUN_REACH
 	return players[side].dist_to(pred.hit) <= reach or players[side].dist_to(stand[side]) <= reach - 0.4
 
 
@@ -831,7 +829,7 @@ func _run_required() -> bool:
 
 
 ## She is about to receive: run to the ball by herself, unless it is wide and running
-## is up to her (then shuffle a little towards it and show the arrow).
+## is up to her (then jog towards it and show the arrow).
 func _plan_run(goal: Vector3) -> void:
 	var me := players[HUMAN]
 	var dx := goal.x - me.position.x
@@ -841,14 +839,14 @@ func _plan_run(goal: Vector3) -> void:
 		me.target = goal
 		return
 	run_need = 1 if dx > 0.0 else -1
+	me.target = goal
 	if _run_required():
-		me.target = Vector3(me.position.x + run_need * SHUFFLE, 0.0, goal.z)
-	else:
-		me.target = goal
+		me.speed_scale = JOG
 
 
 ## A sideways swipe: towards a wide ball she sprints to it; the wrong way she takes a
 ## step that way (and can still swipe back). With no ball coming, just a step.
+## Towards a ball that is not wide she sprints too; away from it, nothing.
 func _dash(dir: int) -> void:
 	var me := players[HUMAN]
 	runs_done += 1
@@ -860,8 +858,13 @@ func _dash(dir: int) -> void:
 		me.target = stand[HUMAN]
 		me.speed_scale = DASH_SPEED
 		return
+	if coming and run_need == 0:
+		# A ball she is already running to by herself: a swipe the other way does not
+		# pull her off it.
+		return
 	var x := clampf(me.position.x + dir * 1.0, -(court.half_w + 1.2), court.half_w + 1.2)
 	me.target = Vector3(x, 0.0, me.target.z)
+	me.speed_scale = 1.0
 
 
 func _clip_for_ball(side: int) -> String:
