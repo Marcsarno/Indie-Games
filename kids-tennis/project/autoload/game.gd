@@ -71,6 +71,7 @@ var courts_unlocked: Array = ["stadium"]
 var move_mode := "auto"
 var stick_left := true
 var sound := true
+var music := true
 ## False until the player has seen the controls menu once.
 var seen_options := false
 ## False until the first practice rally is done.
@@ -173,6 +174,8 @@ func _ready() -> void:
 					_can_save = false
 			"debug":
 				debug = kv[1] == "1"
+			"music":
+				music = kv[1] == "1"
 			"seed":
 				seed_value = int(kv[1])
 			"speed":
@@ -308,7 +311,7 @@ func save() -> void:
 		return
 	progress[p1] = {"rung": rung, "laps": laps, "losses": losses}
 	var text := JSON.stringify({"rung": rung, "laps": laps, "losses": losses, "stars": stars,
-		"move": move_mode, "stick_left": stick_left, "sound": sound, "seen": seen_options, "practiced": practiced, "p1": p1,
+		"move": move_mode, "stick_left": stick_left, "sound": sound, "music": music, "seen": seen_options, "practiced": practiced, "p1": p1,
 		"progress": progress, "unlocked": unlocked, "courts": courts_unlocked, "court": court})
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval("try{localStorage.setItem('%s',%s)}catch(e){}" % [SAVE_KEY, JSON.stringify(text)], true)
@@ -337,6 +340,7 @@ func _load() -> void:
 		move_mode = d.move
 	stick_left = bool(d.get("stick_left", true))
 	sound = bool(d.get("sound", true))
+	music = bool(d.get("music", true))
 	seen_options = bool(d.get("seen", false))
 	# Players from before the practice rally existed have already played.
 	practiced = bool(d.get("practiced", seen_options))

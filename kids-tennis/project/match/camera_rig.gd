@@ -10,7 +10,12 @@ var margin_top := 0.105
 var margin_bottom := 0.05
 var margin_side := 0.0
 var _base := Vector3.ZERO
+var _base_xf := Transform3D.IDENTITY
 var _shake := 0.0
+## The match intro: from close to the far player back to the fixed view.
+var _fly_from := Transform3D.IDENTITY
+var _fly_t := -1.0
+var _fly_dur := 0.0
 
 
 func setup(c: CourtSpec, tilt: float, p_fov: float) -> void:
@@ -27,7 +32,35 @@ func shake(amount: float) -> void:
 	_shake = maxf(_shake, amount)
 
 
+## Starts the intro move: a close look at the far end, then a swoop back to the
+## usual view over `dur` seconds.
+func fly_in(dur: float) -> void:
+	var l := court.half_len
+	var eye := Vector3(1.6, 3.0, -l + 9.5)
+	var look := Vector3(0.4, 0.9, -l + 0.3)
+	_fly_from = Transform3D(Basis.looking_at(look - eye, Vector3.UP), eye)
+	_fly_t = 0.0
+	_fly_dur = dur
+	transform = _fly_from
+
+
+func end_fly() -> void:
+	_fly_t = -1.0
+	transform = _base_xf
+
+
+func flying() -> bool:
+	return _fly_t >= 0.0
+
+
 func _process(dt: float) -> void:
+	if _fly_t >= 0.0:
+		_fly_t += dt
+		var k := smoothstep(0.3, 1.0, _fly_t / _fly_dur)
+		transform = _fly_from.interpolate_with(_base_xf, k)
+		if _fly_t >= _fly_dur:
+			end_fly()
+		return
 	if _shake > 0.001:
 		_shake = lerpf(_shake, 0.0, minf(1.0, dt * 9.0))
 		position = _base + Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * _shake
@@ -93,4 +126,6 @@ func fit() -> void:
 		best_d = 40.0
 	var xf := _xf(best_z, best_d)
 	_base = xf.origin
-	transform = xf
+	_base_xf = xf
+	if _fly_t < 0.0:
+		transform = xf

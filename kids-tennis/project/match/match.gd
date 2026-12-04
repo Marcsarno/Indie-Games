@@ -1,8 +1,8 @@
 extends Node3D
 ## Match controller: builds the scene and runs the state machine
-## Boot -> Serve -> Toss -> Rally -> PointEnd -> (Serve | MatchEnd).
+## Boot -> Intro -> Serve -> Toss -> Rally -> PointEnd -> (Serve | MatchEnd).
 
-enum St { BOOT, SERVE, TOSS, RALLY, POINT_END, MATCH_END }
+enum St { BOOT, INTRO, SERVE, TOSS, RALLY, POINT_END, MATCH_END }
 
 const HUMAN := 0
 const CPU := 1
@@ -13,6 +13,8 @@ const SERVE_LEAD := 0.1
 const REACH_MANUAL := 1.2
 const STAND_RING := 1.0
 const TRAIL_DOTS := 7
+## The walk-on and camera move before a match (a tap skips it).
+const INTRO_T := 2.6
 ## A tap this close to the landing ring or the standing spot sends the player to the
 ## standing spot, so a child who taps the ring still gets there.
 const TAP_SNAP := 2.2
@@ -189,6 +191,7 @@ func _show_picker() -> void:
 	tap_mark.visible = false
 	_drop_stick()
 	hud.set_play(false)
+	Sfx.music("title")
 	browse = Game.p1
 	_set_showcase(Game.p1)
 
@@ -320,6 +323,10 @@ func _options_tap(id: String) -> void:
 		"side_l", "side_r":
 			if Game.move_mode == "stick":
 				Game.stick_left = id == "side_l"
+		"music_on", "music_off":
+			Game.music = id == "music_on"
+			Game.save()
+			Sfx.refresh_music("title" if state == St.BOOT else "match")
 		"sound_on", "sound_off":
 			Game.sound = id == "sound_on"
 			Game.apply_sound()
@@ -431,13 +438,36 @@ func _start_match(practice_first := false) -> void:
 	view.set_score(scoring.points)
 	hud.set_gauge(gauge, charges)
 	hud.set_play(true)
+	Sfx.music("match")
 	if practice:
 		hud.message("PRACTICE!", Color.WHITE)
 		hud.flash("HIT 3 BALLS", Hud.GOLD, 1.4)
+		_enter_serve(true)
 	else:
 		if not Game.p2_fixed:
 			hud.message("MATCH %d" % (Game.rung + 1), Color.WHITE)
-		hud.flash("VS " + String(Game.CHARACTERS[Game.p2].short).to_upper(), Hud.GOLD, 1.4)
+		hud.flash("VS " + String(Game.CHARACTERS[Game.p2].short).to_upper(), Hud.GOLD, 1.8)
+		_begin_intro()
+
+
+## Both players walk on from the sides while the camera swoops from the far end.
+func _begin_intro() -> void:
+	state = St.INTRO
+	state_t = 0.0
+	var l := court.half_len
+	players[HUMAN].position = Vector3(court.half_w + 2.6, 0, l - 0.3)
+	players[CPU].position = Vector3(-(court.half_w + 1.2), 0, -(l - 0.3))
+	for i in 2:
+		players[i].target = _home(i)
+		players[i].set_mood(0)
+	cam.fly_in(INTRO_T)
+
+
+func _end_intro() -> void:
+	cam.end_fly()
+	for i in 2:
+		players[i].position = players[i].target
+		players[i].set_mood(0)
 	_enter_serve(true)
 
 
@@ -513,6 +543,9 @@ func _on_touched(pos: Vector2, index: int) -> void:
 			else:
 				Sfx.play("start")
 				_start_match()
+	elif state == St.INTRO and btn != "pause":
+		swipe.eat = true
+		_end_intro()
 	elif btn == "pause":
 		swipe.eat = true
 		_open_options(false)
@@ -792,6 +825,10 @@ func _physics_process(dt: float) -> void:
 			_tick_point_end(dt)
 		St.BOOT:
 			ball.place(_hand(HUMAN))
+		St.INTRO:
+			ball.place(_hand(HUMAN))
+			if state_t >= INTRO_T:
+				_end_intro()
 		_:
 			pass
 	# Moving by hand: the joystick (or the arrow keys) drives the near player.
@@ -953,6 +990,8 @@ func _tick_point_end(dt: float) -> void:
 			stand_mark.visible = false
 			if Game.p2_fixed:
 				hud.show_overlay("YOU WIN!" if won else "NICE TRY!", "PLAY AGAIN", "", stars)
+				if won:
+					hud.confetti()
 			else:
 				var res := Game.record_result(won, stars)
 				var news := ""
@@ -961,6 +1000,8 @@ func _tick_point_end(dt: float) -> void:
 					news += (", " if news != "" else "New: ") + nm
 				if news != "":
 					news += "!"
+				if won:
+					hud.confetti(220 if res.champion else 140)
 				if res.champion:
 					hud.show_overlay("CHAMPION!", "PLAY AGAIN", news if news != "" else "You beat all nine!", stars)
 				elif won:

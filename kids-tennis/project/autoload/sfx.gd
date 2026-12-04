@@ -7,11 +7,16 @@ const VOICES := 8
 var _streams := {}
 var _players: Array[AudioStreamPlayer] = []
 var _next := 0
+var _music: AudioStreamPlayer
+var _music_id := ""
 
 
 func _ready() -> void:
 	# Menu sounds play while the game is paused.
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_music = AudioStreamPlayer.new()
+	_music.volume_db = -9.0
+	add_child(_music)
 	for i in VOICES:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
@@ -28,6 +33,30 @@ func _ready() -> void:
 	_streams["whoosh"] = _tone([[90.0, 0.13]], 0.35, 0.95)
 	_streams["tick"] = _tone([[700.0, 0.04]], 0.4, 0.0)
 	_streams["out"] = _tone([[240.0, 0.1], [200.0, 0.16]], 0.5, 0.0)
+
+
+## Background music: "title", "match", or "" for none. Off when Game.music is off.
+## The loops are made by tools/make_music.py.
+func music(id: String) -> void:
+	if not Game.music:
+		id = ""
+	if id == _music_id:
+		return
+	_music_id = id
+	_music.stop()
+	if id == "":
+		return
+	var st: AudioStream = load("res://audio/music_%s.ogg" % id)
+	if st is AudioStreamOggVorbis:
+		(st as AudioStreamOggVorbis).loop = true
+	_music.stream = st
+	_music.play()
+
+
+## Turns the music on or off without changing which tune is wanted.
+func refresh_music(wanted: String) -> void:
+	_music_id = "-"
+	music(wanted)
 
 
 func play(name: String, volume_db := 0.0) -> void:

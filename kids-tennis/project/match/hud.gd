@@ -32,6 +32,11 @@ class Paint:
 var points: Array[int] = [0, 0]
 var gauge := 0.0
 var hint_icon := ""
+## Falling confetti: [pos, vel, angle, spin, colour, size] per piece.
+var _conf: Array = []
+## Seconds since the results came up, for the stars popping in one by one.
+var _stars_t := 99.0
+var _stars_popped := 0
 ## Canvas point the "tapat" and "stick" hint fingers use (the standing ring).
 var hint_at := Vector2.ZERO
 var charges := 0
@@ -179,6 +184,20 @@ func _process(dt: float) -> void:
 		_pick_paint.queue_redraw()
 	if hint_icon != "":
 		_paint.queue_redraw()
+	if _star_paint.visible and (_stars_t < 3.0 or not _conf.is_empty()):
+		_stars_t += dt
+		while _stars_popped < stars and _stars_t >= _pop_at(_stars_popped):
+			_stars_popped += 1
+			Sfx.play("hit_perfect", -2.0 + _stars_popped * 2.0)
+		var v := _size()
+		for piece: Array in _conf:
+			piece[1].y += 900.0 * dt
+			piece[1].x *= 1.0 - 1.5 * dt
+			piece[1].y = minf(piece[1].y, 520.0)
+			piece[0] += piece[1] * dt + Vector2(sin(_t * 3.0 + piece[2]) * 40.0 * dt, 0)
+			piece[2] += piece[3] * dt
+		_conf = _conf.filter(func(q: Array) -> bool: return q[0].y < v.y + 40.0)
+		_star_paint.queue_redraw()
 
 
 func set_score(p: Array[int]) -> void:
@@ -353,12 +372,31 @@ func show_overlay(title: String, foot: String, sub: String, star_count: int) -> 
 	_foot.text = foot
 	_sub.text = sub
 	stars = star_count
+	_stars_t = 0.0
+	_stars_popped = 0
 	_star_paint.visible = true
 	_star_paint.queue_redraw()
 	_hint.text = ""
 
 
+## A burst of confetti from the top of the screen.
+func confetti(count := 140) -> void:
+	var v := _size()
+	var cols := [GOLD, CORAL, GREEN, Color("4aa3ff"), Color("ff7ad9"), Color.WHITE]
+	for i in count:
+		var x := randf() * v.x
+		_conf.append([Vector2(x, -randf() * v.y * 0.35 - 20.0),
+			Vector2(randf_range(-260, 260), randf_range(-200, 200)), randf() * TAU,
+			randf_range(-9.0, 9.0), cols[i % cols.size()], Vector2(randf_range(14, 24), randf_range(8, 12))])
+	_star_paint.queue_redraw()
+
+
+func _pop_at(i: int) -> float:
+	return 0.35 + i * 0.35
+
+
 func hide_overlay() -> void:
+	_conf.clear()
 	_home_btn = false
 	if _picker:
 		_end_picker()
@@ -440,14 +478,29 @@ func _draw_stars(c: Control) -> void:
 		return
 	for i in 3:
 		var center := Vector2(v.x * 0.5 + (i - 1) * 150.0, v.y * 0.47 - (30.0 if i == 1 else 0.0))
-		var pts := PackedVector2Array()
-		for k in 10:
-			var r := 66.0 if k % 2 == 0 else 28.0
-			var a := -PI / 2 + k * TAU / 10.0
-			pts.append(center + Vector2(cos(a), sin(a)) * r)
-		c.draw_colored_polygon(pts, GOLD if i < stars else Color(1, 1, 1, 0.25))
-		pts.append(pts[0])
-		c.draw_polyline(pts, NAVY, 6.0, true)
+		var earned := i < stars
+		# Earned stars pop in one after another: grow past full size, then settle.
+		var u := clampf((_stars_t - _pop_at(i)) / 0.3, 0.0, 1.0) if earned else 0.0
+		if u <= 0.0:
+			_star_shape(c, center, 1.0, Color(1, 1, 1, 0.25))
+		else:
+			_star_shape(c, center, lerpf(0.2, 1.0, u) + sin(u * PI) * 0.4, GOLD)
+	for piece: Array in _conf:
+		var sz: Vector2 = piece[5]
+		c.draw_set_transform(piece[0], piece[2], Vector2(1.0, absf(cos(piece[2] * 1.7)) + 0.2))
+		c.draw_rect(Rect2(-sz * 0.5, sz), piece[4])
+	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _star_shape(c: Control, center: Vector2, k: float, col: Color) -> void:
+	var pts := PackedVector2Array()
+	for j in 10:
+		var r := (66.0 if j % 2 == 0 else 28.0) * k
+		var a := -PI / 2 + j * TAU / 10.0
+		pts.append(center + Vector2(cos(a), sin(a)) * r)
+	c.draw_colored_polygon(pts, col)
+	pts.append(pts[0])
+	c.draw_polyline(pts, NAVY, 6.0, true)
 
 
 func _home_rect() -> Rect2:
@@ -515,7 +568,7 @@ func reset_done() -> void:
 func _opt_layout() -> Dictionary:
 	var v := _size()
 	var w := minf(v.x - 48.0, 660.0)
-	var h := 930.0
+	var h := 1026.0
 	var x0 := (v.x - w) * 0.5
 	var y0 := maxf(WebPlatform.top + 24.0, (v.y - h) * 0.5)
 	var r := {"panel": Rect2(x0, y0, w, h)}
@@ -527,7 +580,9 @@ func _opt_layout() -> Dictionary:
 	r["side_r"] = Rect2(bx, y0 + 520, 160, 76)
 	r["sound_on"] = Rect2(bx - 174, y0 + 616, 160, 76)
 	r["sound_off"] = Rect2(bx, y0 + 616, 160, 76)
-	r["quit" if _opt_in_match else "reset"] = Rect2(x0 + 22, y0 + 712, w - 44, 76)
+	r["music_on"] = Rect2(bx - 174, y0 + 712, 160, 76)
+	r["music_off"] = Rect2(bx, y0 + 712, 160, 76)
+	r["quit" if _opt_in_match else "reset"] = Rect2(x0 + 22, y0 + 808, w - 44, 76)
 	r["done"] = Rect2(x0 + 120, y0 + h - 122, w - 240, 96)
 	return r
 
@@ -726,6 +781,9 @@ func _draw_options(c: Control) -> void:
 	_txt(c, Rect2(left, (r.sound_on as Rect2).position.y, 240, 76), "SOUND", 32, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
 	_toggle(c, r.sound_on, "ON", Game.sound)
 	_toggle(c, r.sound_off, "OFF", not Game.sound)
+	_txt(c, Rect2(left, (r.music_on as Rect2).position.y, 240, 76), "MUSIC", 32, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
+	_toggle(c, r.music_on, "ON", Game.music)
+	_toggle(c, r.music_off, "OFF", not Game.music)
 	if _opt_in_match:
 		_box(c, r.quit, Color(1, 1, 1, 0.14), 38, Color(1, 1, 1, 0.5), 4)
 		_txt(c, r.quit, "QUIT THIS MATCH", 32)
