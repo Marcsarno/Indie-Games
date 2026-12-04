@@ -617,6 +617,21 @@ sort of borderlands style."
     (`swipe_detector.gd` sends `lag`, the time since then). It used to be timed at the
     lift, so a child who started on NOW! with a slow swipe was marked late. A slow swipe
     begun inside the window still counts for up to `LATE_GRACE` (0.2 s) after it shuts.
+  - A swipe is judged at the meter frame that was on screen when the finger began to
+    move (`_frame_time`, at most a frame earlier), so the word she saw is the word she
+    gets, even at a zone's edge.
+  - On a wide ball she has to run to (from match 3), the meter says RUN!, and a swipe up
+    before she has run says RUN FIRST! and doesn't count; she can still run and swipe.
+    It used to count, then miss because she never got there. In matches 1 and 2 she runs
+    by herself and the meter keeps the timing word.
+  - A swipe after the ball has gone by (even after its second bounce, or as the point
+    ends) says TOO LATE! on the fading bar instead of nothing.
+  - The late part of the window now shuts `Game.LATE_MARGIN` (0.15 s) before the ball's
+    second bounce (`Game.late_window`, from `pred.second_t`), when that comes sooner
+    than the difficulty's own late window. The balance simulation uses the same rule. Before, on a low ball the meter could still say
+    QUICK! (late) while a swipe begun then finished after the ball had bounced twice,
+    and was then called TOO LATE!. The meter's zones are cut where the window shuts. A
+    swipe begun on RUN! that only arrives after the point is RUN FIRST!, not TOO LATE!.
   - Plain GOOD and OK no longer flash in the middle of the screen (the meter says them);
     PERFECT! and the shot names still do.
   - **Checked by `tools/timing-check.cjs`**: real touch swipes at chosen points on the
@@ -624,7 +639,14 @@ sort of borderlands style."
     word on screen in the frame the finger started moving, what the meter then said, and
     the hit the game made. The test measures its own input lag and aims ahead of it.
     20 swipes in the practice rally (`?practice=1&speed=0.3`): all 20 agree, every
-    word seen (perfect, good, early, late, too early, the serve).
+    word seen (perfect, good, early, late, too early, the serve). The first run in a real
+    match (`?rung=4&points=99&speed=0.5`) found the RUN FIRST! and TOO LATE! cases above
+    (17 of 18 agreed, four late swipes got no word). The second run found the late
+    window outlasting the second bounce (22 of 24). After the fixes all 24 swipes in a
+    match agree (perfect, good, early, too early, too late, run first, the serve), and
+    the practice rally is still 20 of 20 (with late). Run it again after any change to
+    the window, the meter or the swipe:
+    `node tools/timing-check.cjs "debug=1&seed=7&practice=0&rung=4&points=99&speed=0.5" 24`.
 - **Super every four hits**, counted across points (`Game.SUPER_HITS` 4; it was three
   in one point). The count carries over and empties when the super is used or the match
   ends. Its ring shows four dots. In the balance simulation the number of supers a

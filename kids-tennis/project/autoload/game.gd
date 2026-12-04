@@ -66,6 +66,16 @@ const SUPER_HITS := 4
 ## (per difficulty row). An early swipe is held until the ball is this close in time
 ## to the spot the swing clip reaches, so the racket visibly meets the ball.
 const CONTACT_LEAD := 0.03
+## The late part of that window shuts this long before the ball's second bounce, when
+## that comes sooner, so a swipe begun while the meter still says QUICK! has time to finish.
+const LATE_MARGIN := 0.15
+
+## How long after the ideal moment a swipe at this ball still counts.
+static func late_window(late: float, pred: Dictionary) -> float:
+	var l := late
+	if float(pred.get("second_t", 0.0)) > float(pred.get("hit_t", 0.0)):
+		l = minf(l, float(pred.second_t) - float(pred.hit_t) - LATE_MARGIN)
+	return maxf(l, 0.0)
 ## How far from the ideal standing spot a player can be and still reach the ball, plus 0.4.
 const REACH_HUMAN := 1.7
 const REACH_CPU := 1.3

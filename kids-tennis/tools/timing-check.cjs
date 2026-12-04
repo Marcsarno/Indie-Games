@@ -1,7 +1,8 @@
 // Checks that the timing meter tells the truth (her request: "make sure the prompt
 // matches when you should do it"). Swipes with real touch events, as a phone sends them,
 // at chosen points on the meter, and for each swipe compares:
-//   shown: the meter's word on screen in the frame the finger began to move,
+//   shown: the meter's word on screen in the frame the finger began to move ("run"
+//          while it says RUN!, "gone" once the ball has gone by and the bar with it),
 //   said:  what the meter said about the swipe afterwards,
 //   hit:   the hit the game made (perfect / good / an OK hit / none).
 // The test's own input lag is measured and aimed ahead of. Run with the server up:
@@ -34,7 +35,7 @@ const speed = +((query.match(/speed=([\d.]+)/) || [0, 1])[1]);
   ];
   const Q = ['ok', 'good', 'perfect'];
   // What each meter word promises.
-  const promise = { perfect: 'perfect', good: 'good', early: 'ok', late: 'ok', 'too early': 'none', 'too late': 'none' };
+  const promise = { perfect: 'perfect', good: 'good', early: 'ok', late: 'ok', 'too early': 'none', 'too late': 'none', 'run first': 'none' };
   const rows = []; let k = 0, lag = 0.07, lags = [], lastN = 0, busy = false; const t0 = Date.now();
   while (rows.length < want && Date.now() - t0 < 900000) {
     const s = await st();
@@ -52,7 +53,7 @@ const speed = +((query.match(/speed=([\d.]+)/) || [0, 1])[1]);
         while (Date.now() - w0 < 2500 / Math.max(speed, 0.2)) {
           after = await st();
           if (after.meter_res && after.meter_res.n > lastN) r = after.meter_res;
-          if (r && (!after.pending || after.state !== 'RALLY') && (JSON.stringify(after.shot) !== shot0 || r.label.startsWith('too') || r.serve)) break;
+          if (r && (!after.pending || after.state !== 'RALLY') && (JSON.stringify(after.shot) !== shot0 || r.label.startsWith('too') || r.label === 'run first' || r.serve)) break;
           await page.waitForTimeout(30);
         }
         if (!r) { console.log('no result for a swipe at', sent); k++; continue; }
@@ -63,7 +64,8 @@ const speed = +((query.match(/speed=([\d.]+)/) || [0, 1])[1]);
         lag = lags.reduce((a, x) => a + x, 0) / lags.length;
         // A swipe begun just before the window that ends inside it counts as an early hit.
         const lenient = r.shown === 'too early' && r.label === 'early';
-        const shownOk = r.shown === r.label || lenient;
+        const shownOk = r.shown === r.label || lenient || (r.shown === 'run' && r.label === 'run first') ||
+          (r.shown === 'gone' && r.label === 'too late');
         const hitOk = r.serve || promise[r.label] === hit;
         rows.push({ name: m.serve ? 'serve' : name, shown: r.shown, said: r.label, hit, shownOk, hitOk });
         console.log((m.serve ? 'serve' : name).padEnd(14), 'aim', aim.toFixed(3).padStart(7), 'counted', r.dt.toFixed(3).padStart(7),

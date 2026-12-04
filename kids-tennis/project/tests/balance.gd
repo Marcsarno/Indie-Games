@@ -276,7 +276,8 @@ func _point(game: Node, c: CourtSpec, rng: RandomNumberGenerator, d: Dictionary,
 			elif not use_super and not _reaches(pos[0], pred, speed[0], 0.0, game.REACH_HUMAN):
 				return 1
 			var off: float = 0.0 if use_super else rng.randfn(kid.late, kid.sd)
-			if off < -float(d.early) * st.widen or off > float(d.late) * st.widen:
+			# The same window as the game, shut before the ball's second bounce (match.gd).
+			if off < -float(d.early) * st.widen or off > game.late_window(float(d.late) * st.widen, pred):
 				st.misses += 1
 				if st.misses >= 2:
 					st.widen = minf(1.6, st.widen + 0.3)

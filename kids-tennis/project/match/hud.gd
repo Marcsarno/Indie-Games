@@ -57,7 +57,10 @@ const METER_Y := 0.62
 const METER_PRE := 0.35
 const MARK_T := 1.1
 const METER_WORDS := {"perfect": ["PERFECT!", "ffd23f"], "good": ["GOOD!", "6be36b"], "early": ["EARLY", "ffffff"],
-	"late": ["LATE", "ffffff"], "too early": ["TOO EARLY!", "ffa04d"], "too late": ["TOO LATE!", "ffa04d"]}
+	"late": ["LATE", "ffffff"], "too early": ["TOO EARLY!", "ffa04d"], "too late": ["TOO LATE!", "ffa04d"],
+	"run first": ["RUN FIRST!", "ffa04d"]}
+## The meter as last shown, for a swipe made just after it went (TOO LATE!).
+var _last_meter := {}
 var run_at := Vector2.ZERO
 var run_tip := false
 ## Falling confetti: [pos, vel, angle, spin, colour, size] per piece.
@@ -345,13 +348,15 @@ func set_meter(m: Dictionary) -> void:
 	if m.is_empty() and meter.is_empty():
 		return
 	meter = m
+	if not m.is_empty():
+		_last_meter = m
 	_paint.queue_redraw()
 
 
 ## Her swipe on the meter: `dt` seconds after the ideal moment, and what it was
 ## (a key of METER_WORDS).
 func meter_mark(dt: float, label: String) -> void:
-	_mark = {"dt": dt, "label": label, "t": 0.0, "m": meter.duplicate()}
+	_mark = {"dt": dt, "label": label, "t": 0.0, "m": (meter if not meter.is_empty() else _last_meter).duplicate()}
 	_paint.queue_redraw()
 
 
@@ -372,10 +377,12 @@ func _draw_meter(c: Control) -> void:
 	var marked := not _mark.is_empty() and not (_mark.m as Dictionary).is_empty()
 	if not on and not marked:
 		return
-	# A swipe too early does not count: once the window opens, the live prompt is back
-	# (she can still swipe), with her early tick left on the bar.
-	var show_mark := marked and not (on and not bool(meter.swung) and String(_mark.label) == "too early"
-		and String(meter.phase) != "too early")
+	# A swipe too early, or before running to a wide ball, does not count: once that has
+	# passed (the window opens, she has run), the live prompt is back (she can still
+	# swipe), with her tick left on the bar.
+	var lab := String(_mark.label) if marked else ""
+	var show_mark := marked and not (on and not bool(meter.swung) and (
+		(lab == "too early" and String(meter.phase) != "too early") or (lab == "run first" and int(meter.run) == 0)))
 	var m: Dictionary = meter if on else _mark.m
 	var r := meter_rect()
 	var e := float(m.e)
@@ -392,10 +399,11 @@ func _draw_meter(c: Control) -> void:
 	c.draw_rect(Rect2(r.position.x, y0, x_open - r.position.x, h), Color(1, 1, 1, 0.14 * a))
 	c.draw_rect(Rect2(x_open, y0, x_shut - x_open, h), Color(0.55, 0.85, 0.55, 0.42 * a))
 	var xg0 := _meter_x(r, e, l, -g)
-	var xg1 := _meter_x(r, e, l, g)
+	# The window can close early (before a second bounce): the zones stop where it does.
+	var xg1 := _meter_x(r, e, l, minf(g, l))
 	c.draw_rect(Rect2(xg0, y0, xg1 - xg0, h), Color(0.24, 0.81, 0.31, 0.95 * a))
 	var xp0 := _meter_x(r, e, l, -p)
-	var xp1 := _meter_x(r, e, l, p)
+	var xp1 := _meter_x(r, e, l, minf(p, l))
 	c.draw_rect(Rect2(xp0, y0 - 4, xp1 - xp0, h + 8), Color(GOLD, a))
 	var cy := y0 + h * 0.5
 	# What to do now (or, after a swipe, what it was).

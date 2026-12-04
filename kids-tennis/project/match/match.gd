@@ -710,7 +710,7 @@ func _on_intent(d: Dictionary) -> void:
 			# of the toss from when the swipe began.
 			if scoring.server == HUMAN and not d.tap and pending.is_empty():
 				pending = d
-				pending.toss_at = toss_t - float(d.get("lag", 0.0)) * Engine.time_scale
+				pending.toss_at = _frame_time(toss_t - float(d.get("lag", 0.0)) * Engine.time_scale)
 				var sdt := (float(pending.toss_at) - toss_apex) * 0.8
 				var lab := HitResolver.timing_label(sdt, toss_apex * 0.8, toss_apex * 0.8)
 				lab = {"too early": "early", "too late": "late"}.get(lab, lab)
@@ -737,20 +737,28 @@ func _on_intent(d: Dictionary) -> void:
 			# The first swipe inside the window counts; mashing does not improve it. Its
 			# timing counts from when the finger began to move, which is when the timing
 			# meter says to swipe; a slow swipe begun in time still counts.
-			var at := ball.sim.time - float(d.get("lag", 0.0)) * Engine.time_scale
-			var grace := not pred.is_empty() and ball.sim.time <= float(pred.hit_t) \
-				+ float(Game.diff().late) * widen + LATE_GRACE
+			var at := _frame_time(ball.sim.time - float(d.get("lag", 0.0)) * Engine.time_scale)
+			var grace := not pred.is_empty() and ball.sim.time <= float(pred.hit_t) + _late_w() + LATE_GRACE
+			# A wide ball she has to run to first (from match 3): the meter says RUN!, so a
+			# swipe up does not count yet; she can still run and swipe again.
+			if _must_run() and pending.is_empty():
+				_mark_meter(at, false, "run first")
+				return
 			if _swing_open() or (_swing_open(HUMAN, at) and grace):
 				if pending.is_empty():
 					pending = d
 					pending.at = at
 					_mark_meter(at, true)
 			else:
-				if _ball_coming() and pending.is_empty():
+				if _missable() and pending.is_empty():
 					_mark_meter(at, false)
 				if not players[HUMAN].is_swinging():
 					players[HUMAN].swing("forehand")
 					Sfx.play("whoosh", -4.0)
+		St.POINT_END:
+			# A swipe just after the ball went by her: the meter says it was too late.
+			if not d.tap and _missable() and pending.is_empty() and state_t < 1.0:
+				_mark_meter(_frame_time(ball.sim.time - float(d.get("lag", 0.0)) * Engine.time_scale), false)
 
 
 func _toss() -> void:
@@ -969,16 +977,29 @@ func _swing_open(side := HUMAN, at := -1e9) -> bool:
 		return false
 	var t := ball.sim.time if at <= -1e8 else at
 	var d := Game.diff()
-	return t >= pred.hit_t - float(d.early) * widen and t <= pred.hit_t + float(d.late) * widen
+	return t >= pred.hit_t - float(d.early) * widen and t <= pred.hit_t + _late_w()
+
+
+## How long after the ideal moment a swipe still counts: the difficulty's late window,
+## closed early enough that the ball has not bounced twice by the time the swipe is done.
+func _late_w() -> float:
+	return Game.late_window(float(Game.diff().late) * widen, pred)
 
 
 ## Puts her swipe on the timing meter: a tick where it began and what it was. A swipe
 ## that counts is never called too early or too late (it is an OK hit, "early"/"late").
-func _mark_meter(at: float, counted: bool) -> void:
+func _mark_meter(at: float, counted: bool, why := "") -> void:
+	if two_p:
+		return
 	var d := Game.diff()
 	var dt := at - float(pred.hit_t)
-	var label := HitResolver.timing_label(dt, float(d.early) * widen, float(d.late) * widen, float(d.qscale) * widen)
-	if counted:
+	var label := HitResolver.timing_label(dt, float(d.early) * widen, _late_w(), float(d.qscale) * widen)
+	if why != "":
+		label = why
+	elif not counted and _shown_at(at) == "run":
+		# Begun while the meter said RUN!: that is what it was, whenever it arrived.
+		label = "run first"
+	elif counted:
 		label = {"too early": "early", "too late": "late"}.get(label, label)
 	else:
 		label = "too early" if dt < 0.0 else "too late"
@@ -987,13 +1008,41 @@ func _mark_meter(at: float, counted: bool) -> void:
 	meter_res = {"label": label, "dt": snappedf(dt, 0.001), "shown": _shown_at(at), "n": _marks}
 
 
-## The meter's word on screen at time `t` (ball time in a rally, toss time on a serve).
+## The meter's word on screen at time `t` (ball time in a rally, toss time on a serve):
+## "run" while it says RUN!, "gone" once it has gone.
 func _shown_at(t: float) -> String:
-	var shown := ""
+	var h := _frame_at(t)
+	return "gone" if h.is_empty() else String(h[1])
+
+
+## The frame of the meter on screen at time `t`: the last one drawn at or before it, if
+## it was drawn within a few hundredths of a second (else empty).
+func _frame_at(t: float) -> Array:
+	var best := []
 	for h: Array in _phase_hist:
 		if float(h[0]) <= t + 0.0001:
-			shown = h[1]
-	return shown
+			best = h
+	if not best.is_empty() and t - float(best[0]) > 0.035:
+		return []
+	return best
+
+
+## A swipe is judged at the frame that was on screen when the finger began to move, so
+## what the meter said then is exactly what the swipe gets (at most a frame earlier).
+func _frame_time(t: float) -> float:
+	var h := _frame_at(t)
+	return t if h.is_empty() else float(h[0])
+
+
+## A wide ball she has to run to first, and has not: the meter says RUN!.
+func _must_run() -> bool:
+	return run_need != 0 and _run_required() and _ball_coming() and not _in_reach(HUMAN, _reach_human())
+
+
+## A ball the CPU sent her that she could have hit: a swipe at it, in time or not, goes
+## on the meter (it may have bounced twice by now).
+func _missable() -> bool:
+	return last_hitter == CPU and not pred.is_empty() and pred.has_hit and not pred.net and not two_p
 
 
 ## The timing meter, always on (her request: "add a sort of meter and hint so you can
@@ -1005,9 +1054,9 @@ func _update_meter() -> void:
 			var d := Game.diff()
 			var qs := float(d.qscale) * widen
 			var aim := -1.0 if players[CPU].position.x > 0.0 else 1.0
-			m = {"dt": ball.sim.time - float(pred.hit_t), "e": float(d.early) * widen, "l": float(d.late) * widen,
+			m = {"dt": ball.sim.time - float(pred.hit_t), "e": float(d.early) * widen, "l": _late_w(),
 				"qs": qs, "swung": not pending.is_empty(), "aim": aim,
-				"run": run_need if run_need != 0 and not _in_reach(HUMAN, _reach_human()) else 0,
+				"run": run_need if _must_run() else 0,
 				# The open side of the far court, where a swipe that way sends the ball.
 				"aim_at": cam.unproject_position(Vector3(aim * court.half_w * 0.55, 0.0, -court.half_len * 0.62))}
 		elif state == St.TOSS and scoring.server == HUMAN and serve_at < 0.0:
@@ -1018,7 +1067,7 @@ func _update_meter() -> void:
 		var now := toss_t if m.has("serve") else ball.sim.time
 		if not _phase_hist.is_empty() and float(_phase_hist[-1][0]) > now:
 			_phase_hist.clear()
-		_phase_hist.append([now, m.phase])
+		_phase_hist.append([now, "run" if int(m.get("run", 0)) != 0 else m.phase])
 		while _phase_hist.size() > 90:
 			_phase_hist.pop_front()
 	meter = m
