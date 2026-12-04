@@ -18,22 +18,33 @@ Added later the same day at the user's request ("give me the new version"): a la
 nine opponents that gets a little harder with every win, a controls menu with three ways
 to move (auto-run, tap where to run, on-screen joystick), a pause button, saved progress,
 and a CPU that is seen to swing and miss. See "Ladder, controls and the CPU's misses".
-Not started: pass-and-play, tutorial, music, the second court.
+
+Second round the same day ("Camera is ok as is now. Same names as plan. Upgrade the court
+to look better. Do all the things"): the camera stays at tilt 60 and the names stay as in
+the plan. Added: a richer Stadium and a second court (Beach); a practice rally and picture
+hints; stars unlock characters and the Beach; service boxes and faults; a walk-on intro,
+a win celebration and music; pass-and-play for two children on one phone; low and high
+swings, a racket-up idle, blinking, thicker limbs; a floating joystick; a balance
+simulation, which led to a gentler ladder. See "Second round" below. Before and after
+pictures are in `docs/shots/`.
 
 What is playable now:
 
 - Title screen with the character picker: the chosen character stands in front of the
-  court with its name and four stats, the arrows either side step through all ten, a tap
-  anywhere else starts. Under the title a row of nine dots shows the ladder (stars for
+  court with its name and four stats, the arrows either side step through all ten (a
+  locked one is a dark shape with the stars it needs), a tap anywhere else starts. A court
+  button switches Stadium and Beach, a 2P button turns on pass-and-play. Under the title a row of nine dots shows the ladder (stars for
   matches won) and names the next opponent; the gear opens the controls menu. Then a
   match to 3 points against that opponent on the Stadium court. After a match a tap
   starts the next one (or the same one again after a loss); MENU goes back to the title.
-- The very first tap on a new device opens the controls menu before the first match.
-- Serve: tap to toss, swipe (or tap) to hit. A missed toss is caught and retried, no fault.
+- The very first tap on a new device opens the controls menu, then a practice rally.
+- Serve: tap to toss, swipe (or tap) to hit, into the glowing service box diagonally
+  across. A serve outside it is a FAULT; a second fault loses the point. A missed toss is
+  caught and retried, no fault.
 - Rally: swipe to hit. The ring under the player turns green while a swipe will connect.
   A white ring shows where each ball will land. How the character gets to the ball is the
   player's choice: AUTO (runs by itself, the default), TAP (tap the court to run there) or
-  STICK (joystick in a bottom corner, swipe with the other thumb).
+  STICK (a joystick that comes to the thumb in a bottom corner, swipe with the other thumb).
 - Swipe angle picks one of 5 lanes, length picks depth and power, a curved swipe is topspin
   (bend right) or slice (bend left), a tap is a drop shot, a long swipe is a lob, hold then
   swipe spends a stored charge on a fast shot.
@@ -43,16 +54,19 @@ What is playable now:
 - Points count 1, 2, 3. The server switches every point. A loss still earns stars.
 - The opponent comes from the ladder and is named at the start ("MATCH 3", "VS LUNA").
   `?p1=gus&p2=kiki` sets the starting pick and fixes the opponent (such a match does not
-  count for the ladder). The stats shown are the plan's first drafts; only Speed changes
-  play so far.
-  Each has nine clips: idle, ready, run, forehand, backhand, serve toss, serve hit, win, lose.
-  The swing starts before the ball arrives so the racket meets it, and the player picks
-  forehand or backhand from the side the ball is on.
-- Sounds are generated in code (`autoload/sfx.gd`), so there are no audio files yet.
+  count for the ladder). The stats are the plan's first drafts. All four change play:
+  Speed the run speed, Power the shot's pace, Control the scatter, Spin the curve
+  (`HitResolver.resolve`).
+  Each has thirteen clips: idle, ready, run, forehand and backhand (each also low and
+  high), serve toss, serve hit, win, lose. The swing starts before the ball arrives so the
+  racket meets it; the player picks forehand or backhand from the side the ball is on, and
+  the low, plain or high version from its height.
+- Sounds are generated in code (`autoload/sfx.gd`); the two music loops are made by
+  `tools/make_music.py` (original tunes) into `project/audio/`.
 
 ## Still waiting on the user
 
-The camera tilt (see "Next steps", item 2). And numbers from a real iPhone, which only the user can get:
+Numbers from a real iPhone, which only the user can get:
 frame rate (shown bottom left with the render scale and build stamp), load time, whether
 sound plays after the tap, whether the layout respects the notch and home bar, and whether
 a child can return five balls in a row. Also still open from the plan: which iPhone and iOS
@@ -62,15 +76,17 @@ version, and confirmation of the first four characters and two courts.
 
 **Ladder** (`Game.LADDER`, `match_level`, `record_result`): the nine characters other than
 the player's own, gentlest first (Penny, Kiki, Mina, Barnaby, Wobble, Pogo, Gus, Luna, Zip,
-Dash). A win moves one step up and each step is 0.2 of a difficulty row harder, so match 1
-is Easy, match 6 is Medium and match 9 is 1.6. A loss repeats the same opponent 0.1
-easier (at most 0.3). Beating all nine shows CHAMPION, counts a cup and starts again 0.3
-harder. Stars from every match add up (top left of the title). This replaces the plan's
+Dash). A win moves one step up and each step is 0.15 of a difficulty row harder, so
+match 1 is Easy and match 9 is 1.2 (a little past Medium). A loss repeats the same
+opponent 0.1 easier (at most 0.3). Beating all nine shows CHAMPION, counts a cup and
+starts again 0.5 harder, so later ladders reach Hard and then Super (level 3). The steps
+were 0.2 and 0.3 until the balance simulation ("Second round") showed them too steep. Stars from every match add up (top left of the title). This replaces the plan's
 "move up or down a level by win rate".
 
 **Saved** in the browser's `localStorage` under `kids-tennis-v1` (a file in `user://`
 outside the browser): ladder step, cups, losses in a row, stars, move mode, stick side,
-sound, chosen character, and that the controls menu has been seen. A `move=` or `rung=`
+sound, music, chosen character and court, unlocked characters and courts, each
+character's own ladder progress, and that the controls menu and the practice were seen. A `move=` or `rung=`
 in the page address turns saving off for that visit, so tests do not write over it.
 
 **Controls menu** (`hud.gd`: `show_options`, `_opt_layout`, `_draw_options`; `match.gd`:
@@ -91,17 +107,20 @@ the sounds keep running (`PROCESS_MODE_ALWAYS`); the debug hook hangs off the tr
   ring, so a child who taps the white ring still ends up in the right place. Because a
   tap now means "run", the drop shot in this mode is a swipe pulled back towards
   yourself (that swipe is a drop shot in every mode; a tap still is one in AUTO and STICK).
-- STICK: a touch within 175 px of the stick takes hold of it and only that finger moves
-  it; any other finger swipes as usual (checked with two real touch points). Arrow keys
-  work too. The stick sits bottom left, or bottom right from the menu.
+- STICK: a touch in the lower corner on the stick's side (46% of the width, the bottom
+  40% of the height), or within 175 px of the stick, takes hold of it and only that
+  finger moves it; any other finger swipes as usual (checked with two real touch points).
+  The stick's base comes to the thumb (a touch on the drawn stick pushes it from home
+  instead) and goes back home on release. Arrow keys work too. Its home is bottom left,
+  or bottom right from the menu.
 - After a shot the player stays put (in AUTO they run back to the middle).
 - Against a player who moves by hand the CPU's ordinary shots are spread over 60% of the
   court's width at level 0 and 95% at level 2, instead of landing next to the player.
   Without that there was nowhere to run: the first test bot won without moving once.
 - Until the player has moved once in a match the hint says "TAP WHERE TO RUN!" or
   "DRAG THE STICK!".
-- Open question: the standing spot is usually behind the baseline at the bottom edge of
-  the screen, a long way from the white landing ring, and partly under the special gauge.
+- The standing spot is kept on screen (clamped to just inside the edges), a dotted trail
+  and an arrow lead from the player to it, and the hints show a finger doing what to do.
 
 **The CPU's misses** (`ai_controller.gd`: `fumble`, `whiff_dt`, `whiff_off`): a fumble used
 to be a swing at exactly the right moment from the right spot, so the ball went through
@@ -130,7 +149,8 @@ blender42 -b --disable-autoexec --python blender/make_models.py -- --shots /tmp/
 - The body is one shared build with a `stocky` setting: 0 is Mina's measurements, 1 is
   Barnaby's (read from the user's own build script), and stockier characters stand lower
   the same way Barnaby does. Limbs and sneakers are thicker than Mina's because the
-  concepts are chunkier.
+  concepts are chunkier (`chunk_leg`, `chunk_arm`; raised in the second round,
+  `docs/shots/limbs_before_after.png`).
 - Each character adds its own head function (`head_gus`, `head_luna`, ...) and options:
   T-shirt or tank top, collar, sneakers or bare paws, shorts stripe, wristband.
 - `lib/model.py` has the shapes: `ball` (ellipsoid, can be squared off or given bumps, e.g.
@@ -157,14 +177,16 @@ blender42 -b --disable-autoexec --python blender/build_all.py -- --only mina \
 
 - `chars/<id>.json`: joint positions, and a rule per part name saying which bones move it
   (`rigid`, `side`, `arm`, `leg`, `jersey`, `shorts`). The racket hangs off its own bone.
-- `lib/rig.py`: one 19-bone skeleton for everyone. Every bone points straight up, so every
-  rest rotation is the identity in Blender, glTF and Godot.
+- `lib/rig.py`: one 21-bone skeleton for everyone. Every bone points straight up, so every
+  rest rotation is the identity in Blender, glTF and Godot. Two of them, `eye.R` and
+  `eye.L`, sit at the centre of each eye (found from the parts named "... eye +1/-1") and
+  carry only the eye's vertices, so the game can squash them to blink.
 - `lib/character.py`: skin weights by rule, extra edge rings at the knees, baked soft
   shading (ambient occlusion by ray casts, kept apart per body part so it stays true when
   limbs move), everything joined into one mesh with one material. Triangle counts are kept
   (Mina 10.7k, Barnaby 10.1k, Penny 4.0k; the generated seven are 10.6k to 11.6k, limit
   12k); nothing is decimated.
-- `lib/clips.py`: the nine clips, written once as pose tables in the character's own terms
+- `lib/clips.py`: the thirteen clips, written once as pose tables in the character's own terms
   (which way each arm segment points, where the feet stand, how far the hips drop) and
   solved per character, legs by two-bone IK. The same table works on all ten bodies.
 - Output: `project/art/chars/<id>.glb` (mesh, skeleton, clips) and `clip_table.gd`, which
@@ -173,7 +195,9 @@ blender42 -b --disable-autoexec --python blender/build_all.py -- --only mina \
 In Godot: `art/chars/character.gdshader` (vertex colour is the base colour, its alpha the
 baked shading, UV.x marks glossy parts; wrapped soft light, a rim, no outline, to match
 the clay look of the renders), `match/player.gd` (model, clips, run facing),
-`match/spring_bones.gd` (ponytail, tail and ears lag and swing; those bones are not keyed).
+`match/spring_bones.gd` (ponytail, tail and ears lag and swing; those bones are not keyed),
+`match/eye_bones.gd` (blinks every 2.5 to 5 s, sometimes twice, and squints after a won
+point; `?viewer=mina&eyes=0.1` holds the eyes at that openness).
 The `.glb.import` files are committed because they turn off LODs and track stripping.
 
 Things that were not obvious:
@@ -183,6 +207,10 @@ Things that were not obvious:
   decode them again; doing so made everything dark and oversaturated.
 - Godot drops the `-loop` suffix from clip names on import (`idle-loop` becomes `idle`).
 - Blender's glTF export uses the scene frame rate, so the scene is set to 30 fps.
+- The glTF export writes a track for every bone in every clip, even bones that are never
+  keyed, so a bone pose set from a script is overwritten on the next frame. Bones the game
+  moves itself (springs, eyes) are moved by a `SkeletonModifier3D`, which runs after the
+  clips.
 - A mesh attribute reference goes stale as soon as another attribute is added; fetch it
   again by name.
 
@@ -196,7 +224,8 @@ opens the character viewer (`match/viewer.gd`) in the web build and saves a pict
 python3 tools/setup_godot.py /opt/godot       # Godot 4.7.2 + web template; prints the binary path
 ln -sf /opt/godot/Godot_v4.7.2-stable_linux.x86_64 /usr/local/bin/godot
 godot --headless --path project --import      # once, and after adding scripts
-godot --headless --path project -s tests/run_tests.gd   # 32 checks on the sim core
+godot --headless --path project -s tests/run_tests.gd   # 115 checks: sim core, serves, ladder, clips
+godot --headless --path project -s tests/balance.gd     # serve fault rates and whole matches (40 s)
 bash tools/export-web.sh                      # build/web
 python3 tools/serve.py 8060 &                 # local server
 node tools/play.cjs /tmp/shots                # plays a match in headless Chromium, saves screenshots
@@ -204,7 +233,13 @@ node tools/play-modes.cjs /tmp/m "debug=1&seed=3&move=tap"    # a match moving b
 node tools/ladder-check.cjs /tmp/l "debug=1&seed=21&points=2" # two wins, then a loss: who and how hard
 node tools/menu-check.cjs /tmp/menu           # first visit, every menu control, pause, quit, reload
 node tools/two-finger.cjs                     # joystick held by one finger while another serves
+node tools/serve-check.cjs "debug=1&move=auto&seed=3&assist=0.3" 90   # serves: boxes and faults
+python3 tools/make_music.py                   # the two music loops (needs numpy, ffmpeg)
+blender42 -b --disable-autoexec --python blender/make_courts.py   # the court scenery
 ```
+
+Headless Chromium needs about 120 ms between the serve's tap and its swipe; the bots wait
+that long.
 
 `tools/setup_godot.py` reads the one 10 MB web template out of the 1.3 GB template archive
 with HTTP range requests. Every fresh cloud session needs it again (the container is wiped).
@@ -217,7 +252,9 @@ URL parameters for tuning on the phone: `diff=0..2` (where the ladder starts, ma
 fraction), `move=auto|tap|stick`, `rung=0..8` (ladder step), `fumble=1`, `assist=0..1`, `points=N`, `cam=<tilt>`,
 `fov=<deg>`, `cscale=<character size>`, `court=real` (real proportions at 70%), `seed=N`,
 `debug=1`, `p1=` and `p2=` (any id in `Game.CHARACTERS`), `speed=<time scale>`,
-`viewer=<ids>` with `clip=`, `t=`, `yaw=`, `pitch=`, `dist=`. Example: `?diff=1&cam=55&fov=50`.
+`viewer=<ids>` with `clip=`, `t=`, `yaw=`, `pitch=`, `dist=`, `eyes=`; `unlock=1` (every character),
+`laps=N`, `fault=1` (serves fault), `practice=1` (play the practice rally), `music=0|1`,
+`two=1` (pass-and-play). Example: `?diff=1&cam=55&fov=50`.
 
 `speed=` used to slow the players and the clocks but not the ball (the ball took a fixed
 two steps per tick), which made the CPU look frozen in slow motion. The ball now takes as
@@ -250,12 +287,14 @@ Vercel connector. The Actions flow is still possible later if a `VERCEL_TOKEN` i
   `hit_resolver.gd` (intent + timing quality + stats -> target, flight time, spin),
   `scoring.gd`.
 - `match/match.gd` builds the scene and runs the state machine
-  Boot -> Serve -> Toss -> Rally -> PointEnd -> MatchEnd. `swipe_detector.gd` (touches ->
+  Boot -> Intro -> Serve -> Toss -> Rally -> PointEnd -> MatchEnd. `swipe_detector.gd` (touches ->
   intent; `classify` is static and tested; `touched` reports every touch first, and a
   listener that uses it for a button or the joystick sets `eat` so no swipe starts;
   `dragged` and `released` report the touches that are not the swipe), `ai_controller.gd`,
   `player.gd` (rigged model, clips, auto-run or `drive`), `spring_bones.gd`, `viewer.gd`, `ball.gd`, `camera_rig.gd` (fits the court to any
-  portrait size), `court_view.gd` (Stadium court), `hud.gd`, `look.gd` (shared materials).
+  portrait size, flies in for the intro), `court_view.gd` (the two courts: surface, lines,
+  service-box glow, net, scenery, scoreboard, the sea), `eye_bones.gd`, `hud.gd`, `look.gd`
+  (shared materials).
 - `autoload/game.gd` holds every tuning table: difficulty rows, character stats, hit
   windows, reach, camera defaults, the ladder and the saved settings. `sfx.gd` makes the sounds. `web_platform.gd` reads the
   safe-area insets from CSS.
@@ -283,11 +322,11 @@ Side 0 is the player at z > 0, hitting towards -z. Side 1 is the CPU. Y is up.
 - **Characters are drawn 1.7x life size** (`Game.char_scale`) and the ball is drawn at 0.2 m
   while it is simulated at 0.09 m. The concept art has the same oversized look, and at true
   size the players were about 50 px tall on a phone.
-- **Camera**: tilt 60 degrees as locked, field of view 48 instead of 40. That gives the far
+- **Camera**: tilt 60 degrees as locked (the user confirmed it), field of view 48 instead of 40. That gives the far
   end the narrower look of the concept art while the court still fills the screen.
 - **Gravity 12**, not 9.8 (the plan suggested trying 12-14).
 - **Hit window** is per difficulty (`early`, `late`, `qscale` in the difficulty rows): on
-  Easy a swipe counts from 0.60 s before the ideal moment to 0.30 s after, which is most of
+  Easy a swipe counts from 0.60 s before the ideal moment to 0.40 s after, which is most of
   the ball's flight towards you. The first swipe in the window is the one that counts, and
   an early swipe is held until the ball is 0.10 s away, so the racket still meets the ball
   near the player. Quality comes from when the finger swiped: perfect +-0.07 s and good
@@ -302,7 +341,9 @@ Side 0 is the player at z > 0, hitting towards -z. Side 1 is the CPU. Y is up.
   lines. The CPU has no clamp, so its misses are real.
 - **Swipes have no time limit** (the plan said under 300 ms), and a lob is a swipe over 50%
   of the screen height instead of 60%.
-- **Serve**: any landing in the opponent's court is good; there are no service boxes yet.
+- **Serve**: service boxes as in tennis, but forgiving: the child's serve is pulled into
+  the box when assist is high (always at 0.85 or more, on a second serve at 0.4 or more),
+  and the box glows while serving.
 - **Tests** use a small runner (`tests/run_tests.gd`) instead of GUT, because GUT could not
   be downloaded in the build session. The assert style is the same.
 - **Bounce contact is exact**: the ball is moved back to the contact point inside the step.
@@ -313,22 +354,57 @@ Side 0 is the player at z > 0, hitting towards -z. Side 1 is the CPU. Y is up.
   the court, two hands, too hard at age 5). It is built anyway, as one of three choices,
   because the user asked for it; AUTO stays the default.
 
+## Second round (Dec 4, 2026)
+
+- **Courts** (`blender/make_courts.py`, `art/courts/`): the Stadium has stands with a crowd
+  that jumps on a won point, a scoreboard showing the score, an umpire's chair, ball kids,
+  flags and trees; the court shader draws soft line edges and the service-box glow. The
+  Beach is a second court with sand, palms, umbrellas and an animated sea with foam. The
+  Beach unlocks at 8 stars. `docs/shots/courts_before_after.png`.
+- **Finding the ball**: the standing ring stays on screen with a trail and arrow to it,
+  hints show a finger doing the move, and the first visit plays a practice rally that ends
+  after 3 returns or 8 balls (`docs/shots/practice.png`).
+- **Unlocks** (`Game.STARTERS`, `UNLOCK_STARS`, `COURT_STARS`): Mina, Penny, Barnaby and Zip
+  from the start; Kiki at 5 stars, Wobble 10, Pogo 15, Gus 20, Luna 25, Dash 30, or by
+  beating them on the ladder. Each character keeps its own ladder progress
+  (`docs/shots/unlocks.png`).
+- **Intro and celebration**: the players walk on while the camera flies in (2.6 s, a tap
+  skips); a won match brings confetti and a cheer; music on the title and, quieter, in a
+  match, switchable in the menu (`docs/shots/intro_win.png`).
+- **Pass-and-play** (2P on the title): both children pick a character, the near one swipes
+  in the bottom half and the far one in the top half; the result names the winner
+  (`docs/shots/two_players.png`).
+- **Animation**: low and high swings, chosen from the ball's height (`_with_height` in
+  `match.gd`); the idle holds the racket up as in the concept sheets; blinking and a happy
+  squint (`docs/shots/swings.png`: low, plain and high swings and the idle, front and side;
+  `docs/shots/blink.png`).
+- **Balance simulation** (`tests/balance.gd`): whole matches to 3 against the CPU at each
+  level, every shot through the game's resolver, solver and ball simulation, for three
+  modelled children (swipe timing late on average by 0.04/0.08/0.12 s, spread 0.14/0.26/0.42
+  s). It moves by AUTO and leaves out charged and drop shots. Child's match wins now:
+
+  | level | 0 | 0.3 | 0.6 | 0.9 | 1.2 | 1.7 | 2.2 | 3.0 |
+  |---|---|---|---|---|---|---|---|---|
+  | steady | 100% | 100% | 100% | 100% | 100% | 87% | 66% | 30% |
+  | typical | 91% | 87% | 74% | 56% | 35% | 14% | 2% | 3% |
+  | wild | 61% | 50% | 28% | 15% | 5% | 3% | 1% | 0% |
+
+  Before the change a typical child won 8% of the first ladder's last match, mostly from
+  late swipes. The late side of the hit window went up (Easy 0.40 s, Medium 0.32, Hard
+  0.26, Super 0.22) and the ladder steps came down (above). The children are guesses
+  until a real child plays: the timing spread is the number to measure.
+
 ## Next steps
 
 1. Get the iPhone numbers from the user and tune hit windows, pace and camera from them.
-   Two skinned 10k-triangle characters are new since the last numbers, and the download
-   now carries ten of them (the whole `.pck` is 2.1 MB; the 38 MB engine file is unchanged).
-2. Camera: at the planned 60 degree tilt the near player is mostly the top of a head. 52
-   shows the new models much better (`?cam=52`). Waiting for the user to choose.
-3. Characters: faces do not change yet (no blink, no mouth shapes); swing height does not
-   follow the ball's height. The generated seven keep the rest pose of the user's models
-   (arms down), not the raised racket of the concept sheets. Power, Control and Spin are
-   shown in the picker but only Speed is wired into play. The names are the plan's and
-   still need the trademark check the plan asks for.
-4. Headless CPU-versus-CPU balance simulation (needs the match rules moved out of
-   `match.gd` into a node-free class).
-5. Pass-and-play, tutorial. Stars are saved and counted but buy nothing yet: unlocking
-   characters with them is not built.
-6. Moving by hand needs a real child's hands: whether the green ring at the bottom edge
-   is findable, whether the higher ladder steps are still playable with TAP, and whether
-   the joystick should float under the thumb instead of sitting in a corner.
+   The download now carries ten characters with thirteen clips each and two courts.
+2. Watch a real child play: whether the practice rally and the finger hints are enough,
+   how late their swipes are (the balance table's "typical" is a guess), whether TAP and
+   the floating stick are usable at ages 5 to 7.
+3. Faces: blinking is in; mouth shapes are not. The names are the plan's and still need
+   the trademark check the plan asks for.
+4. The balance simulation covers AUTO only; TAP and STICK depend on how fast a child
+   moves, which needs measuring first.
+5. The late part of the hit window lets a swipe count after the ball has passed the ideal
+   point; the ball is then hit from where it is, a little behind the player. Fine for
+   the age, but worth a look on the phone.
