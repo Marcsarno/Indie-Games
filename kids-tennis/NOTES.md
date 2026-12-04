@@ -661,14 +661,33 @@ sort of borderlands style."
   | steady | 100% | 100% | 100% | 100% | 96% |
   | typical | 91% | 75% | 50% | 24% | 8% |
   | wild | 31% | 13% | 2% | 0% | 0% |
+
+  With the late window shut before the second bounce (above), the same simulation reads:
+
+  | child | L0 (1) | L0.5 (3-4) | L1.0 (6) | L1.5 (8-9) | L2.0 |
+  |---|---|---|---|---|---|
+  | steady | 100% | 100% | 100% | 98% | 95% |
+  | typical | 86% | 69% | 41% | 19% | 5% |
+  | wild | 15% | 8% | 3% | 0% | 0% |
+
+  Most of that drop is the old simulation being generous, not the game getting harder.
+  After two misses the window widens (up to 1.6 times), and the old simulation then
+  counted late swipes up to 0.64 s at match 1, after the ball had already bounced twice
+  (half the balls bounce again 0.6 s after the ideal moment, one in ten by 0.47 s). The
+  game never allowed those. What the game itself lost is at most 0.05 s of late window
+  (0.15 s before the second bounce instead of about a swipe's length, 0.1 s), on the
+  balls where that comes before the late window shuts: 38% of them at match 1, 22% at
+  match 6, under 10% from match 8. If she finds the first matches harder than before,
+  the gentle fix is a slower, higher CPU ball at the lowest levels, not a later window.
 - **Rankings instead of the ladder picture** (`Hud._draw_rankings`). A board of #1 to
   #10: she starts at #10 under the nine opponents (gentlest at #9, Dash at #1). Five rows
   show around her: the next challenger and the two above, one below. After a win her
-  gold row slides up past the one she beat, the board scrolls with her, her number pops
-  (#8 to #7), RANK UP! stamps in with a chime and confetti, then the next challenger's row
-  lights up in their colour with NEXT! and their funny line. After a loss the one she lost
-  to lights up with AGAIN!. A champion reaches #1 with a crown. `Hud.ranks()` is the
-  ordering.
+  gold row slides up past the one she beat (the board stays put on where she ends up, so
+  the move is seen), her number pops (#8 to #7), RANK UP! stamps onto her row with a
+  chime and confetti, then the next challenger's row lights up in their colour with a
+  bigger bobbing face, their kind (POWER, THE WALL...) and NEXT!. After a loss the one
+  she lost to lights up with AGAIN!. A champion reaches #1 with a crown.
+  `Scoring.ranks()` is the ordering (tested in `run_tests.gd`).
 - **Opponent cards** as a match starts (`Hud.show_intro`, an original comic-style card).
   The camera holds on the opponent, already in place and fist-pumping. A slanted band in
   their colour slides in over paint splats, their name slams down in big slanted letters
