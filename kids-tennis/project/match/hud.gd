@@ -31,6 +31,9 @@ class Paint:
 
 var points: Array[int] = [0, 0]
 var gauge := 0.0
+var hint_icon := ""
+## Canvas point the "tapat" and "stick" hint fingers use (the standing ring).
+var hint_at := Vector2.ZERO
 var charges := 0
 var stars := 0
 
@@ -174,6 +177,8 @@ func _process(dt: float) -> void:
 		_paint.queue_redraw()
 	if _picker:
 		_pick_paint.queue_redraw()
+	if hint_icon != "":
+		_paint.queue_redraw()
 
 
 func set_score(p: Array[int]) -> void:
@@ -189,8 +194,73 @@ func set_gauge(g: float, c: int) -> void:
 	_paint.queue_redraw()
 
 
-func set_hint(t: String) -> void:
+## The hint line, with a moving finger beside it: "TAP!" taps, "SWIPE UP!" swipes.
+## `icon` "tapat" taps at `hint_at` (the standing ring); "stick" drags the joystick
+## towards `hint_at`.
+func set_hint(t: String, icon := "") -> void:
 	_hint.text = t
+	if icon == "":
+		icon = {"TAP!": "tap", "SWIPE UP!": "swipe"}.get(t, "")
+	hint_icon = icon if t != "" else ""
+	_paint.queue_redraw()
+
+
+## Where the special gauge sits: the middle, or a bottom corner when moving by hand,
+## so the standing ring near the baseline is not hidden under it.
+func gauge_pos() -> Vector2:
+	var v := _size()
+	var y := v.y - WebPlatform.bottom - 96.0
+	match Game.move_mode:
+		"stick":
+			return Vector2(v.x - 96.0 if Game.stick_left else 96.0, y)
+		"tap":
+			return Vector2(v.x - 96.0, y)
+	return Vector2(v.x * 0.5, y)
+
+
+func _draw_hint_icon(c: Control) -> void:
+	if hint_icon == "" or not _play:
+		return
+	var v := _size()
+	var cyc := fmod(_t, 1.2) / 1.2
+	match hint_icon:
+		"tap":
+			var press := clampf(1.0 - absf(cyc - 0.35) * 5.0, 0.0, 1.0)
+			var at := Vector2(v.x * 0.5, v.y * 0.74 + 120.0)
+			if press > 0.0:
+				c.draw_arc(at, 20.0 + 40.0 * press, 0, TAU, 32, Color(1, 1, 1, 0.8 * press), 6.0, true)
+			_finger(c, at + Vector2(0, 14.0 * press))
+		"swipe":
+			var k := smoothstep(0.1, 0.7, cyc)
+			var a := Vector2(v.x * 0.5, v.y * 0.74 + 230.0)
+			var b := a - Vector2(0, 190)
+			var at := a.lerp(b, k)
+			if k > 0.02 and cyc < 0.85:
+				c.draw_line(a, at, Color(1, 1, 1, 0.55), 18.0, true)
+			_finger(c, at)
+		"tapat":
+			var press := clampf(1.0 - absf(cyc - 0.35) * 5.0, 0.0, 1.0)
+			if press > 0.0:
+				c.draw_arc(hint_at, 20.0 + 40.0 * press, 0, TAU, 32, Color(1, 1, 1, 0.8 * press), 6.0, true)
+			_finger(c, hint_at + Vector2(0, 10.0 + 14.0 * press))
+		"stick":
+			var sc := stick_centre()
+			var dir := (hint_at - sc).normalized() if hint_at.distance_to(sc) > 1.0 else Vector2.UP
+			var k := smoothstep(0.1, 0.6, cyc)
+			_finger(c, sc + dir * STICK_R * k + Vector2(0, 30))
+
+
+## A pointing hand, fingertip at `tip`.
+func _finger(c: Control, tip: Vector2) -> void:
+	for pass_i in 2:
+		var col := NAVY if pass_i == 0 else Color.WHITE
+		var g := 6.0 if pass_i == 0 else 0.0
+		c.draw_line(tip + Vector2(0, 12), tip + Vector2(0, 70), col, 30.0 + g * 2.0, true)
+		c.draw_circle(tip + Vector2(0, 12), 15.0 + g, col)
+		c.draw_circle(tip + Vector2(12, 96), 38.0 + g, col)
+		c.draw_line(tip + Vector2(-26, 92), tip + Vector2(-40, 70), col, 22.0 + g * 2.0, true)
+		c.draw_circle(tip + Vector2(-40, 70), 11.0 + g, col)
+	c.draw_line(tip + Vector2(14, 70), tip + Vector2(30, 70), Color(0.12, 0.18, 0.4, 0.35), 4.0, true)
 
 
 func set_debug(t: String) -> void:
@@ -338,7 +408,7 @@ func _draw_hud(c: Control) -> void:
 	c.draw_circle(Vector2(v.x * 0.5 + 105, top), 55, Color("2b2d42"))
 	c.draw_rect(Rect2(v.x * 0.5 - 14, top - 5, 28, 10), Color.WHITE)
 	# Special gauge: a ring that fills, with a dot for each stored charge.
-	var g := Vector2(v.x * 0.5, v.y - WebPlatform.bottom - 96.0)
+	var g := gauge_pos()
 	var glow := 0.5 + 0.5 * sin(_t * 6.0)
 	c.draw_arc(g, 46, 0, TAU, 48, Color(0.1, 0.15, 0.35, 0.55), 16, true)
 	if gauge > 0.01:
@@ -357,6 +427,7 @@ func _draw_hud(c: Control) -> void:
 			var k := sc + _stick * STICK_R
 			c.draw_circle(k, 46, NAVY)
 			c.draw_circle(k, 40, Color(1, 1, 1, 0.92))
+	_draw_hint_icon(c)
 
 
 func _draw_stars(c: Control) -> void:

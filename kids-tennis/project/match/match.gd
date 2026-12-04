@@ -12,6 +12,7 @@ const SERVE_LEAD := 0.1
 ## court: stand inside the green ring. This is the ring's radius plus a little.
 const REACH_MANUAL := 1.2
 const STAND_RING := 1.0
+const TRAIL_DOTS := 7
 ## A tap this close to the landing ring or the standing spot sends the player to the
 ## standing spot, so a child who taps the ring still gets there.
 const TAP_SNAP := 2.2
@@ -40,6 +41,10 @@ var serving := false
 ## The character shown on the title, which may still be locked (Game.p1 is the last
 ## unlocked one chosen).
 var browse := ""
+## The first time: a practice rally (no score) until the child has hit three balls.
+var practice := false
+var practice_hits := 0
+var practice_balls := 0
 ## The first serve of this point was a fault; this is the second.
 var second_serve := false
 var serve_box := Vector4.ZERO
@@ -73,6 +78,8 @@ var _run_t := 0.0
 var showcase: TennisPlayer
 ## Moving by hand: where to stand (shown on the court), the last tapped spot, the stick.
 var stand_mark: Node3D
+var stand_arrow: MeshInstance3D
+var trail: Node3D
 var tap_mark: MeshInstance3D
 var tap_t := 1.0
 var stick_id := -1
@@ -106,7 +113,20 @@ func _ready() -> void:
 	for i in 2:
 		Look.part(stand_mark, Look.sphere(1.0, 12), Hud.GREEN, Vector3(-0.2 + i * 0.4, 0.035, 0.0),
 			Vector3(0.13, 0.004, 0.27), true)
+	# A bouncing arrow over the ring, so it is easy to find.
+	var cone := CylinderMesh.new()
+	cone.top_radius = 0.26
+	cone.bottom_radius = 0.0
+	cone.height = 0.42
+	cone.radial_segments = 16
+	stand_arrow = Look.part(stand_mark, cone, Hud.GREEN, Vector3(0, 1.4, 0), Vector3.ONE, true)
 	stand_mark.visible = false
+	# Dots that run from the player to the ring.
+	trail = Node3D.new()
+	add_child(trail)
+	for i in TRAIL_DOTS:
+		Look.part(trail, Look.sphere(1.0, 10), Hud.GREEN, Vector3.ZERO, Vector3(0.09, 0.004, 0.09), true)
+	trail.visible = false
 	tap_mark = Look.part(self, Look.sphere(1.0, 16), Hud.CORAL, Vector3.ZERO, Vector3(0.4, 0.004, 0.4), true)
 	tap_mark.visible = false
 
@@ -317,9 +337,9 @@ func _options_tap(id: String) -> void:
 			_close_options()
 			if start_after_menu:
 				start_after_menu = false
-				_start_match()
+				_start_match(not Game.practiced and not Game.p2_fixed)
 			elif state == St.BOOT:
-				hud.show_picker(Game.CHARACTERS[Game.p1], _ladder_info())
+				_set_showcase(browse if browse != "" else Game.p1)
 			return
 		_:
 			return
@@ -377,14 +397,17 @@ func _plan_receive(side: int, hit: Vector3) -> Vector3:
 	return stand[side]
 
 
-func _start_match() -> void:
+func _start_match(practice_first := false) -> void:
+	practice = practice_first
+	practice_hits = 0
+	practice_balls = 0
 	if showcase != null:
 		showcase.queue_free()
 		showcase = null
 	# The ladder: every win brings the next opponent, a little harder than the last.
 	if not Game.p2_fixed:
 		Game.p2 = Game.next_opponent()
-	Game.set_level(Game.match_level())
+	Game.set_level(0.0 if practice else Game.match_level())
 	moved_by_hand = false
 	var looks := [Game.p1, Game.p2]
 	for i in 2:
@@ -395,7 +418,8 @@ func _start_match() -> void:
 		players[i].target = players[i].position
 	ball.visible = true
 	second_serve = false
-	scoring = Scoring.new(Game.points_to_win, HUMAN)
+	# In practice the CPU serves every ball, gently, and nobody keeps score.
+	scoring = Scoring.new(99 if practice else Game.points_to_win, CPU if practice else HUMAN)
 	ai = AIController.new(Game.diff(), rng)
 	players[CPU].speed_scale = Game.diff().speed
 	gauge = 0.0
@@ -407,9 +431,13 @@ func _start_match() -> void:
 	view.set_score(scoring.points)
 	hud.set_gauge(gauge, charges)
 	hud.set_play(true)
-	if not Game.p2_fixed:
-		hud.message("MATCH %d" % (Game.rung + 1), Color.WHITE)
-	hud.flash("VS " + String(Game.CHARACTERS[Game.p2].short).to_upper(), Hud.GOLD, 1.4)
+	if practice:
+		hud.message("PRACTICE!", Color.WHITE)
+		hud.flash("HIT 3 BALLS", Hud.GOLD, 1.4)
+	else:
+		if not Game.p2_fixed:
+			hud.message("MATCH %d" % (Game.rung + 1), Color.WHITE)
+		hud.flash("VS " + String(Game.CHARACTERS[Game.p2].short).to_upper(), Hud.GOLD, 1.4)
 	_enter_serve(true)
 
 
@@ -475,7 +503,7 @@ func _on_touched(pos: Vector2, index: int) -> void:
 			_open_options(true)
 		else:
 			Sfx.play("start")
-			_start_match()
+			_start_match(not Game.practiced and not Game.p2_fixed)
 	elif state == St.MATCH_END:
 		swipe.eat = true
 		if state_t > 1.2:
@@ -544,7 +572,7 @@ func _serve_hit(side: int, intent: Dictionary, q: int) -> void:
 	var err: float = 1.1 * (1.0 - Game.assist) if side == HUMAN else float(Game.diff().aim_err) * 0.8
 	var spec := HitResolver.resolve_serve(it, q, players[side].stats, serve_box, side, rng,
 		Game.assist if side == HUMAN else 0.0, err, second_serve)
-	spec.flight *= float(Game.diff().pace)
+	spec.flight *= float(Game.diff().pace) * (1.3 if practice else 1.0)
 	if Game.force_fault == 2 or (Game.force_fault == 1 and not second_serve):
 		spec.target.z = -CourtSpec.side_sign(side) * (court.half_len * 0.5 + 0.8)
 	_launch(side, spec, q, true)
@@ -578,6 +606,12 @@ func _launch(side: int, spec: Dictionary, q: int, serving_now := false) -> void:
 	swing_started[rc] = true
 	if pred.has_hit and not pred.net:
 		goal = _plan_receive(rc, pred.hit)
+		if rc == HUMAN and _manual():
+			# Keep the ring on screen: a wide ball is reached from just inside the edge
+			# (the ring is smaller than the reach, so this stays fair).
+			stand[HUMAN].x = clampf(stand[HUMAN].x, -(court.half_w + 0.3), court.half_w + 0.3)
+			stand[HUMAN].z = minf(stand[HUMAN].z, court.half_len + 1.1)
+			goal = stand[HUMAN]
 	if rc == CPU:
 		cpu_goal = goal
 		var pressure := 0.35 if spec.get("charged", false) else (0.12 if q == HitResolver.Q_PERFECT else 0.0)
@@ -628,6 +662,9 @@ func _swing_open() -> bool:
 
 
 func _human_hit() -> void:
+	if practice:
+		practice_hits += 1
+		hud.flash("%d!" % practice_hits if practice_hits < 3 else "GREAT!", Hud.GOLD, 0.5)
 	var it := pending
 	var q := HitResolver.quality_for(float(it.at) - float(pred.hit_t), float(Game.diff().qscale) * widen)
 	if it.get("charged", false):
@@ -681,6 +718,12 @@ func _end_point(winner: int, text: String) -> void:
 		hud.message(text if text != "" else "LET", Hud.GOLD if text == "FAULT" else Color.WHITE)
 		return
 	second_serve = false
+	if practice:
+		if winner == HUMAN:
+			view.cheer(1.0)
+			Sfx.play("win")
+		hud.message("NICE!" if winner == HUMAN or practice_hits > 0 else "TRY AGAIN!", Hud.GOLD if winner == HUMAN else Color.WHITE)
+		return
 	players[winner].set_mood(1)
 	players[1 - winner].set_mood(2)
 	if winner == HUMAN:
@@ -768,15 +811,23 @@ func _physics_process(dt: float) -> void:
 	var in_reach := coming and _in_reach(HUMAN, _reach_human())
 	players[HUMAN].set_ring(_swing_open() and pending.is_empty() and (in_reach or not _manual()))
 	stand_mark.visible = _manual() and coming
+	trail.visible = stand_mark.visible and not in_reach
 	if stand_mark.visible:
 		stand_mark.position = Vector3(stand[HUMAN].x, 0.0, stand[HUMAN].z)
-	# Until the player has moved once, say how.
+		var sp: Array = _to_screen(stand_mark.position)
+		hud.hint_at = Vector2(sp[0], sp[1])
+	# Until the player has moved once, say how (and show it with a finger). In the
+	# practice rally, also say when to swipe.
 	var want := ""
-	if state == St.RALLY and _manual() and coming and not moved_by_hand and not in_reach:
-		want = "TAP WHERE TO RUN!" if Game.move_mode == "tap" else "DRAG THE STICK!"
+	var icon := ""
+	if state == St.RALLY and _manual() and coming and not in_reach and (not moved_by_hand or practice):
+		want = "TAP THE GREEN RING!" if Game.move_mode == "tap" else "DRAG THE STICK!"
+		icon = "tapat" if Game.move_mode == "tap" else "stick"
+	elif state == St.RALLY and practice and coming and pending.is_empty():
+		want = "SWIPE UP!"
 	if state == St.RALLY and want != _hint:
 		_hint = want
-		hud.set_hint(want)
+		hud.set_hint(want, icon)
 
 
 func _tick_toss(dt: float) -> void:
@@ -873,6 +924,18 @@ func _tick_point_end(dt: float) -> void:
 		if state_t >= 1.0:
 			_enter_serve(true)
 		return
+	if practice:
+		if not awarded:
+			awarded = true
+			practice_balls += 1
+		if state_t >= 1.6:
+			if practice_hits >= 3 or practice_balls >= 8:
+				Game.practiced = true
+				Game.save()
+				_start_match()
+			else:
+				_enter_serve(true)
+		return
 	if not awarded and state_t >= 0.45:
 		awarded = true
 		scoring.award(end_side)
@@ -922,6 +985,19 @@ func _process(dt: float) -> void:
 		tap_mark.visible = tap_t < 0.5
 	if stand_mark.visible:
 		stand_mark.scale = Vector3.ONE * (1.0 + 0.08 * sin(_run_t * 8.0))
+		stand_arrow.position.y = 1.35 + 0.22 * absf(sin(_run_t * 5.0))
+	if trail.visible:
+		var a := players[HUMAN].position
+		var b := stand_mark.position
+		var gap := a.distance_to(b)
+		var dots := trail.get_children()
+		for i in dots.size():
+			# The dots flow towards the ring, and none sit on the player or inside the ring.
+			var k := (float(i) + fmod(_run_t * 2.0, 1.0)) / float(dots.size())
+			var at := a.lerp(b, lerpf(0.35 / maxf(gap, 0.01), 1.0 - STAND_RING / maxf(gap, 0.01), k))
+			var d: MeshInstance3D = dots[i]
+			d.position = Vector3(at.x, 0.04, at.z)
+			d.visible = gap > STAND_RING + 0.4
 
 
 ## Test hook for the automated play scripts (tools/play.cjs). Runs while paused too.
@@ -942,6 +1018,6 @@ func _publish() -> void:
 			"points": scoring.points if scoring != null else [0, 0],
 			"server": scoring.server if scoring != null else 0, "rally": rally,
 			"toss_t": toss_t, "last_point": last_point, "pending": not pending.is_empty(), "swipe_id": swipe._id, "state_t": state_t, "charges": charges, "widen": widen,
-			"scale": get_viewport().scaling_3d_scale, "p1": Game.p1, "p2": Game.p2,
+			"scale": get_viewport().scaling_3d_scale, "p1": Game.p1, "p2": Game.p2, "practice": practice,
 		}
 		JavaScriptBridge.eval("window.TENNIS=" + JSON.stringify(info), true)

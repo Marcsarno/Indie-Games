@@ -59,7 +59,8 @@ void fragment() {
 		float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
 		float fill = smoothstep(0.02, -0.02, d);
 		float edge = smoothstep(0.25, 0.0, abs(d + 0.06));
-		col = mix(col, glow_col, glow * (0.34 * fill + 0.6 * edge * fill));
+		col += glow_col * glow * 0.22 * fill;
+		col = mix(col, glow_col, glow * 0.65 * edge * fill);
 	}
 	// Lines.
 	float d = 1e3;

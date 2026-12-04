@@ -73,6 +73,8 @@ var stick_left := true
 var sound := true
 ## False until the player has seen the controls menu once.
 var seen_options := false
+## False until the first practice rally is done.
+var practiced := false
 var _can_save := true
 ## Debug: the CPU misses every ball it reaches (`?fumble=1`), to look at the miss.
 var force_fumble := false
@@ -131,7 +133,12 @@ func _ready() -> void:
 				if MOVE_MODES.has(kv[1]):
 					move_mode = kv[1]
 					seen_options = true
+					# The browser checks skip the practice rally unless they ask for it.
+					if not (q as String).contains("practice=1"):
+						practiced = true
 					_can_save = false
+			"practice":
+				practiced = kv[1] != "1"
 			"rung":
 				rung = clampi(int(kv[1]), 0, 8)
 				_can_save = false
@@ -301,7 +308,7 @@ func save() -> void:
 		return
 	progress[p1] = {"rung": rung, "laps": laps, "losses": losses}
 	var text := JSON.stringify({"rung": rung, "laps": laps, "losses": losses, "stars": stars,
-		"move": move_mode, "stick_left": stick_left, "sound": sound, "seen": seen_options, "p1": p1,
+		"move": move_mode, "stick_left": stick_left, "sound": sound, "seen": seen_options, "practiced": practiced, "p1": p1,
 		"progress": progress, "unlocked": unlocked, "courts": courts_unlocked, "court": court})
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval("try{localStorage.setItem('%s',%s)}catch(e){}" % [SAVE_KEY, JSON.stringify(text)], true)
@@ -331,6 +338,8 @@ func _load() -> void:
 	stick_left = bool(d.get("stick_left", true))
 	sound = bool(d.get("sound", true))
 	seen_options = bool(d.get("seen", false))
+	# Players from before the practice rally existed have already played.
+	practiced = bool(d.get("practiced", seen_options))
 	if CHARACTERS.has(d.get("p1", "")):
 		p1 = d.p1
 	if d.get("progress") is Dictionary:
