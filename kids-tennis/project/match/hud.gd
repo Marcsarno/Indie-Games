@@ -41,6 +41,11 @@ var _white := 0.0
 var _fx_paint: Paint
 var names: Array = ["", ""]
 var hint_icon := ""
+## The run arrow: -1 or 1 (0 hides it), drawn beside `run_at` (her head on screen);
+## `run_tip` adds a finger showing the sideways swipe, for her first few runs.
+var run_dir := 0
+var run_at := Vector2.ZERO
+var run_tip := false
 ## Falling confetti: [pos, vel, angle, spin, colour, size] per piece.
 var _conf: Array = []
 ## Seconds since the results came up, for the stars popping in one by one.
@@ -204,7 +209,7 @@ func _process(dt: float) -> void:
 		_paint.queue_redraw()
 	if _picker:
 		_pick_paint.queue_redraw()
-	if hint_icon != "":
+	if hint_icon != "" or run_dir != 0:
 		_paint.queue_redraw()
 	if _star_paint.visible and (_stars_t < 3.0 or not _conf.is_empty()):
 		_stars_t += dt
@@ -239,6 +244,44 @@ func set_gauge(g: float, c: int) -> void:
 	gauge = g
 	charges = c
 	_paint.queue_redraw()
+
+
+func set_run(dir: int, at: Vector2, tip: bool) -> void:
+	if dir == 0 and run_dir == 0:
+		return
+	run_dir = dir
+	run_at = at
+	run_tip = tip
+	_paint.queue_redraw()
+
+
+## Three chevrons beside her that slide out towards the ball, and the word SWIPE.
+func _draw_run(c: Control) -> void:
+	if run_dir == 0 or not _play:
+		return
+	var dir := float(run_dir)
+	var cyc := fmod(_t * 1.6, 1.0)
+	var base := run_at + Vector2(dir * 95.0, 0)
+	for i in 3:
+		var k := fmod(cyc + i / 3.0, 1.0)
+		var at := base + Vector2(dir * (k * 120.0), 0)
+		var a := sin(k * PI)
+		var s := 34.0
+		var pts := PackedVector2Array([at + Vector2(-dir * s * 0.6, -s), at + Vector2(dir * s * 0.6, 0),
+			at + Vector2(-dir * s * 0.6, s)])
+		c.draw_polyline(pts, Color(NAVY, a), 26.0, true)
+		c.draw_polyline(pts, Color(GOLD, a), 14.0, true)
+	var tw := 200.0
+	var tx := base.x + dir * 60.0 - tw * 0.5
+	_txt(c, Rect2(tx, base.y + 40, tw, 50), "SWIPE", 34, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 10)
+	if run_tip:
+		# A finger under the chevrons, swiping the way they point.
+		var k2 := smoothstep(0.1, 0.7, fmod(_t, 1.2) / 1.2)
+		var a2 := base + Vector2(0, 120)
+		var b2 := a2 + Vector2(dir * 170.0, 0)
+		var p := a2.lerp(b2, k2)
+		c.draw_line(a2, p, Color(1, 1, 1, 0.55), 18.0, true)
+		_finger(c, p)
 
 
 ## The hint line, with a moving finger beside it: "TAP!" taps, "SWIPE UP!" swipes.
@@ -499,6 +542,7 @@ func _draw_hud(c: Control) -> void:
 			var k := sc + _stick * STICK_R
 			c.draw_circle(k, 46, NAVY)
 			c.draw_circle(k, 40, Color(1, 1, 1, 0.92))
+	_draw_run(c)
 	_draw_hint_icon(c)
 
 

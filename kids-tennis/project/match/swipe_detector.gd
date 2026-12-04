@@ -16,12 +16,17 @@ const HOLD_T := 0.4
 const LOB_FRAC := 0.5
 const CURVE_FRAC := 0.18
 const MAX_ANGLE := 0.7
+## A swipe more than this far from straight up (and not pulled back down) is a run to
+## that side, not a hit (phase 3). Between MAX_ANGLE and this it hits to the outer lane.
+const RUN_ANGLE := 1.0472   # 60 degrees
 
 ## The zone, as fractions of the viewport height.
 var zone_top := 0.12
 var zone_bottom := 1.0
 ## Swipes cannot start this close to the bottom edge (iPhone home gesture).
 var bottom_dead_px := 40.0
+## Nor this close to the left and right edges, where Safari's back and forward swipes are.
+var side_dead_px := 20.0
 ## True for the far player in pass-and-play, whose "up" is down the screen.
 var flip := false
 
@@ -48,8 +53,9 @@ func _input(e: InputEvent) -> void:
 			touched.emit(t.position, t.index)
 			var v := _view()
 			var y := t.position.y
+			var x := t.position.x
 			if not eat and _id == -1 and y >= v.y * zone_top and y <= v.y * zone_bottom \
-					and (flip or y <= v.y - bottom_dead_px):
+					and (flip or y <= v.y - bottom_dead_px) and x >= side_dead_px and x <= v.x - side_dead_px:
 				_id = t.index
 				_pts = PackedVector2Array([t.position])
 				_t0 = _now()
@@ -92,7 +98,7 @@ func cancel() -> void:
 
 ## Pure classification, so recorded touch sequences can be unit tested.
 static func classify(pts: PackedVector2Array, hold_before_move: float, view_h: float) -> Dictionary:
-	var out := {"type": HitResolver.FLAT, "aim": 0.0, "lane": 2, "power": 0.5, "charged": false, "tap": false}
+	var out := {"type": HitResolver.FLAT, "aim": 0.0, "lane": 2, "power": 0.5, "charged": false, "tap": false, "run": 0}
 	if pts.is_empty():
 		return out
 	var a := pts[0]
@@ -113,6 +119,10 @@ static func classify(pts: PackedVector2Array, hold_before_move: float, view_h: f
 	out.lane = lane
 	out.aim = (lane - 2) / 2.0
 	out.power = clampf(inverse_lerp(MIN_SWIPE, view_h * 0.3, length), 0.0, 1.0)
+	# `run` is -1 or 1 for a sideways swipe; the hit fields stay filled in, so a game
+	# that has nowhere to run can still take it as a hit to the outer lane.
+	if not down and atan2(absf(d.x), -d.y) > RUN_ANGLE:
+		out.run = -1 if d.x < 0.0 else 1
 	if down:
 		out.type = HitResolver.DROP
 		return out

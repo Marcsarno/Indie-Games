@@ -445,6 +445,49 @@ moves with the near player, and none of them chase the ball.
   players, the net, the run-off and wear, the slight zoom), `docs/shots/net_closeup.png`
   and `docs/shots/camera_follow.png` (the camera to the left, centred, and to the right).
 
+## Phase 3 build (Dec 4, 2026)
+
+The plan is `docs/PHASE3.md`; the user said "go ahead, start building". Done so far:
+
+- **Arianna**: Mina is shown as Arianna (the id stays `mina`, so saves and files keep
+  working). Matches go to 5 points (`Game.points_to_win`, `?points=`); the names sit under
+  the score circles and MATCH POINT! is called. The controls menu is gone: the gear and
+  pause menus keep sound, music and quit (and "start the ladder over" on the title);
+  `?move=tap|stick` still reaches the other move modes for testing. The frame-rate line
+  shows only with `?debug=1`.
+- **The CPU returns her first ball** (`core/odds.gd`): its miss chance on a ball is
+  `tire` × (its returns so far in the point, at most 3), plus `beat` of the rest if her
+  ball was PERFECT, plus 0.5 for a super. So it never misses its first return of a point
+  unless the ball was perfect (the user: about 10% and only after a perfect hit, "or it
+  won't feel as special"). PERFECT is rarer (`HitResolver.PERFECT_T` 0.036 s, was 0.07)
+  and feels like one: a moment of slow motion, a gold comet, the camera leaning in, and
+  WINNER! if the CPU misses it.
+- **Ladder**: `LADDER_STEP` 0.25 (was 0.15), so match 9 is level 2.0 (Hard).
+- **Super shot** (the user's idea): her third hit in a point fills the meter (three dots,
+  bottom centre); it stays full into the next point. While a ball comes to her it becomes
+  a big pulsing SUPER button whose gold ring runs down until the ball arrives. A tap runs
+  her to the ball, slows time (0.6, easing to 0.3), swings the camera beside her
+  (`CameraRig.cinematic`), and she crouches, jumps and spins with a glow
+  (`TennisPlayer.super_jump`); at contact a white flash, a shock ring, a comet in her
+  colour and the shot's name (`Game.SUPERS`: STAR SHOT for Arianna, one per character).
+  The shot is perfect, charged, aimed at the open side, and adds 0.5 to the CPU's miss
+  chance. SUPER WINNER! makes the opponent spin dizzy; WHAT A SAVE! if it comes back.
+  The finger tip "TAP SUPER!" shows for her first three supers.
+
+Balance after these (tests/balance.gd, 240 matches a cell, before swipe-to-run): the
+child wins match 1 / 3 / 5 / 7 / 9 (levels 0, 0.5, 1.0, 1.5, 2.0):
+
+| child | 1 | 3 | 5 | 7 | 9 |
+|---|---|---|---|---|---|
+| steady | 100% | 100% | 100% | 100% | 100% |
+| typical | 97% | 85% | 61% | 45% | 18% |
+| wild | 41% | 26% | 15% | 4% | 2% |
+
+About 1 hit in 6 of the typical child's is PERFECT, the CPU misses 10 to 13% of its first
+returns on the early matches (only after perfect balls), rallies run 5 shots a point, and
+she gets about 3.4 supers a match, of which the CPU misses about 60%. The old build had
+the CPU fumble 27% of first returns, a third of her hits perfect, and 3.4 shots a point.
+
 ## Next steps
 
 **Phase 3 is planned in `docs/PHASE3.md`** (Dec 4, 2026, after the user's playtest: too

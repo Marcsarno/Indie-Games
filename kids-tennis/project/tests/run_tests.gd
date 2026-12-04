@@ -146,6 +146,12 @@ func _test_swipes() -> void:
 	ok(down.type == HitResolver.DROP and not down.tap and down.aim < 0.0, "a swipe pulled back is a drop shot, aimed by its lean")
 	var side := SwipeDetector.classify(_stroke(Vector2(360, 900), Vector2(560, 880)), 0.05, h)
 	ok(side.type == HitResolver.FLAT and side.lane == 4, "a sideways swipe is still a flat shot to the edge lane")
+	ok(side.run == 1, "a sideways swipe to the right is a run to the right")
+	var side_l := SwipeDetector.classify(_stroke(Vector2(360, 900), Vector2(160, 915)), 0.05, h)
+	ok(side_l.run == -1, "a swipe to the left that dips a little is still a run to the left")
+	var steep := SwipeDetector.classify(_stroke(Vector2(360, 1000), Vector2(210, 874)), 0.05, h)
+	ok(steep.run == 0 and steep.lane == 0, "50 degrees from up is a hit to the outer lane, not a run")
+	ok(up.run == 0 and left.run == 0 and down.run == 0 and tap.run == 0, "hits, drops and taps are not runs")
 
 
 func _test_ladder() -> void:

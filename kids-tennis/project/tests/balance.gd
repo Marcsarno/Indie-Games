@@ -71,12 +71,20 @@ func _faults(c: CourtSpec, rng: RandomNumberGenerator, stats: Dictionary, side: 
 #  - the CPU misses as the game's CPU does (core/odds.gd: never its first return unless
 #    the ball was perfect, then a little more with each ball), and misses a ball it
 #    cannot run to (its reaction time, then its speed) within reach.
+#  - swiping to run (from match 3, level 0.5 here): the CPU's friendly shots spread
+#    across the court (match.gd `_spread`); a ball whose standing spot is more than
+#    WIDE to her side needs a sideways swipe, which she makes on `run_p` of them,
+#    `run_t` seconds after the CPU's hit; then she sprints at DASH times her speed.
 # Charged shots and drop shots are left out, so a real child does a little better.
 
+## Copied from match.gd (a -s script cannot load it).
+const WIDE := 1.4
+const DASH := 1.6
+
 const KIDS := [
-	{"name": "steady", "late": 0.04, "sd": 0.14},
-	{"name": "typical", "late": 0.08, "sd": 0.26},
-	{"name": "wild", "late": 0.12, "sd": 0.42},
+	{"name": "steady", "late": 0.04, "sd": 0.14, "run_p": 0.95, "run_t": 0.35},
+	{"name": "typical", "late": 0.08, "sd": 0.26, "run_p": 0.85, "run_t": 0.45},
+	{"name": "wild", "late": 0.12, "sd": 0.42, "run_p": 0.7, "run_t": 0.6},
 ]
 const MATCHES := 240
 
@@ -100,7 +108,8 @@ func _matches(game: Node, c: CourtSpec, rng: RandomNumberGenerator) -> void:
 			var pts := Vector2.ZERO
 			var shots := 0
 			var rallies := 0
-			var tot := {"kid_hits": 0, "kid_perfect": 0, "faced_first": 0, "beat_first": 0, "supers": 0, "super_won": 0}
+			var tot := {"kid_hits": 0, "kid_perfect": 0, "faced_first": 0, "beat_first": 0, "supers": 0, "super_won": 0,
+				"wides": 0, "wide_lost": 0}
 			for m in MATCHES:
 				var r := _match(game, c, rng, kid, kid_stats, cpu_stats, m % 2)
 				won += 1 if r.won else 0
@@ -111,13 +120,15 @@ func _matches(game: Node, c: CourtSpec, rng: RandomNumberGenerator) -> void:
 					tot[k] += r.st[k]
 			line += "  %3.0f%% (%2.0f%%, %3.1f)" % [100.0 * won / MATCHES, 100.0 * pts.x / (pts.x + pts.y),
 				float(shots) / maxf(1.0, rallies)]
-			line2 += "  P%2.0f 1st%2.0f S%.1f/%2.0f%%" % [100.0 * tot.kid_perfect / maxf(1, tot.kid_hits),
+			line2 += "  P%2.0f 1st%2.0f S%.1f/%2.0f%% W%.1f/%2.0f%%" % [100.0 * tot.kid_perfect / maxf(1, tot.kid_hits),
 				100.0 * tot.beat_first / maxf(1, tot.faced_first), float(tot.supers) / MATCHES,
-				100.0 * tot.super_won / maxf(1, tot.supers)]
+				100.0 * tot.super_won / maxf(1, tot.supers), float(tot.wides) / MATCHES,
+				100.0 * tot.wide_lost / maxf(1, tot.wides)]
 		print(line)
 		print(line2)
 	print("  P: % of her hits that are PERFECT; 1st: % of the CPU's first returns of a point that it")
-	print("  misses; S: super shots a match / % of them the CPU misses.")
+	print("  misses; S: super shots a match / % of them the CPU misses; W: wide balls she must")
+	print("  swipe to run to, a match / % of them she loses (no swipe, or too late).")
 	print("  The ladder: rung r is level %.2f r on the first time up, +%.1f each time after;" % [
 		game.LADDER_STEP, game.LAP_STEP])
 	print("  each lost match in a row takes %.1f off (at most three)." % game.LOSS_EASE)
@@ -128,7 +139,8 @@ func _match(game: Node, c: CourtSpec, rng: RandomNumberGenerator, kid: Dictionar
 	var d: Dictionary = game.diff()
 	var sc := Scoring.new(game.points_to_win, first)
 	var st := {"widen": 1.0, "misses": 0, "shots": 0, "kid_hits": 0, "kid_perfect": 0,
-		"faced_first": 0, "beat_first": 0, "ready": false, "supers": 0, "super_won": 0}
+		"faced_first": 0, "beat_first": 0, "ready": false, "supers": 0, "super_won": 0,
+		"wides": 0, "wide_lost": 0}
 	var rallies := 0
 	while sc.winner() < 0:
 		sc.award(_point(game, c, rng, d, kid, kid_stats, cpu_stats, sc, st))
@@ -156,6 +168,14 @@ func _reaches(pos: Vector3, pred: Dictionary, speed: float, react: float, reach:
 	var hit: Vector3 = pred.hit
 	var gap := maxf(0.0, Vector2(hit.x - pos.x, hit.z - pos.z).length() - 0.75)
 	return gap - speed * maxf(0.0, float(pred.hit_t) - react) <= reach - 0.4
+
+
+## True if the spot to stand for this ball (about 0.75 m beside it, on the nearer side)
+## is more than WIDE to her side.
+func _wide(pos: Vector3, pred: Dictionary) -> bool:
+	var hx: float = pred.hit.x
+	var sx := hx - 0.75 if absf(hx - 0.75 - pos.x) < absf(hx + 0.75 - pos.x) else hx + 0.75
+	return absf(sx - pos.x) > WIDE
 
 
 ## Plays one point; returns the winner (0 the child, 1 the CPU).
@@ -210,7 +230,15 @@ func _point(game: Node, c: CourtSpec, rng: RandomNumberGenerator, d: Dictionary,
 		var at: Vector3 = pred.hit
 		if rc == 0:
 			var use_super: bool = st.ready and rng.randf() < 0.9
-			if not use_super and not _reaches(pos[0], pred, speed[0], 0.0, game.REACH_HUMAN):
+			if not use_super and float(game.level) >= 0.5 and _wide(pos[0], pred):
+				# A wide ball: she swipes sideways (or not), then sprints.
+				st.wides += 1
+				var t_run := maxf(0.2, rng.randfn(float(kid.run_t), 0.1))
+				if rng.randf() > float(kid.run_p) \
+						or not _reaches(pos[0], pred, speed[0] * DASH, t_run, game.REACH_HUMAN):
+					st.wide_lost += 1
+					return 1
+			elif not use_super and not _reaches(pos[0], pred, speed[0], 0.0, game.REACH_HUMAN):
 				return 1
 			var off: float = 0.0 if use_super else rng.randfn(kid.late, kid.sd)
 			if off < -float(d.early) * st.widen or off > float(d.late) * st.widen:
@@ -249,7 +277,7 @@ func _point(game: Node, c: CourtSpec, rng: RandomNumberGenerator, d: Dictionary,
 				return 0
 			if not _reaches(pos[1], pred, speed[1], float(d.react), game.REACH_CPU):
 				return 0
-			intent = _cpu_intent(c, rng, d, pos[0])
+			intent = _cpu_intent(c, rng, d, pos[0], lerpf(0.45, 0.85, clampf(float(game.level) * 0.5, 0.0, 1.0)))
 			var x := rng.randf()
 			q = HitResolver.Q_PERFECT if x < float(d.perfect) else (HitResolver.Q_GOOD if x < 0.75 else HitResolver.Q_OK)
 			pred = _fly(c, pred.hit, HitResolver.resolve(intent, q, cpu_stats, c, 1, rng, 0.0, d.aim_err, d.pace))
@@ -265,9 +293,9 @@ func _point(game: Node, c: CourtSpec, rng: RandomNumberGenerator, d: Dictionary,
 	return 0
 
 
-## AIController.make_intent for an opponent that runs by itself (spread 0), copied
-## because AIController needs the Game autoload, which a -s script does not have.
-func _cpu_intent(c: CourtSpec, rng: RandomNumberGenerator, d: Dictionary, opp: Vector3) -> Dictionary:
+## AIController.make_intent, copied because AIController needs the Game autoload, which
+## a -s script does not have.
+func _cpu_intent(c: CourtSpec, rng: RandomNumberGenerator, d: Dictionary, opp: Vector3, spread: float) -> Dictionary:
 	var sgn := CourtSpec.side_sign(1)
 	var xmax := c.half_w - 0.7
 	var wx := 0.0
@@ -281,6 +309,8 @@ func _cpu_intent(c: CourtSpec, rng: RandomNumberGenerator, d: Dictionary, opp: V
 			type = HitResolver.DROP
 		elif r < 0.3:
 			type = HitResolver.TOPSPIN
+	elif spread > 0.0:
+		wx = rng.randf_range(-1.0, 1.0) * xmax * spread
 	else:
 		wx = clampf(opp.x * 0.6 + rng.randf_range(-1.0, 1.0), -xmax, xmax)
 	return {"type": type, "aim": wx / xmax * sgn, "power": power, "charged": false}

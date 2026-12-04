@@ -20,6 +20,13 @@ const INTRO_T := 2.6
 const TAP_SNAP := 2.2
 ## A touch this close to the joystick's centre takes hold of it (canvas pixels).
 const STICK_GRAB := 175.0
+## Swipe to run (phase 3): a ball whose standing spot is more than WIDE metres to her
+## side needs a sideways swipe from match 3 on. Without one she only shuffles SHUFFLE
+## metres towards it and can return it only from within RUN_REACH of the spot.
+const WIDE := 1.4
+const SHUFFLE := 0.5
+const RUN_REACH := 0.6
+const DASH_SPEED := 1.6
 
 var court: CourtSpec
 var rng := RandomNumberGenerator.new()
@@ -56,6 +63,11 @@ var last_super := false
 var _rings: Array = []
 ## The CPU's returns so far in this point, not counting a return of serve (core/odds.gd).
 var cpu_returns := 0
+## -1 or 1 while a wide ball is coming to her side and she has not run to it yet.
+var run_need := 0
+## Sideways swipes made in matches, for the tip that fades out after a few.
+var runs_done := 0
+var last_dx := 0.0
 ## True while the ball in the air is a serve.
 var ball_is_serve := false
 ## True when the CPU has been set to miss the ball now coming to it.
@@ -272,7 +284,13 @@ func _manual() -> bool:
 ## How much of the court's width the CPU's ordinary shots use against a player who
 ## moves by hand: more on the harder levels.
 func _spread() -> float:
-	return lerpf(0.6, 0.95, Game.level * 0.5) if _manual() else 0.0
+	if _manual():
+		return lerpf(0.6, 0.95, Game.level * 0.5)
+	# Swiping to run: some wide balls from the first match (she runs by herself there,
+	# with the arrow), more of them the further up the ladder.
+	if not two_p and not practice:
+		return lerpf(0.45, 0.85, clampf(Game.level * 0.5, 0.0, 1.0))
+	return 0.0
 
 
 func _reach_human() -> float:
@@ -659,6 +677,12 @@ func _on_intent(d: Dictionary) -> void:
 			if Game.move_mode == "tap" and d.tap and not d.charged:
 				_tap_move(d.pos)
 				return
+			# A sideways swipe runs, unless the ball is already hers to hit: then it is a
+			# hit to the outer lane, as it always was.
+			if int(d.get("run", 0)) != 0 and not _manual() and not two_p \
+					and not (run_need == 0 and _swing_open()):
+				_dash(int(d.run))
+				return
 			# The first swipe inside the window counts; mashing does not improve it.
 			if _swing_open():
 				if pending.is_empty():
@@ -731,6 +755,9 @@ func _launch(side: int, spec: Dictionary, q: int, serving_now := false) -> void:
 	# After a shot the player goes back to the middle, unless they move by hand.
 	if side == CPU or not _manual():
 		players[side].target = _home(side)
+	run_need = 0
+	if side == HUMAN and not super_on:
+		players[HUMAN].speed_scale = 1.0
 	for p in players:
 		p.set_stance("ready")
 	var rc := 1 - side
@@ -763,6 +790,8 @@ func _launch(side: int, spec: Dictionary, q: int, serving_now := false) -> void:
 			# Running to slightly the wrong spot: the ball will pass out of the racket's reach.
 			var away := signf(goal.x - pred.hit.x)
 			cpu_goal.x += (away if away != 0.0 else 1.0) * ai.whiff_off
+	elif rc == HUMAN and not two_p and not _manual():
+		_plan_run(goal)
 	elif not _manual():
 		players[rc].target = goal
 	land_ring.visible = pred.has_land and not pred.net
@@ -790,10 +819,51 @@ func _launch(side: int, spec: Dictionary, q: int, serving_now := false) -> void:
 func _in_reach(side: int, reach: float) -> bool:
 	if side == HUMAN and _manual():
 		return players[side].dist_to(stand[side]) <= REACH_MANUAL
+	if side == HUMAN and run_need != 0 and _run_required():
+		return players[side].dist_to(stand[side]) <= RUN_REACH
 	return players[side].dist_to(pred.hit) <= reach or players[side].dist_to(stand[side]) <= reach - 0.4
 
 
 ## Forehand or backhand, from which side of the player the ball is on right now.
+func _run_required() -> bool:
+	# Matches 1 and 2 (and the practice rally) only show the arrow: she runs by herself.
+	return not practice and not two_p and not _manual() and (Game.rung >= 2 or Game.laps > 0)
+
+
+## She is about to receive: run to the ball by herself, unless it is wide and running
+## is up to her (then shuffle a little towards it and show the arrow).
+func _plan_run(goal: Vector3) -> void:
+	var me := players[HUMAN]
+	var dx := goal.x - me.position.x
+	last_dx = dx
+	var going_in: bool = pred.has_land and court.is_in(pred.land, HUMAN)
+	if absf(dx) <= WIDE or not going_in:
+		me.target = goal
+		return
+	run_need = 1 if dx > 0.0 else -1
+	if _run_required():
+		me.target = Vector3(me.position.x + run_need * SHUFFLE, 0.0, goal.z)
+	else:
+		me.target = goal
+
+
+## A sideways swipe: towards a wide ball she sprints to it; the wrong way she takes a
+## step that way (and can still swipe back). With no ball coming, just a step.
+func _dash(dir: int) -> void:
+	var me := players[HUMAN]
+	runs_done += 1
+	Sfx.play("whoosh", -6.0)
+	var coming := _ball_coming()
+	var toward := run_need == dir or (run_need == 0 and coming and signf(stand[HUMAN].x - me.position.x) == dir)
+	if coming and toward:
+		run_need = 0
+		me.target = stand[HUMAN]
+		me.speed_scale = DASH_SPEED
+		return
+	var x := clampf(me.position.x + dir * 1.0, -(court.half_w + 1.2), court.half_w + 1.2)
+	me.target = Vector3(x, 0.0, me.target.z)
+
+
 func _clip_for_ball(side: int) -> String:
 	var s := CourtSpec.side_sign(side)
 	var hit: Vector3 = pred.hit
@@ -927,6 +997,10 @@ func _end_point(winner: int, text: String) -> void:
 	hud.super_window = -1.0
 	hud.set_hint("")
 	_hint = ""
+	run_need = 0
+	hud.set_run(0, Vector2.ZERO, false)
+	if not super_on:
+		players[HUMAN].speed_scale = 1.0
 	scoring.best_rally = maxi(scoring.best_rally, rally)
 	last_point = "%s to %d, last hitter %d, bounces %d, rally %d, ball %s, cpu %s" % [
 		text if text != "" else "second bounce", winner, last_hitter, ball.sim.bounces, rally, ball.sim.pos, cpu_note]
@@ -1042,7 +1116,16 @@ func _physics_process(dt: float) -> void:
 		p.tick(dt)
 	var coming := _ball_coming()
 	var in_reach := coming and _in_reach(HUMAN, _reach_human())
-	players[HUMAN].set_ring(_swing_open() and pending.is_empty() and (in_reach or not _manual()))
+	players[HUMAN].set_ring(_swing_open() and pending.is_empty() and (in_reach or (not _manual() and run_need == 0)))
+	# The run arrow beside her while a wide ball is coming and she has not run yet. In
+	# the first matches she runs by herself, so it goes once she is there.
+	if run_need != 0 and not _run_required() and players[HUMAN].dist_to(stand[HUMAN]) < 0.6:
+		run_need = 0
+	if run_need != 0 and coming and state == St.RALLY:
+		var head: Vector3 = players[HUMAN].position + Vector3(0, 0.75 * Game.char_scale, 0)
+		hud.set_run(run_need, cam.unproject_position(head), runs_done < 3)
+	else:
+		hud.set_run(0, Vector2.ZERO, false)
 	if two_p:
 		players[CPU].set_ring(_swing_open(CPU) and pending2.is_empty())
 	# The SUPER button shows while a ball comes to her and the meter is full; its ring
@@ -1267,6 +1350,7 @@ func _start_super() -> void:
 	pending = {"type": HitResolver.FLAT, "aim": aim, "lane": 0 if aim < 0.0 else 4, "power": 1.0,
 		"charged": true, "super": true, "tap": false, "at": float(pred.hit_t)}
 	players[HUMAN].target = stand[HUMAN]
+	run_need = 0
 	players[HUMAN].speed_scale = 3.0
 	players[HUMAN].super_jump(left_t)
 	_slow_until = 0
@@ -1415,6 +1499,9 @@ func _publish() -> void:
 			"level": Game.level, "rung": Game.rung, "laps": Game.laps, "stars": Game.stars,
 			"move": Game.move_mode, "menu": hud.options_open, "paused": get_tree().paused,
 			"last_hitter": last_hitter, "coming": _ball_coming(), "view": [v.x, v.y], "pan": cam.pan(),
+			"run": run_need, "run_req": _run_required(), "px": snappedf(players[HUMAN].position.x, 0.01),
+			"sx": snappedf(stand[HUMAN].x, 0.01), "reach": _ball_coming() and _in_reach(HUMAN, _reach_human()),
+			"left_t": snappedf(float(pred.get("hit_t", 0.0)) - ball.sim.time, 0.01), "runs": runs_done, "dx": snappedf(last_dx, 0.01),
 			"super": super_ready, "super_on": super_on, "super_hits": super_hits, "super_win": hud.super_window,
 			"super_px": [hud.gauge_pos().x, hud.gauge_pos().y], "time_scale": Engine.time_scale,
 			"stand_px": _to_screen(stand[HUMAN]), "me_px": _to_screen(players[HUMAN].position),
