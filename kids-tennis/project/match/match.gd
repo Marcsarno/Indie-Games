@@ -30,6 +30,8 @@ var cam: CameraRig
 var hud: Hud
 var swipe: SwipeDetector
 var land_ring: MeshInstance3D
+var view: CourtView
+var _env: Environment
 
 var last_hitter := -1
 var pred := {}
@@ -79,11 +81,8 @@ func _ready() -> void:
 	court = Game.make_court()
 	rng.seed = Game.seed_value
 
-	Look.light_scene(self)
-
-	var view := CourtView.new()
-	add_child(view)
-	view.build(court)
+	_env = Look.light_scene(self)
+	_build_court()
 
 	_make_player(0, Game.p1)
 	_make_player(1, Game.p2)
@@ -124,6 +123,17 @@ func _ready() -> void:
 
 	hud.set_score([0, 0])
 	_show_picker()
+
+
+func _build_court() -> void:
+	if view != null:
+		view.queue_free()
+	view = CourtView.new()
+	add_child(view)
+	view.build(court, Game.court)
+	_env.background_color = view.sky_color()
+	if scoring != null:
+		view.set_score(scoring.points)
 
 
 func _make_player(side: int, look: String) -> void:
@@ -379,6 +389,7 @@ func _start_match() -> void:
 	widen = 1.0
 	hud.hide_overlay()
 	hud.set_score(scoring.points)
+	view.set_score(scoring.points)
 	hud.set_gauge(gauge, charges)
 	hud.set_play(true)
 	if not Game.p2_fixed:
@@ -636,6 +647,7 @@ func _end_point(winner: int, text: String) -> void:
 	players[winner].set_mood(1)
 	players[1 - winner].set_mood(2)
 	if winner == HUMAN:
+		view.cheer(1.0)
 		hud.message(text if text != "" else "POINT!", Hud.GOLD)
 		Sfx.play("win")
 	else:
@@ -808,6 +820,7 @@ func _tick_point_end(dt: float) -> void:
 		awarded = true
 		scoring.award(end_side)
 		hud.set_score(scoring.points)
+		view.set_score(scoring.points)
 	if state_t >= 2.0:
 		var w := scoring.winner()
 		if w < 0:

@@ -75,7 +75,7 @@ static func blob(parent: Node3D, radius: float) -> MeshInstance3D:
 
 
 ## Sky colour, ambient light and the sun, shared by the match and the character viewer.
-static func light_scene(parent: Node) -> void:
+static func light_scene(parent: Node) -> Environment:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color("78c0f2")
@@ -89,3 +89,4 @@ static func light_scene(parent: Node) -> void:
 	sun.rotation_degrees = Vector3(-52, 28, 0)
 	sun.light_energy = 0.85
 	parent.add_child(sun)
+	return env

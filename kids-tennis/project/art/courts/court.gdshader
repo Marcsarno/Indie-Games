@@ -1,0 +1,84 @@
+shader_type spatial;
+// The playing surface: colour, a little grain, the lines (drawn here so they stay sharp
+// at any size), the net's shadow and a glow on the box a serve must land in.
+render_mode unshaded, cull_disabled;
+
+uniform vec3 surface : source_color = vec3(0.24, 0.37, 0.66);
+uniform vec3 outer : source_color = vec3(0.22, 0.34, 0.62);
+uniform vec3 line_col : source_color = vec3(0.97, 0.95, 0.90);
+uniform float half_w = 3.5;
+uniform float half_l = 7.0;
+uniform float line_w = 0.085;
+/// The box a serve must land in: x0, z0, x1, z1. Glow 0 hides it.
+uniform vec4 glow_rect = vec4(0.0);
+uniform float glow = 0.0;
+uniform vec3 glow_col : source_color = vec3(1.0, 0.86, 0.3);
+
+varying vec3 v_wp;
+
+float hash(vec2 p) {
+	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+float noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	vec2 u = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
+}
+
+// Distance from p to the segment a-b.
+float seg(vec2 p, vec2 a, vec2 b) {
+	vec2 pa = p - a, ba = b - a;
+	float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+	return length(pa - ba * h);
+}
+
+void vertex() {
+	v_wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	vec2 p = v_wp.xz;
+	float w = half_w, l = half_l;
+	bool inside = abs(p.x) <= w && abs(p.y) <= l;
+	vec3 col = inside ? surface : outer;
+	// Acrylic hard-court grain and gentle large-scale variation.
+	float g = noise(p * 22.0) * 0.5 + noise(p * 3.0) * 0.3 + noise(p * 0.6) * 0.2;
+	col *= 0.96 + 0.08 * g;
+	// The far end a little lighter, the near end a little deeper: depth.
+	col *= mix(1.04, 0.95, smoothstep(-l, l, p.y));
+	// Net shadow on the near side, soft.
+	float sh = smoothstep(0.75, 0.05, p.y) * smoothstep(-0.08, 0.06, p.y) * step(abs(p.x), w + 0.5);
+	col *= 1.0 - 0.16 * sh;
+	// Serve target box.
+	if (glow > 0.0) {
+		vec2 c = (glow_rect.xy + glow_rect.zw) * 0.5;
+		vec2 hsz = abs(glow_rect.zw - glow_rect.xy) * 0.5;
+		vec2 q = abs(p - c) - hsz;
+		float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+		float fill = smoothstep(0.02, -0.02, d);
+		float edge = smoothstep(0.25, 0.0, abs(d + 0.06));
+		col = mix(col, glow_col, glow * (0.22 * fill + 0.55 * edge * fill));
+	}
+	// Lines.
+	float d = 1e3;
+	for (int s = -1; s <= 1; s += 2) {
+		float fs = float(s);
+		d = min(d, seg(p, vec2(-w, fs * l), vec2(w, fs * l)));
+		d = min(d, seg(p, vec2(fs * w, -l), vec2(fs * w, l)));
+		d = min(d, seg(p, vec2(-w, fs * l * 0.5), vec2(w, fs * l * 0.5)));
+		d = min(d, seg(p, vec2(0.0, fs * l), vec2(0.0, fs * (l - 0.28))));
+	}
+	d = min(d, seg(p, vec2(0.0, -l * 0.5), vec2(0.0, l * 0.5)));
+	float aa = fwidth(d) * 1.2;
+	float line = smoothstep(line_w * 0.5 + aa, line_w * 0.5 - aa, d);
+	// A faint soft edge beside each line, as paint on a hard court has.
+	float halo = smoothstep(line_w * 0.5 + 0.06, line_w * 0.5, d) * 0.06;
+	col = mix(col * (1.0 + halo), line_col * (0.97 + 0.03 * g), line);
+	// The edge of the coloured area meets the run-off with a soft dark seam.
+	vec2 e = abs(p) - vec2(w + 0.7, l + 0.8);
+	float edge = max(e.x, e.y);
+	col *= 1.0 - 0.25 * smoothstep(-0.12, 0.0, edge);
+	ALBEDO = col;
+}

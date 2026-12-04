@@ -70,6 +70,8 @@ var cam_fov := 48.0
 ## Characters are drawn larger than life so small children can read them.
 var char_scale := 1.7
 var court_variant := "stylised"
+## Which court is played on: "stadium" or "beach" (match/court_view.gd).
+var court := "stadium"
 var debug := false
 var seed_value := 0
 var build_stamp := "dev"
@@ -128,7 +130,11 @@ func _ready() -> void:
 			"cscale":
 				char_scale = clampf(float(kv[1]), 0.5, 3.0)
 			"court":
-				court_variant = kv[1]
+				if kv[1] == "real":
+					court_variant = kv[1]
+				elif CourtView.COURTS.has(kv[1]):
+					court = kv[1]
+					_can_save = false
 			"debug":
 				debug = kv[1] == "1"
 			"seed":
