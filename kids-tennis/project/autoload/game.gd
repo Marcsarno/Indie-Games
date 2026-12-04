@@ -3,14 +3,14 @@ extends Node
 
 const DIFFICULTY := [
 	{"name": "Easy", "react": 0.35, "speed": 0.80, "aim_err": 1.3, "hard": 0.10, "perfect": 0.10, "pace": 1.22, "fumble": 0.22,
-		"early": 0.60, "late": 0.30, "qscale": 1.4},
+		"early": 0.60, "late": 0.40, "qscale": 1.4},
 	{"name": "Medium", "react": 0.20, "speed": 0.95, "aim_err": 0.8, "hard": 0.30, "perfect": 0.25, "pace": 1.08, "fumble": 0.10,
-		"early": 0.45, "late": 0.22, "qscale": 1.15},
+		"early": 0.45, "late": 0.32, "qscale": 1.15},
 	{"name": "Hard", "react": 0.10, "speed": 1.05, "aim_err": 0.4, "hard": 0.55, "perfect": 0.45, "pace": 1.0, "fumble": 0.03,
-		"early": 0.35, "late": 0.18, "qscale": 1.0},
-	# Past Hard, for a second and third time up the ladder.
+		"early": 0.35, "late": 0.26, "qscale": 1.0},
+	# Past Hard, for later times up the ladder (each one starts LAP_STEP harder).
 	{"name": "Super", "react": 0.06, "speed": 1.12, "aim_err": 0.25, "hard": 0.70, "perfect": 0.60, "pace": 0.94, "fumble": 0.015,
-		"early": 0.32, "late": 0.16, "qscale": 0.95},
+		"early": 0.32, "late": 0.22, "qscale": 0.95},
 ]
 
 ## In picker order. Four stats from 1 to 5, twelve points each (docs/PHASE1.md).
@@ -38,11 +38,11 @@ const REACH_CPU := 1.3
 ## Opponents in ladder order, gentlest first. The player's own character is left out,
 ## so a ladder is nine matches. Each one is LADDER_STEP of a difficulty row harder.
 const LADDER := ["penny", "kiki", "mina", "barnaby", "wobble", "pogo", "gus", "luna", "zip", "dash"]
-const LADDER_STEP := 0.2
+const LADDER_STEP := 0.15
 ## Each lost match in a row makes the next try this much easier (at most three steps).
 const LOSS_EASE := 0.1
 ## A finished ladder starts again this much harder.
-const LAP_STEP := 0.3
+const LAP_STEP := 0.5
 ## Playable from the start (docs/PHASE2.md: the first four characters).
 const STARTERS := ["mina", "penny", "barnaby", "zip"]
 ## The others unlock when the player beats them, or at this many stars in total.
