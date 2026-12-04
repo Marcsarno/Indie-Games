@@ -169,9 +169,15 @@ func _test_ladder() -> void:
 	ok(g.match_level() > l0, "the second ladder starts harder than the first")
 	g.set_level(0.5)
 	var d: Dictionary = g.diff()
-	ok(absf(float(d.fumble) - 0.16) < 0.001 and absf(float(d.pace) - 1.15) < 0.001, "a level between two rows blends them")
+	ok(absf(float(d.tire) - 0.0425) < 0.001 and absf(float(d.pace) - 1.15) < 0.001, "a level between two rows blends them")
 	g.set_level(5.0)
-	ok(float(g.diff().fumble) == 0.015, "the level stops at the hardest row")
+	ok(float(g.diff().tire) == 0.012, "the level stops at the hardest row")
+	g.set_level(0.0)
+	var e: Dictionary = g.diff()
+	ok(Odds.miss_chance(e, 0, false, false) == 0.0, "the CPU always returns her first plain ball")
+	ok(absf(Odds.miss_chance(e, 0, true, false) - 0.67) < 0.001, "a perfect first ball beats it two times in three on Easy")
+	ok(absf(Odds.miss_chance(e, 1, false, false) - 0.05) < 0.001 and absf(Odds.miss_chance(e, 9, false, false) - 0.15) < 0.001,
+		"later in a point it tires: 5% more a ball, at most 15% on Easy")
 	g.set_level(0.0)
 	var easy_assist: float = g.assist
 	g.set_level(2.0)
@@ -203,11 +209,11 @@ func _test_ladder() -> void:
 
 
 func _test_quality() -> void:
-	ok(HitResolver.quality_for(0.07) == HitResolver.Q_PERFECT, "0.07 s is still perfect")
-	ok(HitResolver.quality_for(-0.071) == HitResolver.Q_GOOD, "just past the perfect window is good")
+	ok(HitResolver.quality_for(0.036) == HitResolver.Q_PERFECT, "0.036 s is still perfect")
+	ok(HitResolver.quality_for(-0.037) == HitResolver.Q_GOOD, "just past the perfect window is good")
 	ok(HitResolver.quality_for(0.16) == HitResolver.Q_GOOD, "0.16 s is still good")
 	ok(HitResolver.quality_for(0.161) == HitResolver.Q_OK, "just past the good window is ok")
-	ok(HitResolver.quality_for(0.1, 1.6) == HitResolver.Q_PERFECT, "a widened window is more forgiving")
+	ok(HitResolver.quality_for(0.05, 1.6) == HitResolver.Q_PERFECT, "a widened window is more forgiving")
 
 
 func _test_serve() -> void:

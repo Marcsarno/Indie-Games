@@ -65,8 +65,12 @@ func _faults(c: CourtSpec, rng: RandomNumberGenerator, stats: Dictionary, side: 
 #  - the child runs by itself (AUTO) and swipes at a time spread around the right one:
 #    normal, `late` seconds late on average, `sd` wide; a swipe outside the hit window
 #    is a miss, and two misses in a row widen the window as the match does;
-#  - the CPU fumbles as AIController.plan does, and misses a ball it cannot run to
-#    (its reaction time, then its speed) within reach.
+#  - from her third hit in a point the super meter is full (it stays full into the next
+#    point); she taps SUPER on 9 balls in 10 that come while it is full, and a super
+#    never misses and adds 50 points to the CPU's chance of missing (core/odds.gd);
+#  - the CPU misses as the game's CPU does (core/odds.gd: never its first return unless
+#    the ball was perfect, then a little more with each ball), and misses a ball it
+#    cannot run to (its reaction time, then its speed) within reach.
 # Charged shots and drop shots are left out, so a real child does a little better.
 
 const KIDS := [
@@ -80,30 +84,40 @@ const MATCHES := 240
 func _matches(game: Node, c: CourtSpec, rng: RandomNumberGenerator) -> void:
 	var kid_stats := {"speed": 3, "power": 2, "control": 4, "spin": 3}   # Mina
 	var cpu_stats := {"speed": 3, "power": 3, "control": 3, "spin": 3}
-	print("\nMatches to 3 against the CPU, moving by AUTO (%d per cell):" % MATCHES)
-	print("  child wins the match % (points won %, mean rally) at each level")
-	var levels := [0.0, 0.3, 0.6, 0.9, 1.2, 1.7, 2.2, 3.0]
+	print("\nMatches to %d against the CPU, moving by AUTO (%d per cell):" % [game.points_to_win, MATCHES])
+	print("  child wins the match % (points won %, shots a point) at each level")
+	var levels := [0.0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5]
 	var head := "  %-8s" % ""
 	for l in levels:
 		head += "  L%.1f          " % l
 	print(head)
 	for kid: Dictionary in KIDS:
 		var line := "  %-8s" % kid.name
+		var line2 := "  %-8s" % ""
 		for l: float in levels:
 			game.set_level(l)
 			var won := 0
 			var pts := Vector2.ZERO
 			var shots := 0
 			var rallies := 0
+			var tot := {"kid_hits": 0, "kid_perfect": 0, "faced_first": 0, "beat_first": 0, "supers": 0, "super_won": 0}
 			for m in MATCHES:
 				var r := _match(game, c, rng, kid, kid_stats, cpu_stats, m % 2)
 				won += 1 if r.won else 0
 				pts += r.points
 				shots += r.shots
 				rallies += r.rallies
+				for k: String in tot:
+					tot[k] += r.st[k]
 			line += "  %3.0f%% (%2.0f%%, %3.1f)" % [100.0 * won / MATCHES, 100.0 * pts.x / (pts.x + pts.y),
 				float(shots) / maxf(1.0, rallies)]
+			line2 += "  P%2.0f 1st%2.0f S%.1f/%2.0f%%" % [100.0 * tot.kid_perfect / maxf(1, tot.kid_hits),
+				100.0 * tot.beat_first / maxf(1, tot.faced_first), float(tot.supers) / MATCHES,
+				100.0 * tot.super_won / maxf(1, tot.supers)]
 		print(line)
+		print(line2)
+	print("  P: % of her hits that are PERFECT; 1st: % of the CPU's first returns of a point that it")
+	print("  misses; S: super shots a match / % of them the CPU misses.")
 	print("  The ladder: rung r is level %.2f r on the first time up, +%.1f each time after;" % [
 		game.LADDER_STEP, game.LAP_STEP])
 	print("  each lost match in a row takes %.1f off (at most three)." % game.LOSS_EASE)
@@ -112,14 +126,15 @@ func _matches(game: Node, c: CourtSpec, rng: RandomNumberGenerator) -> void:
 func _match(game: Node, c: CourtSpec, rng: RandomNumberGenerator, kid: Dictionary,
 		kid_stats: Dictionary, cpu_stats: Dictionary, first: int) -> Dictionary:
 	var d: Dictionary = game.diff()
-	var sc := Scoring.new(3, first)
-	var st := {"widen": 1.0, "misses": 0, "shots": 0}
+	var sc := Scoring.new(game.points_to_win, first)
+	var st := {"widen": 1.0, "misses": 0, "shots": 0, "kid_hits": 0, "kid_perfect": 0,
+		"faced_first": 0, "beat_first": 0, "ready": false, "supers": 0, "super_won": 0}
 	var rallies := 0
 	while sc.winner() < 0:
 		sc.award(_point(game, c, rng, d, kid, kid_stats, cpu_stats, sc, st))
 		rallies += 1
 	return {"won": sc.winner() == 0, "points": Vector2(sc.points[0], sc.points[1]),
-		"shots": st.shots, "rallies": rallies}
+		"shots": st.shots, "rallies": rallies, "st": st}
 
 
 func _home(c: CourtSpec, side: int) -> Vector3:
@@ -177,6 +192,10 @@ func _point(game: Node, c: CourtSpec, rng: RandomNumberGenerator, d: Dictionary,
 			return 1 - server
 	var hitter := server
 	var last_q := HitResolver.Q_GOOD
+	var cpu_n := 0
+	var serve_ball := true
+	var kid_n := 0
+	var was_super := false
 	var rally := 1
 	while true:
 		var rc := 1 - hitter
@@ -190,9 +209,10 @@ func _point(game: Node, c: CourtSpec, rng: RandomNumberGenerator, d: Dictionary,
 		var q: int
 		var at: Vector3 = pred.hit
 		if rc == 0:
-			if not _reaches(pos[0], pred, speed[0], 0.0, game.REACH_HUMAN):
+			var use_super: bool = st.ready and rng.randf() < 0.9
+			if not use_super and not _reaches(pos[0], pred, speed[0], 0.0, game.REACH_HUMAN):
 				return 1
-			var off: float = rng.randfn(kid.late, kid.sd)
+			var off: float = 0.0 if use_super else rng.randfn(kid.late, kid.sd)
 			if off < -float(d.early) * st.widen or off > float(d.late) * st.widen:
 				st.misses += 1
 				if st.misses >= 2:
@@ -200,14 +220,32 @@ func _point(game: Node, c: CourtSpec, rng: RandomNumberGenerator, d: Dictionary,
 				return 1
 			st.misses = 0
 			q = HitResolver.quality_for(off, float(d.qscale) * st.widen)
+			if not use_super:
+				st.kid_hits += 1
+				st.kid_perfect += 1 if q == HitResolver.Q_PERFECT else 0
 			var y := rng.randf()
 			intent = {"type": HitResolver.TOPSPIN if y < 0.1 else (HitResolver.LOB if y < 0.18 else HitResolver.FLAT),
 				"aim": rng.randf_range(-0.7, 0.7), "power": rng.randf_range(0.3, 0.85)}
+			if use_super:
+				q = HitResolver.Q_PERFECT
+				intent = {"type": HitResolver.FLAT, "aim": -0.85 if pos[1].x > 0.0 else 0.85, "power": 1.0, "charged": true}
+				st.ready = false
+				st.supers += 1
+				kid_n = 0
+			else:
+				kid_n += 1
+				if kid_n >= game.SUPER_HITS:
+					st.ready = true
+			was_super = use_super
 			pred = _fly(c, pred.hit, HitResolver.resolve(intent, q, kid_stats, c, 0, rng,
-				game.assist, 0.9 * (1.0 - game.assist), d.pace))
+				game.assist, 0.0 if use_super else 0.9 * (1.0 - game.assist), d.pace))
 		else:
-			var pressure := (0.12 if last_q == HitResolver.Q_PERFECT else 0.0) + rally * float(d.fumble) * 0.08
-			if rng.randf() < float(d.fumble) + pressure:
+			var miss := 0.0 if serve_ball else Odds.miss_chance(d, cpu_n,
+				last_q == HitResolver.Q_PERFECT and not was_super, was_super)
+			st.faced_first += 1 if cpu_n == 0 and not serve_ball and not was_super else 0
+			if rng.randf() < miss:
+				st.beat_first += 1 if cpu_n == 0 and not was_super else 0
+				st.super_won += 1 if was_super else 0
 				return 0
 			if not _reaches(pos[1], pred, speed[1], float(d.react), game.REACH_CPU):
 				return 0
@@ -215,9 +253,12 @@ func _point(game: Node, c: CourtSpec, rng: RandomNumberGenerator, d: Dictionary,
 			var x := rng.randf()
 			q = HitResolver.Q_PERFECT if x < float(d.perfect) else (HitResolver.Q_GOOD if x < 0.75 else HitResolver.Q_OK)
 			pred = _fly(c, pred.hit, HitResolver.resolve(intent, q, cpu_stats, c, 1, rng, 0.0, d.aim_err, d.pace))
+			if not serve_ball:
+				cpu_n += 1
 		# The receiver hit it from beside the ball.
 		pos[rc] = Vector3(at.x, 0, at.z)
 		last_q = q
+		serve_ball = false
 		hitter = rc
 		rally += 1
 		st.shots += 1

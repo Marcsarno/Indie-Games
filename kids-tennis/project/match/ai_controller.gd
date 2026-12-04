@@ -24,10 +24,10 @@ func _init(d: Dictionary, r: RandomNumberGenerator) -> void:
 
 
 ## Called when a ball starts coming towards the CPU.
-## `pressure` is extra chance of a miss, from a perfect or charged incoming shot.
-func plan(pred: Dictionary, court: CourtSpec, side: int, pressure := 0.0) -> void:
+## `miss` is the chance it will miss this ball even if it gets there (Odds.miss_chance).
+func plan(pred: Dictionary, court: CourtSpec, side: int, miss := 0.0) -> void:
 	active = pred.has_hit and not pred.net and court.is_in(pred.land, side)
-	fumble = active and (rng.randf() < float(diff.fumble) + pressure or Game.force_fumble)
+	fumble = active and (rng.randf() < miss or Game.force_fumble)
 	resolved = false
 	whiff_dt = 0.0
 	whiff_off = 0.0

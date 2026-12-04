@@ -39,6 +39,29 @@ var _env: Environment
 var last_hitter := -1
 var pred := {}
 var rally := 0
+var _slow_until := 0
+## The game's normal speed (1, or what `?speed=` set), to come back to after slow motion.
+var _base_time_scale := 1.0
+## Coming back to normal speed after a super shot: real seconds so far (below 0: not),
+## and the speed it started from.
+var _ramp := -1.0
+var _ramp_from := 1.0
+## The super shot (docs/PHASE3.md section 4b): her hits in this point, whether the meter
+## is full, whether one is under way, and whether the last ball was one.
+var super_hits := 0
+var super_ready := false
+var super_on := false
+var last_super := false
+## Shock rings from super hits: [mesh, material, real seconds].
+var _rings: Array = []
+## The CPU's returns so far in this point, not counting a return of serve (core/odds.gd).
+var cpu_returns := 0
+## True while the ball in the air is a serve.
+var ball_is_serve := false
+## True when the CPU has been set to miss the ball now coming to it.
+var miss_planned := false
+## Quality of the last shot the child hit (HitResolver.Q_*).
+var last_q := 0
 var serving := false
 ## The character shown on the title, which may still be locked (Game.p1 is the last
 ## unlocked one chosen).
@@ -99,6 +122,7 @@ var _ball_acc := 0.0
 
 
 func _ready() -> void:
+	_base_time_scale = Engine.time_scale
 	court = Game.make_court()
 	rng.seed = Game.seed_value
 
@@ -462,10 +486,15 @@ func _start_match(practice_first := false) -> void:
 	players[CPU].speed_scale = Game.diff().speed
 	gauge = 0.0
 	charges = 0
+	super_hits = 0
+	super_ready = false
+	last_super = false
+	hud.super_col = Game.SUPERS[players[HUMAN].look].color
 	miss_streak = 0
 	widen = 1.0
 	hud.hide_overlay()
 	hud.set_score(scoring.points)
+	hud.set_names(["", ""] if practice else [String(Game.CHARACTERS[Game.p1].short), String(Game.CHARACTERS[Game.p2].short)])
 	view.set_score(scoring.points)
 	hud.set_gauge(gauge, charges)
 	hud.set_play(true)
@@ -511,6 +540,12 @@ func _enter_serve(reposition: bool) -> void:
 	pending = {}
 	last_hitter = -1
 	rally = 0
+	if not super_ready:
+		super_hits = 0
+		gauge = 0.0
+		hud.set_gauge(gauge, charges)
+	cpu_returns = 0
+	miss_planned = false
 	land_ring.visible = false
 	var sv := scoring.server
 	serve_box = court.serve_box(sv, _from_right())
@@ -529,6 +564,9 @@ func _enter_serve(reposition: bool) -> void:
 	hud.set_hint("TAP!" if sv == HUMAN else ("PLAYER 2: TAP!" if two_p else ""))
 	if second_serve:
 		hud.flash("2ND SERVE", Hud.GOLD, 1.0)
+	elif reposition and not practice and scoring.winner() < 0 \
+			and maxi(scoring.points[0], scoring.points[1]) == scoring.target - 1:
+		hud.flash("MATCH POINT!", Hud.GOLD, 1.4)
 
 
 func _on_touched(pos: Vector2, index: int) -> void:
@@ -569,10 +607,6 @@ func _on_touched(pos: Vector2, index: int) -> void:
 		elif not Game.is_unlocked(browse) or not Game.is_unlocked(Game.court):
 			Sfx.play("net")
 			hud.flash("LOCKED", Hud.GOLD, 0.6)
-		elif not Game.seen_options:
-			# First visit: choose how to move before the first match.
-			start_after_menu = true
-			_open_options(true)
 		elif Game.two_player and pick_stage == 1:
 			# Now the second child picks.
 			pick_stage = 2
@@ -599,6 +633,9 @@ func _on_touched(pos: Vector2, index: int) -> void:
 	elif btn == "pause":
 		swipe.eat = true
 		_open_options(false)
+	elif btn == "super":
+		swipe.eat = true
+		_start_super()
 	elif Game.move_mode == "stick" and stick_id == -1 \
 			and (pos.distance_to(hud.stick_home()) < STICK_GRAB or hud.stick_zone().has_point(pos)):
 		swipe.eat = true
@@ -674,6 +711,13 @@ func _launch(side: int, spec: Dictionary, q: int, serving_now := false) -> void:
 	from.y = clampf(from.y, 0.45, 2.9)
 	var sol := ShotSolver.solve(court, from, spec.target, spec.flight, spec.spin)
 	ball.sim.launch(from, sol.vel, sol.spin)
+	if side == CPU and last_hitter == HUMAN and not ball_is_serve:
+		cpu_returns += 1
+	ball_is_serve = serving_now
+	if side == HUMAN:
+		last_q = q
+	last_super = false
+	miss_planned = false
 	last_hitter = side
 	serving = false
 	rally += 1
@@ -707,10 +751,14 @@ func _launch(side: int, spec: Dictionary, q: int, serving_now := false) -> void:
 		players[CPU].target = goal
 	elif rc == CPU:
 		cpu_goal = goal
-		var pressure := 0.35 if spec.get("charged", false) else (0.12 if q == HitResolver.Q_PERFECT else 0.0)
-		# The CPU tires in a long rally, so rallies end and the child wins them.
-		pressure += rally * float(Game.diff().fumble) * 0.08
-		ai.plan(pred, court, CPU, 0.0 if serving_now else pressure)
+		# The CPU returns her first ball unless it was perfect, and tires later in a
+		# point (core/odds.gd). A serve is always returned when it can be reached.
+		# A super shot is timed perfectly by the game, so it is not also a perfect hit
+		# here: it adds its 50 points to the CPU's usual chance instead.
+		var miss := Odds.miss_chance(Game.diff(), cpu_returns, q == HitResolver.Q_PERFECT and not super_on,
+			spec.get("charged", false))
+		ai.plan(pred, court, CPU, 0.0 if serving_now else miss)
+		miss_planned = ai.fumble
 		if ai.fumble:
 			# Running to slightly the wrong spot: the ball will pass out of the racket's reach.
 			var away := signf(goal.x - pred.hit.x)
@@ -723,8 +771,17 @@ func _launch(side: int, spec: Dictionary, q: int, serving_now := false) -> void:
 	Sfx.play("hit_perfect" if q == HitResolver.Q_PERFECT else "hit")
 	if spec.get("charged", false):
 		cam.shake(0.22)
-	if q == HitResolver.Q_PERFECT and (side == HUMAN or two_p):
+	if super_on:
+		pass
+	elif q == HitResolver.Q_PERFECT and (side == HUMAN or two_p):
+		# A perfect hit should feel like one: a moment of slow motion, the camera
+		# leaning in, a gold comet and the crowd.
 		cam.push(0.35)
+		ball.set_trail(Hud.GOLD, 0.9)
+		_slow_motion(0.3, 0.16)
+		view.cheer(0.5)
+	else:
+		ball.set_trail(Color.WHITE, 0.0)
 
 
 ## A player can return the ball from near the ideal spot, or from anywhere within
@@ -778,24 +835,25 @@ func _human_hit() -> void:
 		hud.flash("%d!" % practice_hits if practice_hits < 3 else "GREAT!", Hud.GOLD, 0.5)
 	var it := pending
 	var q := HitResolver.quality_for(float(it.at) - float(pred.hit_t), float(Game.diff().qscale) * widen)
-	if it.get("charged", false):
-		if charges > 0:
-			charges -= 1
-			q = HitResolver.Q_PERFECT
-			Sfx.play("charge")
-		else:
-			it.charged = false
+	# Holding a finger down no longer charges a shot (the super shot replaced it).
+	var is_super: bool = it.get("super", false)
+	it.charged = is_super
+	if is_super:
+		q = HitResolver.Q_PERFECT
 	var spec := HitResolver.resolve(it, q, players[HUMAN].stats, court, HUMAN, rng,
-		Game.assist, 0.9 * (1.0 - Game.assist), Game.diff().pace)
+		Game.assist, 0.0 if is_super else 0.9 * (1.0 - Game.assist), Game.diff().pace)
 	_launch(HUMAN, spec, q)
-	if charges < 2:
-		gauge += [0.12, 0.22, 0.36][q]
-		if gauge >= 1.0:
-			gauge -= 1.0
-			charges += 1
-			Sfx.play("charge", -6.0)
-		if charges >= 2:
-			gauge = 0.0
+	if is_super:
+		_super_contact()
+		return
+	if not super_ready and not practice and not two_p:
+		super_hits += 1
+		gauge = float(super_hits) / Game.SUPER_HITS
+		if super_hits >= Game.SUPER_HITS:
+			super_ready = true
+			charges = 1
+			Sfx.play("super_ready")
+			hud.message("SUPER!", Hud.GOLD)
 	hud.set_gauge(gauge, charges)
 	hud.flash(["OK", "GOOD!", "PERFECT!"][q], [Color.WHITE, Color("9be36b"), Hud.GOLD][q])
 	miss_streak = 0
@@ -851,7 +909,10 @@ func _cpu_hit() -> void:
 		Game.diff().aim_err, Game.diff().pace)
 	ai.active = false
 	ai.resolved = true
+	var saved := last_super
 	_launch(CPU, spec, q)
+	if saved:
+		hud.flash("WHAT A SAVE!", Color.WHITE, 1.2)
 
 
 func _end_point(winner: int, text: String) -> void:
@@ -861,6 +922,9 @@ func _end_point(winner: int, text: String) -> void:
 	awarded = false
 	land_ring.visible = false
 	pending = {}
+	if super_on:
+		_abort_super()
+	hud.super_window = -1.0
 	hud.set_hint("")
 	_hint = ""
 	scoring.best_rally = maxi(scoring.best_rally, rally)
@@ -887,7 +951,12 @@ func _end_point(winner: int, text: String) -> void:
 		return
 	if winner == HUMAN:
 		view.cheer(1.0)
-		hud.message(text if text != "" else "POINT!", Hud.GOLD)
+		var beat := miss_planned and last_hitter == HUMAN and last_q == HitResolver.Q_PERFECT
+		var word := "WINNER!" if beat else "POINT!"
+		if beat and last_super:
+			word = "SUPER WINNER!"
+			players[CPU].dizzy()
+		hud.message(text if text != "" else word, Hud.GOLD)
 		Sfx.play("win")
 	else:
 		hud.message(text if text != "" else "NICE TRY!")
@@ -976,6 +1045,13 @@ func _physics_process(dt: float) -> void:
 	players[HUMAN].set_ring(_swing_open() and pending.is_empty() and (in_reach or not _manual()))
 	if two_p:
 		players[CPU].set_ring(_swing_open(CPU) and pending2.is_empty())
+	# The SUPER button shows while a ball comes to her and the meter is full; its ring
+	# runs down until the ball arrives.
+	var left_t: float = (pred.hit_t - ball.sim.time) if coming else 0.0
+	if super_ready and coming and pending.is_empty() and not super_on and left_t > 0.12:
+		hud.super_window = clampf(left_t / maxf(float(pred.hit_t), 0.01), 0.0, 1.0)
+	else:
+		hud.super_window = -1.0
 	stand_mark.visible = _manual() and coming
 	trail.visible = stand_mark.visible and not in_reach
 	if stand_mark.visible:
@@ -991,6 +1067,9 @@ func _physics_process(dt: float) -> void:
 		icon = "tapat" if Game.move_mode == "tap" else "stick"
 	elif state == St.RALLY and practice and coming and pending.is_empty():
 		want = "SWIPE UP!"
+	if hud.super_window >= 0.0 and Game.super_taps < 3:
+		want = "TAP SUPER!"
+		icon = "super"
 	if state == St.RALLY and want != _hint:
 		_hint = want
 		hud.set_hint(want, icon)
@@ -1061,7 +1140,7 @@ func _tick_rally(dt: float) -> void:
 			swing_clip[HUMAN] = _clip_for_ball(HUMAN)
 			players[HUMAN].swing(swing_clip[HUMAN], maxf(hit_at - t, 0.03))
 		if t >= hit_at:
-			if reach:
+			if reach or pending.get("super", false):
 				_human_hit()
 			elif not _swing_open():
 				pending = {}
@@ -1170,7 +1249,132 @@ func _tick_point_end(dt: float) -> void:
 					hud.show_overlay("NICE TRY!", "TRY AGAIN", news, stars)
 
 
+## The super shot (docs/PHASE3.md section 4b). The tap runs her to the ball, swings at
+## the perfect moment and aims at the open side; time slows so the swing and the camera
+## move take about a second, then it hits (`_super_contact`).
+func _start_super() -> void:
+	if not super_ready or super_on or pred.is_empty() or not _ball_coming():
+		return
+	var left_t := maxf(float(pred.hit_t) - ball.sim.time, 0.05)
+	super_on = true
+	super_ready = false
+	super_hits = 0
+	gauge = 0.0
+	charges = 0
+	hud.set_gauge(gauge, charges)
+	hud.super_window = -1.0
+	var aim := -0.85 if players[CPU].position.x > 0.0 else 0.85
+	pending = {"type": HitResolver.FLAT, "aim": aim, "lane": 0 if aim < 0.0 else 4, "power": 1.0,
+		"charged": true, "super": true, "tap": false, "at": float(pred.hit_t)}
+	players[HUMAN].target = stand[HUMAN]
+	players[HUMAN].speed_scale = 3.0
+	players[HUMAN].super_jump(left_t)
+	_slow_until = 0
+	_ramp = -1.0
+	_super_speed()
+	var p := stand[HUMAN]
+	cam.cinematic(Vector3(p.x, 0, p.z), 1.0 if pred.hit.x >= p.x else -1.0)
+	hud.set_super_fx(1.0)
+	hud.set_hint("")
+	_hint = ""
+	Game.super_taps += 1
+	Game.save()
+	Sfx.play("super_rise")
+
+
+## Slow motion while a super shot is under way: about 0.6 while the ball is still
+## coming, easing to 0.3 for the jump and the hit.
+func _super_speed() -> void:
+	var r := float(pred.hit_t) - ball.sim.time
+	Engine.time_scale = _base_time_scale * lerpf(0.3, 0.6, smoothstep(0.3, 0.9, r))
+
+
+## The racket meets the ball: a flash, a shock ring, the comet, the crowd, and time
+## speeding back up while the ball crosses the court.
+func _super_contact() -> void:
+	super_on = false
+	last_super = true
+	var info: Dictionary = Game.SUPERS[players[HUMAN].look]
+	players[HUMAN].speed_scale = 1.0
+	hud.white_flash()
+	cam.end_cinematic()
+	cam.shake(0.35)
+	ball.set_trail(info.color, 2.0)
+	_shock_ring(ball.sim.pos, info.color)
+	view.cheer(1.0)
+	Sfx.play("super_hit")
+	hud.flash(info.name, info.color, 1.6)
+	_ramp_from = Engine.time_scale
+	_ramp = 0.0
+
+
+## The point ended before the super hit (it should not happen): undo it and keep it.
+func _abort_super() -> void:
+	super_on = false
+	super_ready = true
+	charges = 1
+	hud.set_gauge(gauge, charges)
+	players[HUMAN].speed_scale = 1.0
+	cam.end_cinematic()
+	_ramp_from = Engine.time_scale
+	_ramp = 0.0
+
+
+func _shock_ring(at: Vector3, col: Color) -> void:
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.albedo_color = col
+	var m := MeshInstance3D.new()
+	m.mesh = Look.torus(0.42, 0.5)
+	m.material_override = mat
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.position = at
+	m.rotation.x = PI * 0.5
+	add_child(m)
+	_rings.append([m, mat, 0.0])
+
+
+func _tick_rings(real_dt: float) -> void:
+	for r: Array in _rings:
+		r[2] += real_dt
+		var k: float = r[2] / 0.45
+		(r[0] as MeshInstance3D).scale = Vector3.ONE * (0.4 + 4.5 * k)
+		var c: Color = (r[1] as StandardMaterial3D).albedo_color
+		c.a = clampf(1.0 - k, 0.0, 1.0)
+		(r[1] as StandardMaterial3D).albedo_color = c
+		if k >= 1.0:
+			(r[0] as MeshInstance3D).queue_free()
+	_rings = _rings.filter(func(r: Array) -> bool: return r[2] < 0.45)
+
+
+## Slows the game to `scale` for `secs` real seconds (the clock that `?speed=` set
+## comes back after).
+func _slow_motion(scale: float, secs: float) -> void:
+	if super_on or _ramp >= 0.0:
+		return
+	_slow_until = Time.get_ticks_msec() + int(secs * 1000.0)
+	Engine.time_scale = _base_time_scale * scale
+
+
 func _process(dt: float) -> void:
+	if _slow_until > 0 and Time.get_ticks_msec() >= _slow_until:
+		_slow_until = 0
+		Engine.time_scale = _base_time_scale
+	var real_dt := dt / maxf(Engine.time_scale, 0.01)
+	if super_on and not pred.is_empty():
+		_super_speed()
+	if _ramp >= 0.0:
+		_ramp += real_dt
+		var k := minf(1.0, _ramp / 0.45)
+		Engine.time_scale = lerpf(_ramp_from, _base_time_scale, k * k)
+		if k >= 1.0:
+			_ramp = -1.0
+			hud.set_super_fx(0.0)
+		else:
+			hud.set_super_fx(1.0 - k)
+	_tick_rings(real_dt)
 	_run_t += dt
 	var fps := Engine.get_frames_per_second()
 	# Fallback: if the frame rate stays under 40, render the 3D view at 75% size.
@@ -1211,6 +1415,8 @@ func _publish() -> void:
 			"level": Game.level, "rung": Game.rung, "laps": Game.laps, "stars": Game.stars,
 			"move": Game.move_mode, "menu": hud.options_open, "paused": get_tree().paused,
 			"last_hitter": last_hitter, "coming": _ball_coming(), "view": [v.x, v.y], "pan": cam.pan(),
+			"super": super_ready, "super_on": super_on, "super_hits": super_hits, "super_win": hud.super_window,
+			"super_px": [hud.gauge_pos().x, hud.gauge_pos().y], "time_scale": Engine.time_scale,
 			"stand_px": _to_screen(stand[HUMAN]), "me_px": _to_screen(players[HUMAN].position),
 			"land_px": _to_screen(pred.land) if _ball_coming() and pred.has_land else [],
 			"in_reach": _ball_coming() and _in_reach(HUMAN, _reach_human()),

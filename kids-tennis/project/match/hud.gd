@@ -31,6 +31,15 @@ class Paint:
 
 var points: Array[int] = [0, 0]
 var gauge := 0.0
+## The super shot (match.gd): `charges` is 1 when the meter is full. `super_window` runs
+## from 1 down to 0 while the SUPER button can be tapped (below 0: no ball to use it on).
+## `super_fx` darkens the screen's edges and draws speed lines (0 to 1).
+var super_window := -1.0
+var super_fx := 0.0
+var super_col := Color("ff5fa2")
+var _white := 0.0
+var _fx_paint: Paint
+var names: Array = ["", ""]
 var hint_icon := ""
 ## Falling confetti: [pos, vel, angle, spin, colour, size] per piece.
 var _conf: Array = []
@@ -86,6 +95,11 @@ func _ready() -> void:
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
+	_fx_paint = Paint.new()
+	_fx_paint.fn = _draw_fx
+	_fx_paint.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_fx_paint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_fx_paint)
 	_paint = Paint.new()
 	_paint.fn = _draw_hud
 	_paint.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -163,7 +177,8 @@ func _layout() -> void:
 		_score[i].position = Vector2(cx - 60, top - 60)
 		_score[i].size = Vector2(120, 120)
 	_row(_msg, v.y * 0.36, 160)
-	_row(_flash, v.y * 0.62, 90)
+	# Between the net and the hint, so GOOD! and a tip never sit on top of each other.
+	_row(_flash, v.y * 0.47, 90)
 	_row(_hint, v.y * HINT_Y, 90)
 	_title.add_theme_font_size_override("font_size", 72 if _picker else 104)
 	_row(_title, v.y * (0.105 if _picker else 0.3), 260)
@@ -180,6 +195,9 @@ func _layout() -> void:
 
 func _process(dt: float) -> void:
 	_t += dt
+	if super_fx > 0.01 or _white > 0.0:
+		_white = maxf(0.0, _white - dt / maxf(Engine.time_scale, 0.01) * 2.2)
+		_fx_paint.queue_redraw()
 	if _foot.visible:
 		_foot.scale = Vector2.ONE * (1.0 + sin(_t * 4.0) * 0.05)
 	if charges > 0:
@@ -211,6 +229,12 @@ func set_score(p: Array[int]) -> void:
 	_paint.queue_redraw()
 
 
+## The players' names under the score.
+func set_names(n: Array) -> void:
+	names = n.duplicate()
+	_paint.queue_redraw()
+
+
 func set_gauge(g: float, c: int) -> void:
 	gauge = g
 	charges = c
@@ -232,7 +256,8 @@ func set_hint(t: String, icon := "") -> void:
 ## so the standing ring near the baseline is not hidden under it.
 func gauge_pos() -> Vector2:
 	var v := _size()
-	var y := v.y - WebPlatform.bottom - 96.0
+	# High enough for the SUPER button and its glow to fit above the home bar.
+	var y := v.y - WebPlatform.bottom - 124.0
 	match Game.move_mode:
 		"stick":
 			return Vector2(v.x - 96.0 if Game.stick_left else 96.0, y)
@@ -266,6 +291,12 @@ func _draw_hint_icon(c: Control) -> void:
 			if press > 0.0:
 				c.draw_arc(hint_at, 20.0 + 40.0 * press, 0, TAU, 32, Color(1, 1, 1, 0.8 * press), 6.0, true)
 			_finger(c, hint_at + Vector2(0, 10.0 + 14.0 * press))
+		"super":
+			var press := clampf(1.0 - absf(cyc - 0.35) * 5.0, 0.0, 1.0)
+			var at := gauge_pos()
+			if press > 0.0:
+				c.draw_arc(at, 80.0 + 40.0 * press, 0, TAU, 40, Color(1, 1, 1, 0.8 * press), 6.0, true)
+			_finger(c, at + Vector2(30, 20.0 + 14.0 * press))
 		"stick":
 			var sc := stick_centre()
 			var dir := (hint_at - sc).normalized() if hint_at.distance_to(sc) > 1.0 else Vector2.UP
@@ -287,6 +318,8 @@ func _finger(c: Control, tip: Vector2) -> void:
 
 
 func set_debug(t: String) -> void:
+	# The frame rate and build stamp are for grown-ups testing: only with `?debug=1`.
+	_dbg.visible = Game.debug
 	_dbg.text = t
 
 
@@ -451,17 +484,12 @@ func _draw_hud(c: Control) -> void:
 	c.draw_circle(Vector2(v.x * 0.5 + 105, top), 62, Color.WHITE)
 	c.draw_circle(Vector2(v.x * 0.5 + 105, top), 55, Color("2b2d42"))
 	c.draw_rect(Rect2(v.x * 0.5 - 14, top - 5, 28, 10), Color.WHITE)
-	# Special gauge: a ring that fills, with a dot for each stored charge.
-	var g := gauge_pos()
-	var glow := 0.5 + 0.5 * sin(_t * 6.0)
-	c.draw_arc(g, 46, 0, TAU, 48, Color(0.1, 0.15, 0.35, 0.55), 16, true)
-	if gauge > 0.01:
-		c.draw_arc(g, 46, -PI / 2, -PI / 2 + TAU * clampf(gauge, 0, 1), 48, GOLD, 12, true)
 	for i in 2:
-		var p := g + Vector2(-16 + i * 32, 0)
-		c.draw_circle(p, 13, Color(0.1, 0.15, 0.35, 0.7))
-		if i < charges:
-			c.draw_circle(p, 10 + glow * 2.0, GOLD.lerp(Color.WHITE, glow * 0.5))
+		if names[i] != "":
+			_txt(c, Rect2(v.x * 0.5 + (-105.0 if i == 0 else 105.0) - 110, top + 60, 220, 40),
+				String(names[i]).to_upper(), 26)
+	if _play:
+		_draw_super(c)
 	if _play:
 		_draw_corner(c, false)
 		if Game.move_mode == "stick":
@@ -472,6 +500,69 @@ func _draw_hud(c: Control) -> void:
 			c.draw_circle(k, 46, NAVY)
 			c.draw_circle(k, 40, Color(1, 1, 1, 0.92))
 	_draw_hint_icon(c)
+
+
+## The super meter: a ring that fills a third with each hit in a point; full, it glows
+## and says SUPER; when a ball is coming it becomes a big pulsing button with a ring
+## that runs down until the ball arrives.
+func _draw_super(c: Control) -> void:
+	var g := gauge_pos()
+	var pulse := 0.5 + 0.5 * sin(_t * 10.0)
+	if charges > 0 and super_window >= 0.0:
+		var r := 66.0 + pulse * 8.0
+		c.draw_circle(g, r + 26.0, Color(super_col, 0.25 + 0.2 * pulse))
+		c.draw_circle(g, r + 8.0, Color.WHITE)
+		c.draw_circle(g, r, super_col.lerp(Color.WHITE, pulse * 0.3))
+		c.draw_arc(g, r + 20.0, -PI / 2, -PI / 2 + TAU * clampf(super_window, 0.0, 1.0), 48, GOLD, 10, true)
+		_txt(c, Rect2(g.x - 120, g.y - 32, 240, 64), "SUPER", 40)
+		return
+	c.draw_arc(g, 46, 0, TAU, 48, Color(0.1, 0.15, 0.35, 0.55), 16, true)
+	if charges > 0:
+		c.draw_circle(g, 40, Color(super_col, 0.55 + 0.3 * pulse))
+		c.draw_arc(g, 46, 0, TAU, 48, GOLD.lerp(Color.WHITE, pulse * 0.5), 12, true)
+		_txt(c, Rect2(g.x - 80, g.y - 20, 160, 40), "SUPER", 26)
+		return
+	if gauge > 0.01:
+		c.draw_arc(g, 46, -PI / 2, -PI / 2 + TAU * clampf(gauge, 0, 1), 48, GOLD, 12, true)
+	for i in Game.SUPER_HITS:
+		var p := g + Vector2(-26 + i * 26, 0)
+		c.draw_circle(p, 9, GOLD if float(i) < gauge * Game.SUPER_HITS - 0.01 else Color(1, 1, 1, 0.35))
+
+
+## Darkened edges and speed lines during a super shot, and the white flash at its hit.
+func _draw_fx(c: Control) -> void:
+	var v := _size()
+	if super_fx > 0.01:
+		var a := super_fx
+		var dark := Color(0.03, 0.0, 0.14, 0.78 * a)
+		var clear := Color(0.03, 0.0, 0.14, 0.0)
+		var e := v.x * 0.3
+		var cols := PackedColorArray([dark, dark, clear, clear])
+		c.draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(v.x, 0), Vector2(v.x - e, e), Vector2(e, e)]), cols)
+		c.draw_polygon(PackedVector2Array([v, Vector2(0, v.y), Vector2(e, v.y - e), Vector2(v.x - e, v.y - e)]), cols)
+		c.draw_polygon(PackedVector2Array([Vector2(0, v.y), Vector2(0, 0), Vector2(e, e), Vector2(e, v.y - e)]), cols)
+		c.draw_polygon(PackedVector2Array([Vector2(v.x, 0), v, Vector2(v.x - e, v.y - e), Vector2(v.x - e, e)]), cols)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = int(_t * 24.0)
+		var centre := v * Vector2(0.5, 0.55)
+		for i in 28:
+			var ang := rng.randf() * TAU
+			var dir := Vector2(cos(ang), sin(ang))
+			var r0 := rng.randf_range(0.36, 0.55) * v.y
+			var r1 := r0 + rng.randf_range(0.12, 0.35) * v.y
+			c.draw_line(centre + dir * r0, centre + dir * r1, Color(1, 1, 1, 0.45 * a), rng.randf_range(2.0, 7.0))
+	if _white > 0.0:
+		c.draw_rect(Rect2(Vector2.ZERO, v), Color(1, 1, 1, 0.9 * _white))
+
+
+func white_flash() -> void:
+	_white = 1.0
+	_fx_paint.queue_redraw()
+
+
+func set_super_fx(a: float) -> void:
+	super_fx = a
+	_fx_paint.queue_redraw()
 
 
 func _draw_stars(c: Control) -> void:
@@ -551,6 +642,8 @@ func float_stick(at: Vector2) -> void:
 ## Which button a touch is on: "gear" or "court" (title), "pause" (in a match),
 ## "home" (results), or "".
 func button_hit(pos: Vector2) -> String:
+	if _play and charges > 0 and super_window >= 0.0 and pos.distance_to(gauge_pos()) < 110.0:
+		return "super"
 	if (_picker or _play) and pos.distance_to(_corner()) < 72.0:
 		return "gear" if _picker else "pause"
 	if _picker and _court_rect().grow(16).has_point(pos):
@@ -601,21 +694,16 @@ func reset_done() -> void:
 func _opt_layout() -> Dictionary:
 	var v := _size()
 	var w := minf(v.x - 48.0, 660.0)
-	var h := 1026.0
+	var h := 560.0
 	var x0 := (v.x - w) * 0.5
 	var y0 := maxf(WebPlatform.top + 24.0, (v.y - h) * 0.5)
 	var r := {"panel": Rect2(x0, y0, w, h)}
-	var cw := (w - 88.0) / 3.0
-	for i in 3:
-		r["move_" + Game.MOVE_MODES[i]] = Rect2(x0 + 22 + i * (cw + 22), y0 + 196, cw, 230)
 	var bx := x0 + w - 22 - 160
-	r["side_l"] = Rect2(bx - 174, y0 + 520, 160, 76)
-	r["side_r"] = Rect2(bx, y0 + 520, 160, 76)
-	r["sound_on"] = Rect2(bx - 174, y0 + 616, 160, 76)
-	r["sound_off"] = Rect2(bx, y0 + 616, 160, 76)
-	r["music_on"] = Rect2(bx - 174, y0 + 712, 160, 76)
-	r["music_off"] = Rect2(bx, y0 + 712, 160, 76)
-	r["quit" if _opt_in_match else "reset"] = Rect2(x0 + 22, y0 + 808, w - 44, 76)
+	r["sound_on"] = Rect2(bx - 174, y0 + 140, 160, 76)
+	r["sound_off"] = Rect2(bx, y0 + 140, 160, 76)
+	r["music_on"] = Rect2(bx - 174, y0 + 236, 160, 76)
+	r["music_off"] = Rect2(bx, y0 + 236, 160, 76)
+	r["quit" if _opt_in_match else "reset"] = Rect2(x0 + 22, y0 + 332, w - 44, 76)
 	r["done"] = Rect2(x0 + 120, y0 + h - 122, w - 240, 96)
 	return r
 
@@ -815,20 +903,7 @@ func _draw_options(c: Control) -> void:
 	c.draw_rect(Rect2(Vector2.ZERO, v), Color(0.04, 0.07, 0.2, 0.62))
 	_box(c, panel, PANEL, 40, Color.WHITE, 6)
 	var left := panel.position.x + 30.0
-	_txt(c, Rect2(panel.position.x, panel.position.y + 34, panel.size.x, 70), "CONTROLS", 62, GOLD)
-	_txt(c, Rect2(panel.position.x, panel.position.y + 122, panel.size.x, 50), "How do you want to move?", 34)
-	for mode: String in Game.MOVE_MODES:
-		var card: Rect2 = r["move_" + mode]
-		var on := Game.move_mode == mode
-		_box(c, card, Color.WHITE if on else Color(1, 1, 1, 0.12), 30, GOLD if on else Color(1, 1, 1, 0.5), 9 if on else 4)
-		var col := NAVY if on else Color.WHITE
-		_draw_move_icon(c, mode, card.position + Vector2(card.size.x * 0.5, 96), col)
-		_txt(c, Rect2(card.position.x, card.end.y - 62, card.size.x, 50), MOVE_TEXT[mode][0], 38, col)
-	_txt(c, Rect2(panel.position.x, panel.position.y + 438, panel.size.x, 60), MOVE_TEXT[Game.move_mode][1], 28, GREEN)
-	var stick := Game.move_mode == "stick"
-	_txt(c, Rect2(left, (r.side_l as Rect2).position.y, 240, 76), "STICK SIDE", 32, Color(1, 1, 1, 1.0 if stick else 0.35), HORIZONTAL_ALIGNMENT_LEFT)
-	_toggle(c, r.side_l, "LEFT", Game.stick_left, stick)
-	_toggle(c, r.side_r, "RIGHT", not Game.stick_left, stick)
+	_txt(c, Rect2(panel.position.x, panel.position.y + 34, panel.size.x, 70), "PAUSED" if _opt_in_match else "MENU", 62, GOLD)
 	_txt(c, Rect2(left, (r.sound_on as Rect2).position.y, 240, 76), "SOUND", 32, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
 	_toggle(c, r.sound_on, "ON", Game.sound)
 	_toggle(c, r.sound_off, "OFF", not Game.sound)

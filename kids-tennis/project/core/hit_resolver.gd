@@ -6,7 +6,9 @@ extends RefCounted
 enum { FLAT, TOPSPIN, SLICE, DROP, LOB }
 enum { Q_OK, Q_GOOD, Q_PERFECT }
 
-const PERFECT_T := 0.07
+## 0.07 until phase 3, when a third of a child's hits were PERFECT; the user asked for it
+## to be rare enough to feel special (about 1 hit in 7 for a typical child).
+const PERFECT_T := 0.036
 const GOOD_T := 0.16
 
 

@@ -48,6 +48,12 @@ var _blink_in := 2.0
 var _blink_t := -1.0
 ## Eyes held at this openness (0 shut, 1 open); below 0 they blink by themselves.
 var eyes_fixed := -1.0
+## The super shot's jump (`super_jump`): seconds into it and its length; and the
+## dizzy spin of a player beaten by one (`dizzy`).
+var _jump_t := -1.0
+var _jump_len := 1.0
+var _spin := 0.0
+var _dizzy_t := -1.0
 
 
 ## `p_scale` 0 means the normal on-court size. `on_court` false leaves out the ground
@@ -138,6 +144,19 @@ func swing(clip := "forehand", lead := -1.0) -> void:
 	_anim.seek(from, true)
 	_oneshot = true
 	_hold = false
+
+
+## The super shot: a crouch, a big jump with a full spin and a glow, landing just as
+## the racket meets the ball `lead` seconds from now (game time; the match slows it).
+func super_jump(lead: float) -> void:
+	_jump_t = 0.0
+	_jump_len = maxf(lead, 0.15)
+
+
+## Beaten by a super shot: spins round twice, then sits in the "lose" pose.
+func dizzy() -> void:
+	_dizzy_t = 0.0
+	set_mood(2)
 
 
 func is_swinging() -> bool:
@@ -274,4 +293,33 @@ func _process(dt: float) -> void:
 	else:
 		_anim.speed_scale = 1.0
 	_yaw = lerp_angle(_yaw, yaw, minf(1.0, dt * 12.0))
-	_face(_yaw)
+	_tick_jump(dt)
+	_face(_yaw + _spin)
+
+
+func _tick_jump(dt: float) -> void:
+	_spin = 0.0
+	var lift := 0.0
+	if _jump_t >= 0.0:
+		_jump_t += dt
+		var k := _jump_t / _jump_len
+		var glow := 0.0
+		if k >= 1.15:
+			_jump_t = -1.0
+		elif k < 0.15:
+			# Crouch.
+			lift = -0.12 * sin(k / 0.15 * PI * 0.5)
+		elif k < 0.95:
+			# Up and round once, glowing, then down just before the racket meets the ball.
+			var j := (k - 0.15) / 0.8
+			lift = 0.75 * sin(j * PI)
+			_spin = TAU * smoothstep(0.0, 0.8, j)
+			glow = 0.45 * clampf(1.0 - absf(j - 0.55) * 1.8, 0.0, 1.0)
+		_mat.set_shader_parameter("flash", glow)
+	if _dizzy_t >= 0.0:
+		_dizzy_t += dt
+		var d := clampf(_dizzy_t / 1.2, 0.0, 1.0)
+		_spin += TAU * 2.0 * (1.0 - pow(1.0 - d, 2.0))
+		if _dizzy_t > 1.2:
+			_dizzy_t = -1.0
+	_pivot.position.y = lift * model_scale

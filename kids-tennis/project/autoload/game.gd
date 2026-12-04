@@ -2,20 +2,20 @@ extends Node
 ## Settings, tuning tables and the current selection. Autoload: Game.
 
 const DIFFICULTY := [
-	{"name": "Easy", "react": 0.35, "speed": 0.80, "aim_err": 1.3, "hard": 0.10, "perfect": 0.10, "pace": 1.22, "fumble": 0.22,
+	{"name": "Easy", "react": 0.35, "speed": 0.80, "aim_err": 1.3, "hard": 0.10, "perfect": 0.10, "pace": 1.22, "tire": 0.05, "beat": 0.67,
 		"early": 0.60, "late": 0.40, "qscale": 1.4},
-	{"name": "Medium", "react": 0.20, "speed": 0.95, "aim_err": 0.8, "hard": 0.30, "perfect": 0.25, "pace": 1.08, "fumble": 0.10,
+	{"name": "Medium", "react": 0.20, "speed": 0.95, "aim_err": 0.8, "hard": 0.30, "perfect": 0.25, "pace": 1.08, "tire": 0.035, "beat": 0.45,
 		"early": 0.45, "late": 0.32, "qscale": 1.15},
-	{"name": "Hard", "react": 0.10, "speed": 1.05, "aim_err": 0.4, "hard": 0.55, "perfect": 0.45, "pace": 1.0, "fumble": 0.03,
+	{"name": "Hard", "react": 0.10, "speed": 1.05, "aim_err": 0.4, "hard": 0.55, "perfect": 0.45, "pace": 1.0, "tire": 0.02, "beat": 0.3,
 		"early": 0.35, "late": 0.26, "qscale": 1.0},
 	# Past Hard, for later times up the ladder (each one starts LAP_STEP harder).
-	{"name": "Super", "react": 0.06, "speed": 1.12, "aim_err": 0.25, "hard": 0.70, "perfect": 0.60, "pace": 0.94, "fumble": 0.015,
+	{"name": "Super", "react": 0.06, "speed": 1.12, "aim_err": 0.25, "hard": 0.70, "perfect": 0.60, "pace": 0.94, "tire": 0.012, "beat": 0.2,
 		"early": 0.32, "late": 0.22, "qscale": 0.95},
 ]
 
 ## In picker order. Four stats from 1 to 5, twelve points each (docs/PHASE1.md).
 const CHARACTERS := {
-	"mina": {"name": "Mina", "short": "Mina", "speed": 3, "power": 2, "control": 4, "spin": 3},
+	"mina": {"name": "Arianna", "short": "Arianna", "speed": 3, "power": 2, "control": 4, "spin": 3},
 	"penny": {"name": "Penny Puffin", "short": "Penny", "speed": 3, "power": 3, "control": 3, "spin": 3},
 	"barnaby": {"name": "Barnaby Bear", "short": "Barnaby", "speed": 2, "power": 4, "control": 3, "spin": 2},
 	"zip": {"name": "Zip the Hare", "short": "Zip", "speed": 5, "power": 2, "control": 3, "spin": 2},
@@ -26,6 +26,24 @@ const CHARACTERS := {
 	"wobble": {"name": "Professor Wobble", "short": "Wobble", "speed": 2, "power": 3, "control": 3, "spin": 4},
 	"dash": {"name": "Dash Dingo", "short": "Dash", "speed": 5, "power": 3, "control": 2, "spin": 2},
 }
+
+## Each character's super shot (match.gd `_start_super`): its name and the colour of its
+## comet. Arianna's is the Star Shot (docs/PHASE3.md section 4b).
+const SUPERS := {
+	"mina": {"name": "STAR SHOT", "color": Color("ff5fa2")},
+	"penny": {"name": "PUFFIN ROCKET", "color": Color("4fc3f7")},
+	"barnaby": {"name": "BEAR BLAST", "color": Color("ff9f43")},
+	"zip": {"name": "ZIP STREAK", "color": Color("ffe14d")},
+	"pogo": {"name": "POGO POWER", "color": Color("66e07a")},
+	"luna": {"name": "MOONBEAM", "color": Color("c3a6ff")},
+	"gus": {"name": "GATOR GULP", "color": Color("9be36b")},
+	"kiki": {"name": "KOALA COMET", "color": Color("8fd3ff")},
+	"wobble": {"name": "WOBBLE WALLOP", "color": Color("ff8a65")},
+	"dash": {"name": "OUTBACK BLAST", "color": Color("ff6b3d")},
+}
+## Her hits in a point that fill the super meter (the user: "Once you hit the 3rd
+## volley, if you haven't scored yet").
+const SUPER_HITS := 3
 
 ## A swipe counts from `early` seconds before the ideal moment to `late` seconds after
 ## (per difficulty row). An early swipe is held until the ball is this close in time
@@ -38,7 +56,9 @@ const REACH_CPU := 1.3
 ## Opponents in ladder order, gentlest first. The player's own character is left out,
 ## so a ladder is nine matches. Each one is LADDER_STEP of a difficulty row harder.
 const LADDER := ["penny", "kiki", "mina", "barnaby", "wobble", "pogo", "gus", "luna", "zip", "dash"]
-const LADDER_STEP := 0.15
+## 0.15 until phase 3, when the user felt no difference between matches; now the nine
+## matches run from Easy (0) to Hard (2.0). See the table in NOTES.md ("Third round").
+const LADDER_STEP := 0.25
 ## Each lost match in a row makes the next try this much easier (at most three steps).
 const LOSS_EASE := 0.1
 ## A finished ladder starts again this much harder.
@@ -76,6 +96,8 @@ var music := true
 var seen_options := false
 ## False until the first practice rally is done.
 var practiced := false
+## Super shots played so far; the "TAP SUPER!" tip shows for the first few.
+var super_taps := 0
 var _can_save := true
 ## Debug: the CPU misses every ball it reaches (`?fumble=1`), to look at the miss.
 var force_fumble := false
@@ -85,7 +107,8 @@ var force_fault := 0
 ## off as the matches get harder, unless the page address sets it (`?assist=`).
 var assist := 0.7
 var assist_auto := true
-var points_to_win := 3
+## First to this many points wins (the user asked for 5 in phase 3).
+var points_to_win := 5
 ## The camera's angle above the ground. The plan locked 60; the user asked for a lower
 ## camera (Dec 4, 2026), which shows the near character's body instead of the top of a head.
 var cam_tilt_deg := 45.0
@@ -339,7 +362,7 @@ func save() -> void:
 		return
 	progress[p1] = {"rung": rung, "laps": laps, "losses": losses}
 	var text := JSON.stringify({"rung": rung, "laps": laps, "losses": losses, "stars": stars,
-		"move": move_mode, "stick_left": stick_left, "sound": sound, "music": music, "seen": seen_options, "practiced": practiced, "p1": p1,
+		"move": move_mode, "stick_left": stick_left, "sound": sound, "music": music, "seen": seen_options, "practiced": practiced, "super_taps": super_taps, "p1": p1,
 		"progress": progress, "unlocked": unlocked, "courts": courts_unlocked, "court": court})
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval("try{localStorage.setItem('%s',%s)}catch(e){}" % [SAVE_KEY, JSON.stringify(text)], true)
@@ -364,14 +387,15 @@ func _load() -> void:
 	laps = maxi(0, int(d.get("laps", 0)))
 	losses = maxi(0, int(d.get("losses", 0)))
 	stars = maxi(0, int(d.get("stars", 0)))
-	if MOVE_MODES.has(d.get("move", "")):
-		move_mode = d.move
+	# The way of moving is no longer a choice in the menus (phase 3: one way to play);
+	# a saved choice from before is ignored, and only `?move=` changes it.
 	stick_left = bool(d.get("stick_left", true))
 	sound = bool(d.get("sound", true))
 	music = bool(d.get("music", true))
 	seen_options = bool(d.get("seen", false))
 	# Players from before the practice rally existed have already played.
 	practiced = bool(d.get("practiced", seen_options))
+	super_taps = maxi(0, int(d.get("super_taps", 0)))
 	if CHARACTERS.has(d.get("p1", "")):
 		p1 = d.p1
 	if d.get("progress") is Dictionary:

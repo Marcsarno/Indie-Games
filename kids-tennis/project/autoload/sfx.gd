@@ -33,6 +33,10 @@ func _ready() -> void:
 	_streams["whoosh"] = _tone([[90.0, 0.13]], 0.35, 0.95)
 	_streams["tick"] = _tone([[700.0, 0.04]], 0.4, 0.0)
 	_streams["out"] = _tone([[240.0, 0.1], [200.0, 0.16]], 0.5, 0.0)
+	# The super shot: the meter filling, the rising whoosh of the slow motion, the hit.
+	_streams["super_ready"] = _tone([[784.0, 0.06], [988.0, 0.06], [1175.0, 0.06], [1568.0, 0.16]], 0.55, 0.0)
+	_streams["super_rise"] = _sweep(140.0, 900.0, 1.0, 0.55, 0.45)
+	_streams["super_hit"] = _tone([[70.0, 0.05], [523.0, 0.06], [784.0, 0.08], [1047.0, 0.3]], 1.0, 0.35)
 
 
 ## Background music: "title", "match", or "" for none. Off when Game.music is off.
@@ -67,6 +71,29 @@ func play(name: String, volume_db := 0.0) -> void:
 	p.stream = _streams[name]
 	p.volume_db = volume_db
 	p.play()
+
+
+## A glide from `f0` to `f1` Hz over `secs`, getting louder, with some noise in it.
+func _sweep(f0: float, f1: float, secs: float, gain: float, noise: float) -> AudioStreamWAV:
+	var data := PackedByteArray()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9
+	var count := int(secs * RATE)
+	var phase := 0.0
+	for i in count:
+		var k := float(i) / count
+		phase += TAU * lerpf(f0, f1, k * k) / RATE
+		var env := minf(1.0, k * 3.0) * minf(1.0, (1.0 - k) * 12.0) * (0.4 + 0.6 * k)
+		var s := sin(phase) * (1.0 - noise) + rng.randf_range(-1.0, 1.0) * noise
+		var v := int(clampf(s * env * gain, -1.0, 1.0) * 32000.0)
+		data.append(v & 0xFF)
+		data.append((v >> 8) & 0xFF)
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = RATE
+	w.stereo = false
+	w.data = data
+	return w
 
 
 ## Builds a short 16-bit mono clip from a list of [frequency, seconds] notes.

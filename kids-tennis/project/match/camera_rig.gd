@@ -24,6 +24,11 @@ var _pan := 0.0
 ## The lean in on a perfect hit: metres forward, and seconds since it started.
 var _push_amt := 0.0
 var _push_t := 9.0
+## The super shot's cinematic view (`cinematic`): how far the camera has moved into it
+## (0 to 1, eased), where it is heading, and the view itself.
+var _cine_w := 0.0
+var _cine_on := false
+var _cine_xf := Transform3D.IDENTITY
 ## The match intro: from close to the far player back to the fixed view.
 var _fly_from := Transform3D.IDENTITY
 var _fly_t := -1.0
@@ -48,6 +53,23 @@ func shake(amount: float) -> void:
 func push(amount: float) -> void:
 	_push_amt = amount
 	_push_t = 0.0
+
+
+## The super shot: a low view beside the near player at `p`, close, looking past them
+## down the court. `side` is -1 or 1: which side of the player the camera goes to.
+func cinematic(p: Vector3, side: float) -> void:
+	# Far enough to see all of her in the air (she is about 1.7 m x char_scale tall),
+	# low, a little to the side, looking just past her towards the net.
+	var s := Game.char_scale
+	var eye := p + Vector3(side * 2.4 * s, 1.15 * s, 3.6 * s)
+	var look := p + Vector3(-side * 0.2 * s, 1.0 * s, -1.4 * s)
+	_cine_xf = Transform3D(Basis.looking_at(look - eye, Vector3.UP), eye)
+	_cine_on = true
+
+
+## Back to the usual view.
+func end_cinematic() -> void:
+	_cine_on = false
 
 
 ## The camera's sideways offset now, in metres.
@@ -98,7 +120,14 @@ func _process(dt: float) -> void:
 	if _shake > 0.001:
 		_shake = lerpf(_shake, 0.0, minf(1.0, dt * 9.0))
 		at += Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * _shake
-	position = at
+	var xf := Transform3D(_base_xf.basis, at)
+	# The cinematic moves in real time, whatever the slow motion: in quickly, out a
+	# little slower.
+	var real_dt := dt / maxf(Engine.time_scale, 0.01)
+	_cine_w = move_toward(_cine_w, 1.0 if _cine_on else 0.0, real_dt / (0.35 if _cine_on else 0.55))
+	if _cine_w > 0.0:
+		xf = xf.interpolate_with(_cine_xf, smoothstep(0.0, 1.0, _cine_w))
+	transform = xf
 
 
 ## Where a point shows on screen in the settled view (not the intro), from 0 at the
