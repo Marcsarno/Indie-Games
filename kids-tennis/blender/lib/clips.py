@@ -179,19 +179,48 @@ def _ready(t):
              rk=(-0.45 + 0.04 * sway, 0.62, 0.62), faL=(0.3, 0.88, 0.02 * b), faR=(-0.3, 0.9, -0.15 + 0.02 * b))
 
 
-def _run(t):
-    w = 2.0 * math.pi * t / 0.4
+def _mix(a, b, k):
+    return tuple(a[i] + (b[i] - a[i]) * k for i in range(len(a)))
+
+
+def _stride(t, period, stride, lift, lean, pump, bounce, drop, sway=0.02):
+    """One running cycle. The feet swing `stride` forward and back and lift `lift` on the
+    way forward; the arms pump with the elbows bent, against the legs; the body bounces
+    `bounce` twice a cycle (both feet leave the ground between steps), lowest as a foot
+    lands, and sways `sway` towards the foot it stands on; the torso leans `lean` degrees."""
+    w = 2.0 * math.pi * t / period
     s, c = math.sin(w), math.cos(w)
     sR, sL = -s, s
+    up = bounce * (0.5 + 0.5 * math.cos(2 * w))
+
+    def arm(side, sw):
+        # Upper arm swings forward and back; the forearm stays at a right angle to it,
+        # so the fist comes up in front and drops by the hip behind.
+        u = Vector((0.0, pump * sw, -1.0)).normalized()
+        f = (-side * 0.18, -u.z, u.y)
+        return (side * 0.28, u.y, u.z), f
+
+    uaR, faR = arm(1, sR)
+    uaL, faL = arm(-1, sL)
     return P(
-        READY, drop=0.045, root=(0, 0, 0.022 * math.sin(2 * w + 0.6)),
-        hips=(8 * s, 8, 0), spine=(-14 * s, 12, 0), head=(0, 4, 0),
-        ftR=(0.03, 0.17 * s, 0.11 * max(0.0, c)), ftL=(-0.03, -0.17 * s, 0.11 * max(0.0, -c)),
-        frR=(4, 28 * max(0.0, c) - 10 * max(0.0, s)), frL=(-4, 28 * max(0.0, -c) - 10 * max(0.0, -s)),
-        uaR=(0.32, 0.38 * sR, -0.9), faR=(0.12, 0.8 + 0.15 * sR, -0.35 + 0.3 * sR),
-        uaL=(-0.32, 0.38 * sL, -0.9), faL=(-0.12, 0.8 + 0.15 * sL, -0.35 + 0.3 * sL),
-        rk=(0.35, 0.55, 0.75), rkn=(1, -0.2, 0.1),
+        READY, drop=drop, root=(sway * s, 0, up),
+        hips=(10 * s, 6 + lean * 0.3, -5 * s), spine=(-16 * s, lean * 0.8, 7 * s), head=(0, lean * 0.3, -3 * s),
+        ftR=(0.03, stride * s, up + lift * max(0.0, c)), ftL=(-0.03, -stride * s, up + lift * max(0.0, -c)),
+        frR=(4, 30 * max(0.0, c) - 12 * max(0.0, s)), frL=(-4, 30 * max(0.0, -c) - 12 * max(0.0, -s)),
+        uaR=uaR, faR=faR, uaL=uaL, faL=faL,
+        # The racket stays up, tipping forward and back with the pumping arm, and leans
+        # out to the side, so it never covers the face.
+        rk=(0.6, 0.25 + 0.3 * sR * pump, 0.75), rkn=(1, -0.2, 0.1),
     )
+
+
+def _run(t):
+    return _stride(t, 0.4, stride=0.19, lift=0.18, lean=14, pump=0.6, bounce=0.05, drop=0.06)
+
+
+def _sprint(t):
+    """The dash after a swipe: longer strides, a deeper lean, big arm pumps."""
+    return _stride(t, 10 / FPS, stride=0.25, lift=0.24, lean=34, pump=0.9, bounce=0.06, drop=0.08, sway=0.03)
 
 
 def _win(t):
@@ -216,14 +245,47 @@ def _win(t):
     )
 
 
+def _cheer(t):
+    """"Yes!": the free fist pumps down twice a second, its knee coming up with it, the
+    racket held high in the other hand."""
+    w = 2.0 * math.pi * t / 1.0
+    p = (0.5 - 0.5 * math.cos(2 * w)) ** 0.7
+    return P(
+        IDLE, drop=0.03 + 0.04 * p, hips=(-10 * p, 4 * p, 0), spine=(-14 * p, 4 + 10 * p, 0),
+        head=(-6 * p, -6 + 6 * p, 0),
+        uaL=_mix((-0.35, 0.55, 0.35), (-0.25, -0.35, -0.85), p),
+        faL=_mix((-0.05, 0.2, 0.98), (0.0, 0.45, 0.9), p),
+        uaR=(0.75, 0.15, 0.55), faR=(0.45, 0.2, 0.88), rk=(0.35, 0.05, 0.95), rkn=(0, 1, 0),
+        ftL=(-0.03, 0.06 * p, 0.12 * p), frL=(-6, 25 * p), ftR=(0.05, 0, 0), frR=(8, 0),
+    )
+
+
 def _lose(t):
+    """Head down and shaking "no, no", arms hanging, the racket dragging; then a scuff of
+    the foot."""
     w = 2.0 * math.pi * t / 2.0
     s = math.sin(w)
+    shake = math.sin(4 * w) * max(0.0, s)
+    kick = max(0.0, -s)
     return P(
-        IDLE, drop=0.02, root=(0.006 * s, 0, 0), hips=(0, 4, 0), spine=(0, 19 + 2 * s, 0),
-        head=(9 * math.sin(2 * w), 24, 0),
-        uaR=(0.22, 0.12, -0.95), faR=(0.12, 0.2, -0.97), rk=(0.12, 0.4, -0.9), rkn=(1, 0, 0),
-        uaL=(-0.22, 0.12, -0.95), faL=(-0.12, 0.2, -0.97),
+        IDLE, drop=0.03, root=(0.006 * s, 0, 0), hips=(0, 6, 0), spine=(0, 24 + 3 * s, 0),
+        head=(32 * shake, 28, 0),
+        uaR=(0.18, 0.05, -0.98), faR=(0.1, 0.15, -0.98), rk=(0.15, 0.35, -0.92), rkn=(1, 0, 0),
+        uaL=(-0.18, 0.05, -0.98), faL=(-0.1, 0.15, -0.98),
+        ftR=(0.03, 0.09 * kick, 0.03 * kick), frR=(6, 20 * kick),
+    )
+
+
+def _shrug(t):
+    """"Aww!": the arms open out with the palms up and the head tips to one side, then
+    they flop back down."""
+    w = 2.0 * math.pi * t / 1.6
+    a = (0.5 - 0.5 * math.cos(w)) ** 0.8
+    return P(
+        IDLE, drop=0.02, hips=(0, 2, 0), spine=(0, 8 - 12 * a, 0), head=(4 * math.sin(3 * w) * a, 6 - 10 * a, 22 * a),
+        uaR=_mix((0.22, 0.1, -0.97), (0.85, 0.15, -0.5), a), faR=_mix((0.12, 0.3, -0.95), (0.55, 0.82, 0.12), a),
+        uaL=_mix((-0.22, 0.1, -0.97), (-0.85, 0.15, -0.5), a), faL=_mix((-0.12, 0.3, -0.95), (-0.55, 0.82, 0.12), a),
+        rk=_mix((0.15, 0.4, -0.9), (0.75, 0.55, -0.35), a), rkn=(0, 0, 1),
     )
 
 
@@ -374,6 +436,7 @@ CLIPS = {
     "idle-loop": (60, _idle, -1),
     "ready-loop": (24, _ready, -1),
     "run-loop": (12, _run, -1),
+    "sprint-loop": (10, _sprint, -1),
     "forehand": (27, _keyed(FOREHAND), 9),
     "backhand": (27, _keyed(BACKHAND), 9),
     "forehand-low": (27, _keyed(_height(FOREHAND, -1)), 9),
@@ -384,6 +447,8 @@ CLIPS = {
     "serve-hit": (22, _keyed(SERVE_HIT), 5),
     "win-loop": (30, _win, -1),
     "lose-loop": (60, _lose, -1),
+    "cheer-loop": (30, _cheer, -1),
+    "shrug-loop": (48, _shrug, -1),
 }
 
 

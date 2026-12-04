@@ -1354,6 +1354,9 @@ func _tick_point_end(dt: float) -> void:
 		else:
 			state = St.MATCH_END
 			state_t = 0.0
+			# The match winner jumps for joy, whatever the last point's cheer was.
+			players[w].set_mood(1, "win")
+			players[1 - w].set_mood(2, "lose")
 			var won := w == HUMAN
 			var stars := 3 if won else (2 if scoring.best_rally >= 4 else 1)
 			stand_mark.visible = false

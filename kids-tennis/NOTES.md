@@ -65,8 +65,8 @@ What is playable now:
   count for the ladder). The stats are the plan's first drafts. All four change play:
   Speed the run speed, Power the shot's pace, Control the scatter, Spin the curve
   (`HitResolver.resolve`).
-  Each has thirteen clips: idle, ready, run, forehand and backhand (each also low and
-  high), serve toss, serve hit, win, lose. The swing starts before the ball arrives so the
+  Each has sixteen clips: idle, ready, run, sprint, forehand and backhand (each also low
+  and high), serve toss, serve hit, win, cheer, lose, shrug. The swing starts before the ball arrives so the
   racket meets it; the player picks forehand or backhand from the side the ball is on, and
   the low, plain or high version from its height.
 - Sounds are generated in code (`autoload/sfx.gd`); the two music loops are made by
@@ -194,7 +194,7 @@ blender42 -b --disable-autoexec --python blender/build_all.py -- --only mina \
   limbs move), everything joined into one mesh with one material. Triangle counts are kept
   (Mina 10.7k, Barnaby 10.1k, Penny 4.0k; the generated seven are 10.6k to 11.6k, limit
   12k); nothing is decimated.
-- `lib/clips.py`: the thirteen clips, written once as pose tables in the character's own terms
+- `lib/clips.py`: the sixteen clips, written once as pose tables in the character's own terms
   (which way each arm segment points, where the feet stand, how far the hips drop) and
   solved per character, legs by two-bone IK. The same table works on all ten bodies.
 - Output: `project/art/chars/<id>.glb` (mesh, skeleton, clips) and `clip_table.gd`, which
@@ -524,6 +524,59 @@ returns on the early matches (only after perfect balls), rallies run 5 shots a p
 she gets about 3.4 supers a match, of which the CPU misses about 60%. The old build had
 the CPU fumble 27% of first returns, a third of her hits perfect, and 3.4 shots a point.
 
+## After the Phase 3 playtest (Dec 4, 2026)
+
+The user: "Still too easy in terms of not enough volleys. You don't even get a chance to
+use super shot until match 4. I don't even think swiping works ... whether you tap or swipe
+it registers the same. I want to do another pass on animations. I want the buttons for
+going forward to the next match to be less confusing and easier. I want some sort of
+animation of climbing the ladder to the next opponent."
+
+- **Swipe vs tap.** Real touch events in the browser (CDP `Input.dispatchTouchEvent`)
+  showed both did return the ball: a tap was a drop shot, a swipe aimed by lane, so a
+  swipe felt pointless. Now a tap during a rally plays nothing and shows SWIPE!; the serve
+  needs a swipe too (tap tosses, swipe hits). The finger leaves a fading gold trail
+  (`Hud.trail_point`, fed by `SwipeDetector.stroke`), special shots say their name
+  (TOPSPIN!, SLICE!, LOB!, DROP SHOT!), the power range is wider (flight time 1.12 s soft
+  to 0.72 s hard, was 1.05 to 0.8), and the SUPER button sits right of centre so a swipe
+  from the bottom middle can't set it off. Checked: tap gives no shot, up-left goes to
+  lane 0 (x -2.9), up-right to lane 4 (x 2.9), a long swipe is a lob.
+- **Longer rallies.** `Odds.FREE_HITS` 3: the CPU returns every one of her first three
+  rally hits in a point (unless she charged it), and hustles for them (`ai_hustle`: no
+  reaction delay, at least 1.7 speed, 0.8 m more reach). So the super fills in any point
+  she keeps going, from match 1. `LADDER_STEP` 0.2.
+- **End of a match.** The ladder climbs: every opponent's face beside a rung (a gold star
+  once beaten), her face hops up to the next rung, which grows and says NEXT: NAME (VS
+  NAME after a loss; a cup at the top for a champion). Then one big green button with the
+  next opponent's face (NEXT MATCH, TRY AGAIN, PLAY AGAIN) and a white MENU under it.
+  Nothing answers a tap until the buttons are in, and nothing but them after.
+  Faces are `art/portraits/<id>.png`, rendered from the game models by
+  `blender/render_portraits.py` (ready pose, no racket, transparent).
+  `docs/shots/end_screen_ladder.png` shows it (first panel: the first try, with the title
+  on the score and the button text cut off). Checked by a bot that wins a 1-point match
+  (`?points=1&fumble=1&rung=2`): a stray tap does nothing, NEXT starts match 4.
+- **Animation pass** (`blender/lib/clips.py`, now sixteen clips): the run bounces (both
+  feet leave the ground between steps), sways towards the standing foot, lifts the knees
+  and pumps the arms at a right angle, racket out to the side; a new `sprint` (deeper
+  lean, longer strides, bigger pumps) plays while she dashes after a swipe or the CPU
+  hustles (`speed_scale` >= 1.4); a won point alternates the old jump (`win`) with a
+  new fist pump (`cheer`), a lost point alternates `lose` (now shaking the head and
+  scuffing a foot) with a new shrug (`shrug`); the match winner always does the big jump.
+  `docs/shots/animation_pass.png` is the before and after.
+
+Balance now (tests/balance.gd, 240 matches a cell; the ladder is 0.2 a match, so match
+n is level 0.2(n-1)): the child wins
+
+| child | L0 (1) | L0.5 (3-4) | L1.0 (6) | L1.5 (8-9) | L2.0 |
+|---|---|---|---|---|---|
+| steady | 100% | 100% | 100% | 99% | 96% |
+| typical | 93% | 78% | 55% | 25% | 10% |
+| wild | 30% | 15% | 2% | 0% | 0% |
+
+Rallies are longer: a typical child plays 6.2 shots a point at match 1 (5 before), and
+gets 4.5 super shots a match (3.4 before). Each lost match in a row takes 0.1 off the
+next try (at most three), which softens the top rungs.
+
 ## Next steps
 
 **Phase 3 is planned in `docs/PHASE3.md`** (Dec 4, 2026, after the user's playtest: too
@@ -533,7 +586,7 @@ sideways to run, a signature move per opponent, shrinking tips, cups and a ladde
 and no settings ("just for my daughter").
 
 1. Get the iPhone numbers from the user and tune hit windows, pace and camera from them.
-   The download now carries ten characters with thirteen clips each and two courts.
+   The download now carries ten characters with sixteen clips each and two courts.
 2. Watch a real child play: whether the practice rally and the finger hints are enough,
    how late their swipes are (the balance table's "typical" is a guess), whether TAP and
    the floating stick are usable, and whether the sliding camera helps or distracts. The

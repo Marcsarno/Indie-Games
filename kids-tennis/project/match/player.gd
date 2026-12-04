@@ -9,6 +9,8 @@ const MODEL_SCALE := 0.95
 const BLEND := 0.12
 ## Ground speed that matches the run clip at normal playback, per unit of model scale.
 const RUN_STRIDE := 1.7
+## The same for the sprint clip (longer strides in a shorter cycle).
+const SPRINT_STRIDE := 2.6
 ## Long ears swing more: stiffness, damping, limit in degrees.
 const EAR_SPRING := {"zip": [120.0, 6.0, 26.0], "luna": [200.0, 8.0, 18.0], "dash": [200.0, 8.0, 18.0]}
 
@@ -36,6 +38,10 @@ var _hand_bone := -1
 var _ring: MeshInstance3D
 var _ring_mat: StandardMaterial3D
 var _mood := 0
+## Which clip the mood plays: points won alternate "cheer" and "win", points lost "lose"
+## and "shrug", so a match doesn't repeat one reaction.
+var _mood_clip := ""
+var _moods := [0, 0, 0]
 var _stance := "idle"
 var _vel := Vector3.ZERO
 var _moving := false
@@ -178,8 +184,14 @@ func set_stance(s: String) -> void:
 		_oneshot = false
 
 
-func set_mood(m: int) -> void:
+func set_mood(m: int, clip := "") -> void:
 	_mood = m
+	if m != 0:
+		var pick: Array = ["", "cheer", "lose"] if _moods[m] % 2 == 0 else ["", "win", "shrug"]
+		_mood_clip = clip if clip != "" else String(pick[m])
+		_moods[m] += 1
+		if not _anim.has_animation(_mood_clip):
+			_mood_clip = "win" if m == 1 else "lose"
 	if m != 0:
 		_oneshot = false
 		_hold = false
@@ -268,10 +280,8 @@ func _process(dt: float) -> void:
 	if not _oneshot:
 		var clip := _stance
 		var speed := 1.0
-		if _mood == 1:
-			clip = "win"
-		elif _mood == 2:
-			clip = "lose"
+		if _mood != 0:
+			clip = _mood_clip
 		elif _moving:
 			clip = "run"
 			# Turn part of the way towards where the feet are going; backpedal when
@@ -284,11 +294,15 @@ func _process(dt: float) -> void:
 			speed = clampf(v / (RUN_STRIDE * model_scale), 0.8, 1.7)
 			if absf(ang) <= deg_to_rad(115.0):
 				yaw = -clampf(ang, -1.3, 1.3)
+				# Dashing (after a swipe, or the CPU hustling): the sprint clip.
+				if speed_scale >= 1.4 and v > run_speed * 1.2 and _anim.has_animation("sprint"):
+					clip = "sprint"
+					speed = clampf(v / (SPRINT_STRIDE * model_scale), 0.8, 1.6)
 			else:
 				yaw = -clampf(wrapf(ang - PI, -PI, PI), -0.8, 0.8)
 				speed = -speed
 		if _anim.current_animation != clip:
-			_anim.play(clip, 0.18 if clip == "run" else 0.22)
+			_anim.play(clip, 0.12 if clip == "sprint" else (0.18 if clip == "run" else 0.22))
 		_anim.speed_scale = speed
 	else:
 		_anim.speed_scale = 1.0
