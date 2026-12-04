@@ -14,6 +14,7 @@ func _init() -> void:
 	_test_scoring()
 	_test_swipes()
 	_test_quality()
+	_test_ladder()
 	print("%d checks, %d failed" % [_count, _fail])
 	quit(1 if _fail > 0 else 0)
 
@@ -139,6 +140,37 @@ func _test_swipes() -> void:
 	var short_pow := SwipeDetector.classify(_stroke(Vector2(360, 1000), Vector2(360, 940)), 0.05, h)
 	ok(short_pow.power < up.power, "a longer swipe has more power")
 	ok(SwipeDetector.classify(PackedVector2Array(), 0.0, h).lane == 2, "an empty touch does not crash")
+	var down := SwipeDetector.classify(_stroke(Vector2(360, 900), Vector2(300, 1080)), 0.05, h)
+	ok(down.type == HitResolver.DROP and not down.tap and down.aim < 0.0, "a swipe pulled back is a drop shot, aimed by its lean")
+	var side := SwipeDetector.classify(_stroke(Vector2(360, 900), Vector2(560, 880)), 0.05, h)
+	ok(side.type == HitResolver.FLAT and side.lane == 4, "a sideways swipe is still a flat shot to the edge lane")
+
+
+func _test_ladder() -> void:
+	var g: Node = load("res://autoload/game.gd").new()
+	g._can_save = false
+	g.p1 = "mina"
+	ok(g.ladder().size() == 9 and not g.ladder().has("mina"), "the ladder is the nine other characters")
+	var first: String = g.next_opponent()
+	var l0: float = g.match_level()
+	ok(not g.record_result(true, 3) and g.rung == 1, "a win moves one step up")
+	ok(g.next_opponent() != first and g.match_level() > l0, "the next match is a new opponent and harder")
+	var l1: float = g.match_level()
+	g.record_result(false, 1)
+	ok(g.rung == 1 and g.match_level() < l1, "a loss repeats the match, a little easier")
+	g.record_result(true, 3)
+	ok(g.losses == 0 and g.rung == 2, "a win clears the easing")
+	var champion := false
+	for i in 7:
+		champion = g.record_result(true, 3)
+	ok(champion and g.rung == 0 and g.laps == 1, "nine wins finish the ladder and start a harder one")
+	ok(g.match_level() > l0, "the second ladder starts harder than the first")
+	g.set_level(0.5)
+	var d: Dictionary = g.diff()
+	ok(absf(float(d.fumble) - 0.16) < 0.001 and absf(float(d.pace) - 1.15) < 0.001, "a level between two rows blends them")
+	g.set_level(5.0)
+	ok(float(g.diff().fumble) == 0.03, "the level stops at the hardest row")
+	g.free()
 
 
 func _test_quality() -> void:

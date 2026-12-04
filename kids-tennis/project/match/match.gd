@@ -8,6 +8,15 @@ const HUMAN := 0
 const CPU := 1
 ## A serve swipe starts the swing; the racket reaches the ball this much later.
 const SERVE_LEAD := 0.1
+## When the player moves by hand (tap or joystick) the rule is the one drawn on the
+## court: stand inside the green ring. This is the ring's radius plus a little.
+const REACH_MANUAL := 1.2
+const STAND_RING := 1.0
+## A tap this close to the landing ring or the standing spot sends the player to the
+## standing spot, so a child who taps the ring still gets there.
+const TAP_SNAP := 2.2
+## A touch this close to the joystick's centre takes hold of it (canvas pixels).
+const STICK_GRAB := 175.0
 
 var court: CourtSpec
 var rng := RandomNumberGenerator.new()
@@ -54,6 +63,16 @@ var cpu_note := ""
 var _low_t := 0.0
 var _run_t := 0.0
 var showcase: TennisPlayer
+## Moving by hand: where to stand (shown on the court), the last tapped spot, the stick.
+var stand_mark: Node3D
+var tap_mark: MeshInstance3D
+var tap_t := 1.0
+var stick_id := -1
+var stick_vec := Vector2.ZERO
+var moved_by_hand := false
+var start_after_menu := false
+var _hint := ""
+var _ball_acc := 0.0
 
 
 func _ready() -> void:
@@ -76,6 +95,15 @@ func _ready() -> void:
 
 	land_ring = Look.part(self, Look.torus(0.42, 0.55), Color.WHITE, Vector3.ZERO, Vector3(1, 0.05, 1), true)
 	land_ring.visible = false
+	stand_mark = Node3D.new()
+	add_child(stand_mark)
+	Look.part(stand_mark, Look.torus(STAND_RING - 0.14, STAND_RING), Hud.GREEN, Vector3(0, 0.035, 0), Vector3(1, 0.05, 1), true)
+	for i in 2:
+		Look.part(stand_mark, Look.sphere(1.0, 12), Hud.GREEN, Vector3(-0.2 + i * 0.4, 0.035, 0.0),
+			Vector3(0.13, 0.004, 0.27), true)
+	stand_mark.visible = false
+	tap_mark = Look.part(self, Look.sphere(1.0, 16), Hud.CORAL, Vector3.ZERO, Vector3(0.4, 0.004, 0.4), true)
+	tap_mark.visible = false
 
 	cam = CameraRig.new()
 	add_child(cam)
@@ -88,6 +116,11 @@ func _ready() -> void:
 	add_child(swipe)
 	swipe.intent.connect(_on_intent)
 	swipe.touched.connect(_on_touched)
+	swipe.dragged.connect(_on_dragged)
+	swipe.released.connect(_on_released)
+	# The menu pauses the game; touches and the debug hook carry on.
+	swipe.process_mode = Node.PROCESS_MODE_ALWAYS
+	get_tree().process_frame.connect(_publish)
 
 	hud.set_score([0, 0])
 	_show_picker()
@@ -99,6 +132,8 @@ func _make_player(side: int, look: String) -> void:
 	p.setup(side, look, Game.CHARACTERS[look])
 	p.position = _home(side)
 	p.target = p.position
+	var bx := court.half_w + 1.8
+	p.bounds = Rect2(-bx, 0.9, bx * 2.0, court.half_len + 0.7)
 	if players.size() > side:
 		players[side].queue_free()
 		players[side] = p
@@ -114,6 +149,10 @@ func _show_picker() -> void:
 		p.visible = false
 	ball.visible = false
 	land_ring.visible = false
+	stand_mark.visible = false
+	tap_mark.visible = false
+	_drop_stick()
+	hud.set_play(false)
 	_set_showcase(Game.p1)
 
 
@@ -128,7 +167,161 @@ func _set_showcase(look: String) -> void:
 	showcase.setup(1, look, {}, s, false)
 	showcase.position = Vector3(0, 0.04 * view_h - 0.9 * s, -dist)
 	showcase.rotation.y = -0.3
-	hud.show_picker(Game.CHARACTERS[look])
+	hud.show_picker(Game.CHARACTERS[look], _ladder_info())
+
+
+func _ladder_info() -> Dictionary:
+	return {"rung": Game.rung, "count": Game.ladder().size(), "laps": Game.laps, "stars": Game.stars,
+		"next": Game.CHARACTERS[Game.next_opponent()].short}
+
+
+func _manual() -> bool:
+	return Game.move_mode != "auto"
+
+
+## How much of the court's width the CPU's ordinary shots use against a player who
+## moves by hand: more on the harder levels.
+func _spread() -> float:
+	return lerpf(0.6, 0.95, Game.level * 0.5) if _manual() else 0.0
+
+
+func _reach_human() -> float:
+	return REACH_MANUAL if _manual() else Game.REACH_HUMAN
+
+
+## Where a touch points to on the ground.
+func _court_point(pos: Vector2) -> Variant:
+	var v := get_viewport().get_visible_rect().size
+	var ty := tan(deg_to_rad(cam.fov) * 0.5)
+	var local := Vector3((pos.x / v.x * 2.0 - 1.0) * ty * v.x / v.y, (1.0 - pos.y / v.y * 2.0) * ty, -1.0)
+	var dir := cam.global_transform.basis * local
+	if dir.y > -0.001:
+		return null
+	var from := cam.global_position
+	return from + dir * (-from.y / dir.y)
+
+
+## Ground point to canvas pixels (for the debug hook).
+func _to_screen(p: Vector3) -> Array:
+	var q := cam.unproject_position(p)
+	return [q.x, q.y]
+
+
+## Tap-to-move: run to the tapped spot on your own half.
+func _tap_move(pos: Vector2) -> void:
+	var hit: Variant = _court_point(pos)
+	if hit == null:
+		return
+	var p: Vector3 = hit
+	var b := players[HUMAN].bounds
+	p = Vector3(clampf(p.x, b.position.x, b.end.x), 0.0, clampf(p.z, b.position.y, b.end.y))
+	if _ball_coming():
+		var land: Vector3 = pred.land if pred.has_land else pred.hit
+		if minf(_flat(p, land), minf(_flat(p, stand[HUMAN]), _flat(p, pred.hit))) < TAP_SNAP:
+			p = stand[HUMAN]
+	players[HUMAN].target = p
+	moved_by_hand = true
+	tap_mark.position = Vector3(p.x, 0.04, p.z)
+	tap_mark.visible = true
+	tap_t = 0.0
+	Sfx.play("tick", -6.0)
+
+
+func _flat(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
+
+
+## True while a ball the near player could return is on its way to them.
+func _ball_coming() -> bool:
+	return state == St.RALLY and last_hitter == CPU and not pred.is_empty() and pred.has_hit \
+		and not pred.net and ball.sim.bounces < 2
+
+
+func _stick_to(pos: Vector2) -> void:
+	var v := (pos - hud.stick_centre()) / Hud.STICK_R
+	if v.length() > 1.0:
+		v = v.normalized()
+	stick_vec = v if v.length() > 0.14 else Vector2.ZERO
+	hud.set_stick(v)
+
+
+func _drop_stick() -> void:
+	stick_id = -1
+	stick_vec = Vector2.ZERO
+	hud.set_stick(Vector2.ZERO)
+	if players.size() > HUMAN:
+		players[HUMAN].drive = Vector2.ZERO
+
+
+func _on_dragged(pos: Vector2, index: int) -> void:
+	if index == stick_id:
+		_stick_to(pos)
+
+
+func _on_released(_pos: Vector2, index: int) -> void:
+	if index == stick_id:
+		_drop_stick()
+
+
+func _open_options(first: bool) -> void:
+	swipe.cancel()
+	_drop_stick()
+	var in_match := state != St.BOOT
+	hud.show_options(in_match, first)
+	if in_match:
+		get_tree().paused = true
+	Sfx.play("tick")
+
+
+func _options_tap(id: String) -> void:
+	match id:
+		"move_auto", "move_tap", "move_stick":
+			Game.move_mode = id.substr(5)
+			_apply_move_mode()
+		"side_l", "side_r":
+			if Game.move_mode == "stick":
+				Game.stick_left = id == "side_l"
+		"sound_on", "sound_off":
+			Game.sound = id == "sound_on"
+			Game.apply_sound()
+		"reset":
+			if hud.reset_armed:
+				Game.reset_ladder()
+				hud.reset_done()
+			else:
+				hud.reset_armed = true
+		"quit":
+			_close_options()
+			_show_picker()
+			return
+		"done":
+			_close_options()
+			if start_after_menu:
+				start_after_menu = false
+				_start_match()
+			elif state == St.BOOT:
+				hud.show_picker(Game.CHARACTERS[Game.p1], _ladder_info())
+			return
+		_:
+			return
+	Sfx.play("tick")
+	hud.refresh_options()
+
+
+func _close_options() -> void:
+	hud.hide_options()
+	get_tree().paused = false
+	Game.seen_options = true
+	Game.save()
+	Sfx.play("tick")
+
+
+## The way of moving changed in the menu, maybe in the middle of a rally.
+func _apply_move_mode() -> void:
+	_drop_stick()
+	moved_by_hand = false
+	if not _manual() and _ball_coming():
+		players[HUMAN].target = stand[HUMAN]
 
 
 func _home(side: int) -> Vector3:
@@ -164,9 +357,11 @@ func _start_match() -> void:
 	if showcase != null:
 		showcase.queue_free()
 		showcase = null
+	# The ladder: every win brings the next opponent, a little harder than the last.
 	if not Game.p2_fixed:
-		var others := Game.CHARACTERS.keys().filter(func(k: String) -> bool: return k != Game.p1)
-		Game.p2 = others[rng.randi() % others.size()]
+		Game.p2 = Game.next_opponent()
+	Game.set_level(Game.match_level())
+	moved_by_hand = false
 	var looks := [Game.p1, Game.p2]
 	for i in 2:
 		if players[i].look != looks[i]:
@@ -185,6 +380,9 @@ func _start_match() -> void:
 	hud.hide_overlay()
 	hud.set_score(scoring.points)
 	hud.set_gauge(gauge, charges)
+	hud.set_play(true)
+	if not Game.p2_fixed:
+		hud.message("MATCH %d" % (Game.rung + 1), Color.WHITE)
 	hud.flash("VS " + String(Game.CHARACTERS[Game.p2].short).to_upper(), Hud.GOLD, 1.4)
 	_enter_serve(true)
 
@@ -211,20 +409,46 @@ func _enter_serve(reposition: bool) -> void:
 	hud.set_hint("TAP!" if sv == HUMAN else "")
 
 
-func _on_touched(pos: Vector2) -> void:
+func _on_touched(pos: Vector2, index: int) -> void:
+	if hud.options_open:
+		swipe.eat = true
+		_options_tap(hud.options_hit(pos))
+		return
+	var btn := hud.button_hit(pos)
 	if state == St.BOOT:
+		swipe.eat = true
 		var step := hud.picker_hit(pos)
 		if step != 0:
 			var ids := Game.CHARACTERS.keys()
 			Game.p1 = ids[posmod(ids.find(Game.p1) + step, ids.size())]
+			Game.save()
 			Sfx.play("bounce")
 			_set_showcase(Game.p1)
+		elif btn == "gear":
+			_open_options(false)
+		elif not Game.seen_options:
+			# First visit: choose how to move before the first match.
+			start_after_menu = true
+			_open_options(true)
 		else:
 			Sfx.play("start")
 			_start_match()
-	elif state == St.MATCH_END and state_t > 1.2:
-		Sfx.play("bounce")
-		_show_picker()
+	elif state == St.MATCH_END:
+		swipe.eat = true
+		if state_t > 1.2:
+			if btn == "home":
+				Sfx.play("bounce")
+				_show_picker()
+			else:
+				Sfx.play("start")
+				_start_match()
+	elif btn == "pause":
+		swipe.eat = true
+		_open_options(false)
+	elif Game.move_mode == "stick" and stick_id == -1 and pos.distance_to(hud.stick_centre()) < STICK_GRAB:
+		swipe.eat = true
+		stick_id = index
+		_stick_to(pos)
 
 
 func _on_intent(d: Dictionary) -> void:
@@ -236,6 +460,9 @@ func _on_intent(d: Dictionary) -> void:
 			if scoring.server == HUMAN:
 				pending = d
 		St.RALLY:
+			if Game.move_mode == "tap" and d.tap and not d.charged:
+				_tap_move(d.pos)
+				return
 			# The first swipe inside the window counts; mashing does not improve it.
 			if _swing_open():
 				if pending.is_empty():
@@ -243,6 +470,7 @@ func _on_intent(d: Dictionary) -> void:
 					pending.at = ball.sim.time
 			elif not players[HUMAN].is_swinging():
 				players[HUMAN].swing("forehand")
+				Sfx.play("whoosh", -4.0)
 
 
 func _toss() -> void:
@@ -293,7 +521,9 @@ func _launch(side: int, spec: Dictionary, q: int, serving_now := false) -> void:
 	if not players[side].is_swinging():
 		players[side].swing(swing_clip[side], 0.03)
 	players[side].hit_flash()
-	players[side].target = _home(side)
+	# After a shot the player goes back to the middle, unless they move by hand.
+	if side == CPU or not _manual():
+		players[side].target = _home(side)
 	for p in players:
 		p.set_stance("ready")
 	var rc := 1 - side
@@ -308,7 +538,11 @@ func _launch(side: int, spec: Dictionary, q: int, serving_now := false) -> void:
 		# The CPU tires in a long rally, so rallies end and the child wins them.
 		pressure += rally * float(Game.diff().fumble) * 0.08
 		ai.plan(pred, court, CPU, 0.0 if serving_now else pressure)
-	else:
+		if ai.fumble:
+			# Running to slightly the wrong spot: the ball will pass out of the racket's reach.
+			var away := signf(goal.x - pred.hit.x)
+			cpu_goal.x += (away if away != 0.0 else 1.0) * ai.whiff_off
+	elif not _manual():
 		players[rc].target = goal
 	land_ring.visible = pred.has_land and not pred.net
 	if land_ring.visible:
@@ -322,6 +556,8 @@ func _launch(side: int, spec: Dictionary, q: int, serving_now := false) -> void:
 ## `reach` of the ball itself. The second rule keeps the game as forgiving as it was
 ## before the swings had real contact points.
 func _in_reach(side: int, reach: float) -> bool:
+	if side == HUMAN and _manual():
+		return players[side].dist_to(stand[side]) <= REACH_MANUAL
 	return players[side].dist_to(pred.hit) <= reach or players[side].dist_to(stand[side]) <= reach - 0.4
 
 
@@ -372,11 +608,12 @@ func _human_hit() -> void:
 
 
 func _cpu_hit() -> void:
-	var it := ai.make_intent(court, CPU, players[HUMAN].position)
+	var it := ai.make_intent(court, CPU, players[HUMAN].position, _spread())
 	var q := ai.quality()
 	var spec := HitResolver.resolve(it, q, players[CPU].stats, court, CPU, rng, 0.0,
 		Game.diff().aim_err, Game.diff().pace)
 	ai.active = false
+	ai.resolved = true
 	_launch(CPU, spec, q)
 
 
@@ -388,6 +625,7 @@ func _end_point(winner: int, text: String) -> void:
 	land_ring.visible = false
 	pending = {}
 	hud.set_hint("")
+	_hint = ""
 	scoring.best_rally = maxi(scoring.best_rally, rally)
 	last_point = "%s to %d, last hitter %d, bounces %d, rally %d, ball %s, cpu %s" % [
 		text if text != "" else "second bounce", winner, last_hitter, ball.sim.bounces, rally, ball.sim.pos, cpu_note]
@@ -439,14 +677,37 @@ func _physics_process(dt: float) -> void:
 		St.RALLY:
 			_tick_rally(dt)
 		St.POINT_END:
-			_tick_point_end()
+			_tick_point_end(dt)
 		St.BOOT:
 			ball.place(_hand(HUMAN))
 		_:
 			pass
+	# Moving by hand: the joystick (or the arrow keys) drives the near player.
+	var drive := Vector2.ZERO
+	if _manual() and (state == St.RALLY or (state == St.TOSS and scoring.server == CPU)):
+		if Game.move_mode == "stick":
+			drive = Vector2(stick_vec.x, -stick_vec.y)
+			var keys := Input.get_vector(&"ui_left", &"ui_right", &"ui_down", &"ui_up")
+			if keys.length() > 0.1:
+				drive = keys
+		if drive.length() > 0.05:
+			moved_by_hand = true
+	players[HUMAN].drive = drive
 	for p in players:
 		p.tick(dt)
-	players[HUMAN].set_ring(_swing_open() and pending.is_empty())
+	var coming := _ball_coming()
+	var in_reach := coming and _in_reach(HUMAN, _reach_human())
+	players[HUMAN].set_ring(_swing_open() and pending.is_empty() and (in_reach or not _manual()))
+	stand_mark.visible = _manual() and coming
+	if stand_mark.visible:
+		stand_mark.position = Vector3(stand[HUMAN].x, 0.0, stand[HUMAN].z)
+	# Until the player has moved once, say how.
+	var want := ""
+	if state == St.RALLY and _manual() and coming and not moved_by_hand and not in_reach:
+		want = "TAP WHERE TO RUN!" if Game.move_mode == "tap" else "DRAG THE STICK!"
+	if state == St.RALLY and want != _hint:
+		_hint = want
+		hud.set_hint(want)
 
 
 func _tick_toss(dt: float) -> void:
@@ -468,7 +729,7 @@ func _tick_toss(dt: float) -> void:
 				serve_at = cpu_serve_t
 				players[CPU].swing("serve-hit", lead)
 	elif toss_t >= serve_at:
-		var it := pending if sv == HUMAN else ai.make_intent(court, CPU, players[HUMAN].position)
+		var it := pending if sv == HUMAN else ai.make_intent(court, CPU, players[HUMAN].position, _spread())
 		_serve_hit(sv, it, serve_q)
 		if sv == HUMAN and serve_q == HitResolver.Q_PERFECT:
 			hud.flash("PERFECT!")
@@ -482,7 +743,7 @@ func _tick_rally(dt: float) -> void:
 	var t := ball.sim.time
 	if not pending.is_empty():
 		var hit_at: float = pred.hit_t - Game.CONTACT_LEAD
-		var reach := _in_reach(HUMAN, Game.REACH_HUMAN)
+		var reach := _in_reach(HUMAN, _reach_human())
 		# Start the swing early enough that its contact frame lands on the hit.
 		if not swing_started[HUMAN] and t >= hit_at - players[HUMAN].clip_time(swing_clip[HUMAN], "contact"):
 			swing_started[HUMAN] = true
@@ -497,17 +758,24 @@ func _tick_rally(dt: float) -> void:
 		ai.react_left -= dt
 		if ai.react_left <= 0.0:
 			players[CPU].target = cpu_goal
-		if ai.active and not swing_started[CPU] and t >= ai.hit_t - players[CPU].clip_time(swing_clip[CPU], "contact"):
+		# The CPU always swings at a ball that is going in. A fumble is a swing at the
+		# wrong moment (`whiff_dt`), so the ball is seen to go past the racket.
+		var swing_t := ai.hit_t + ai.whiff_dt
+		if ai.active and not swing_started[CPU] and t >= swing_t - players[CPU].clip_time(swing_clip[CPU], "contact"):
 			swing_started[CPU] = true
 			swing_clip[CPU] = _clip_for_ball(CPU)
-			players[CPU].swing(swing_clip[CPU], maxf(ai.hit_t - t, 0.03))
-		if ai.active and t >= ai.hit_t:
+			players[CPU].swing(swing_clip[CPU], maxf(swing_t - t, 0.03))
+			if ai.fumble or not _in_reach(CPU, Game.REACH_CPU):
+				Sfx.play("whoosh")
+		if ai.active and not ai.resolved and t >= ai.hit_t:
 			if _in_reach(CPU, Game.REACH_CPU) and not ai.fumble:
 				_cpu_hit()
 			else:
-				ai.active = false
-				cpu_note = "fumble" if ai.fumble else "short by %.1f m" % (players[CPU].dist_to(pred.hit) - Game.REACH_CPU)
-	for i in 2:
+				ai.resolved = true
+				cpu_note = ("fumble %+.2f s" % ai.whiff_dt) if ai.fumble else "short by %.1f m" % (players[CPU].dist_to(pred.hit) - Game.REACH_CPU)
+		if ai.active and ai.resolved and swing_started[CPU]:
+			ai.active = false
+	for i in _ball_steps(dt):
 		var ev := ball.sim.step()
 		if ev != BallSim.EV_NONE:
 			_on_ball_event(ev)
@@ -518,9 +786,18 @@ func _tick_rally(dt: float) -> void:
 		_end_point(last_hitter if ball.sim.bounces >= 1 else 1 - last_hitter, "")
 
 
-func _tick_point_end() -> void:
+## How many fixed ball steps fit in this tick: two at normal speed, fewer under
+## `?speed=`, so slow motion slows the ball together with the players.
+func _ball_steps(dt: float) -> int:
+	_ball_acc += dt
+	var n := int(_ball_acc / BallSim.DT + 0.001)
+	_ball_acc -= n * BallSim.DT
+	return n
+
+
+func _tick_point_end(dt: float) -> void:
 	if state_t < 1.4:
-		for i in 2:
+		for i in _ball_steps(dt):
 			ball.sim.step()
 		ball.sync()
 	if end_side < 0:
@@ -538,8 +815,17 @@ func _tick_point_end() -> void:
 		else:
 			state = St.MATCH_END
 			state_t = 0.0
-			var stars := 3 if w == HUMAN else (2 if scoring.best_rally >= 4 else 1)
-			hud.show_overlay("YOU WIN!" if w == HUMAN else "NICE TRY!", "PLAY AGAIN", "", stars)
+			var won := w == HUMAN
+			var stars := 3 if won else (2 if scoring.best_rally >= 4 else 1)
+			stand_mark.visible = false
+			if Game.p2_fixed:
+				hud.show_overlay("YOU WIN!" if won else "NICE TRY!", "PLAY AGAIN", "", stars)
+			elif Game.record_result(won, stars):
+				hud.show_overlay("CHAMPION!", "PLAY AGAIN", "You beat all nine!", stars)
+			elif won:
+				hud.show_overlay("YOU WIN!", "NEXT: " + String(Game.CHARACTERS[Game.next_opponent()].short).to_upper(), "", stars)
+			else:
+				hud.show_overlay("NICE TRY!", "TRY AGAIN", "", stars)
 
 
 func _process(dt: float) -> void:
@@ -552,10 +838,29 @@ func _process(dt: float) -> void:
 			get_viewport().scaling_3d_scale = 0.75
 	hud.set_debug("%d fps  x%.2f  %s  %s" % [fps, get_viewport().scaling_3d_scale,
 		Game.diff().name, Game.build_stamp])
+	if tap_mark.visible:
+		tap_t += dt
+		tap_mark.scale = Vector3(0.4, 0.004, 0.4) * (1.0 - tap_t / 0.5)
+		tap_mark.visible = tap_t < 0.5
+	if stand_mark.visible:
+		stand_mark.scale = Vector3.ONE * (1.0 + 0.08 * sin(_run_t * 8.0))
+
+
+## Test hook for the automated play scripts (tools/play.cjs). Runs while paused too.
+func _publish() -> void:
 	if Game.debug and OS.has_feature("web"):
-		# Test hook for the automated play script (tools/play.cjs).
+		var fps := Engine.get_frames_per_second()
+		var v := get_viewport().get_visible_rect().size
 		var info := {
 			"state": St.keys()[state], "can_hit": _swing_open(), "fps": fps,
+			"level": Game.level, "rung": Game.rung, "laps": Game.laps, "stars": Game.stars,
+			"move": Game.move_mode, "menu": hud.options_open, "paused": get_tree().paused,
+			"last_hitter": last_hitter, "coming": _ball_coming(), "view": [v.x, v.y],
+			"stand_px": _to_screen(stand[HUMAN]), "me_px": _to_screen(players[HUMAN].position),
+			"land_px": _to_screen(pred.land) if _ball_coming() and pred.has_land else [],
+			"in_reach": _ball_coming() and _in_reach(HUMAN, _reach_human()),
+			"stick_px": [hud.stick_centre().x, hud.stick_centre().y], "cpu_note": cpu_note,
+			"opt": hud.options_rects() if hud.options_open else {},
 			"points": scoring.points if scoring != null else [0, 0],
 			"server": scoring.server if scoring != null else 0, "rally": rally,
 			"toss_t": toss_t, "last_point": last_point, "pending": not pending.is_empty(), "swipe_id": swipe._id, "state_t": state_t, "charges": charges, "widen": widen,

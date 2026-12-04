@@ -20,6 +20,11 @@ var stats := {}
 var run_speed := 6.0
 var speed_scale := 1.0
 var target := Vector3.ZERO
+## Manual movement (joystick): x is court right, y is towards the far end, length 0..1.
+## While it is not zero the player goes that way instead of to `target`.
+var drive := Vector2.ZERO
+## Where manual movement may go, as a rectangle in x and z (set by the match).
+var bounds := Rect2(-100, -100, 200, 200)
 var info := {}
 var model_scale := 1.0
 
@@ -174,6 +179,16 @@ func _on_clip_done(_clip: StringName) -> void:
 
 ## Movement, called from the fixed tick.
 func tick(dt: float) -> void:
+	if drive.length() > 0.05:
+		var v := Vector3(drive.x, 0.0, -drive.y) * CourtSpec.side_sign(side) * run_speed * speed_scale
+		var np := position + v * dt
+		np.x = clampf(np.x, bounds.position.x, bounds.end.x)
+		np.z = clampf(np.z, bounds.position.y, bounds.end.y)
+		_vel = (np - position) / dt
+		_moving = _vel.length() > 0.3
+		position = np
+		target = np
+		return
 	var to := Vector3(target.x - position.x, 0.0, target.z - position.z)
 	var d := to.length()
 	_moving = d > 0.06

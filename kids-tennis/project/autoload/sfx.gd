@@ -10,6 +10,8 @@ var _next := 0
 
 
 func _ready() -> void:
+	# Menu sounds play while the game is paused.
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	for i in VOICES:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
@@ -23,6 +25,8 @@ func _ready() -> void:
 	_streams["lose"] = _tone([[392.0, 0.14], [330.0, 0.14], [262.0, 0.26]], 0.5, 0.0)
 	_streams["start"] = _tone([[392.0, 0.08], [523.0, 0.08], [784.0, 0.16]], 0.6, 0.0)
 	_streams["charge"] = _tone([[660.0, 0.06], [880.0, 0.06], [1320.0, 0.12]], 0.5, 0.0)
+	_streams["whoosh"] = _tone([[90.0, 0.13]], 0.35, 0.95)
+	_streams["tick"] = _tone([[700.0, 0.04]], 0.4, 0.0)
 	_streams["out"] = _tone([[240.0, 0.1], [200.0, 0.16]], 0.5, 0.0)
 
 

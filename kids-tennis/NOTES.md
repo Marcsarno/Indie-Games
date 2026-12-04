@@ -14,26 +14,37 @@ full roster of ten is rigged, animated and in the game. Three are the user's own
 (Mina, Barnaby Bear, Penny Puffin); seven were modelled here from the user's concept
 turnarounds (Zip the Hare, Captain Pogo, Luna Lynx, Gus Gator, Kiki Koala, Professor
 Wobble, Dash Dingo). The title screen has a character picker. See "Characters" below.
-Not started: menus beyond the picker, pass-and-play, tutorial, music, the second court.
+Added later the same day at the user's request ("give me the new version"): a ladder of
+nine opponents that gets a little harder with every win, a controls menu with three ways
+to move (auto-run, tap where to run, on-screen joystick), a pause button, saved progress,
+and a CPU that is seen to swing and miss. See "Ladder, controls and the CPU's misses".
+Not started: pass-and-play, tutorial, music, the second court.
 
 What is playable now:
 
 - Title screen with the character picker: the chosen character stands in front of the
   court with its name and four stats, the arrows either side step through all ten, a tap
-  anywhere else starts. Then a match to 3 points against the CPU on the Stadium court.
-  After a match a tap goes back to the picker.
+  anywhere else starts. Under the title a row of nine dots shows the ladder (stars for
+  matches won) and names the next opponent; the gear opens the controls menu. Then a
+  match to 3 points against that opponent on the Stadium court. After a match a tap
+  starts the next one (or the same one again after a loss); MENU goes back to the title.
+- The very first tap on a new device opens the controls menu before the first match.
 - Serve: tap to toss, swipe (or tap) to hit. A missed toss is caught and retried, no fault.
-- Rally: the character auto-runs to the ball. Swipe to hit. The ring under the player turns
-  green while a swipe will connect. A white ring shows where each ball will land.
+- Rally: swipe to hit. The ring under the player turns green while a swipe will connect.
+  A white ring shows where each ball will land. How the character gets to the ball is the
+  player's choice: AUTO (runs by itself, the default), TAP (tap the court to run there) or
+  STICK (joystick in a bottom corner, swipe with the other thumb).
 - Swipe angle picks one of 5 lanes, length picks depth and power, a curved swipe is topspin
   (bend right) or slice (bend left), a tap is a drop shot, a long swipe is a lob, hold then
   swipe spends a stored charge on a fast shot.
 - Special gauge (bottom centre) fills on good and perfect hits and stores two charges.
-- CPU on Easy, Medium or Hard. It uses the same resolver and solver as the player.
+- The CPU's level is a number from 0 (Easy) to 2 (Hard) that blends the difficulty rows;
+  the ladder sets it. It uses the same resolver and solver as the player.
 - Points count 1, 2, 3. The server switches every point. A loss still earns stars.
-- The opponent is drawn at random for every match (never the player's own character) and
-  named at the start ("VS LUNA"). `?p1=gus&p2=kiki` sets the starting pick and fixes the
-  opponent. The stats shown are the plan's first drafts; only Speed changes play so far.
+- The opponent comes from the ladder and is named at the start ("MATCH 3", "VS LUNA").
+  `?p1=gus&p2=kiki` sets the starting pick and fixes the opponent (such a match does not
+  count for the ladder). The stats shown are the plan's first drafts; only Speed changes
+  play so far.
   Each has nine clips: idle, ready, run, forehand, backhand, serve toss, serve hit, win, lose.
   The swing starts before the ball arrives so the racket meets it, and the player picks
   forehand or backhand from the side the ball is on.
@@ -46,6 +57,59 @@ frame rate (shown bottom left with the render scale and build stamp), load time,
 sound plays after the tap, whether the layout respects the notch and home bar, and whether
 a child can return five balls in a row. Also still open from the plan: which iPhone and iOS
 version, and confirmation of the first four characters and two courts.
+
+## Ladder, controls and the CPU's misses
+
+**Ladder** (`Game.LADDER`, `match_level`, `record_result`): the nine characters other than
+the player's own, gentlest first (Penny, Kiki, Mina, Barnaby, Wobble, Pogo, Gus, Luna, Zip,
+Dash). A win moves one step up and each step is 0.2 of a difficulty row harder, so match 1
+is Easy, match 6 is Medium and match 9 is 1.6. A loss repeats the same opponent 0.1
+easier (at most 0.3). Beating all nine shows CHAMPION, counts a cup and starts again 0.3
+harder. Stars from every match add up (top left of the title). This replaces the plan's
+"move up or down a level by win rate".
+
+**Saved** in the browser's `localStorage` under `kids-tennis-v1` (a file in `user://`
+outside the browser): ladder step, cups, losses in a row, stars, move mode, stick side,
+sound, chosen character, and that the controls menu has been seen. A `move=` or `rung=`
+in the page address turns saving off for that visit, so tests do not write over it.
+
+**Controls menu** (`hud.gd`: `show_options`, `_opt_layout`, `_draw_options`; `match.gd`:
+`_open_options`, `_options_tap`): three cards for the move mode, stick side (left or
+right), sound on or off, "start the ladder over" (two taps), DONE. Opened by the gear on
+the title, by the pause button in a match (the game pauses; "quit this match" is there),
+and by itself on the first visit. While the tree is paused the HUD, the touch reader and
+the sounds keep running (`PROCESS_MODE_ALWAYS`); the debug hook hangs off the tree's
+`process_frame` signal for the same reason.
+
+**Moving by hand** (`match.gd`: `_manual`, `_tap_move`, `_stick_to`; `player.gd`: `drive`,
+`bounds`):
+- A green ring with two footprints marks where to stand for the coming ball. The rule is
+  what is drawn: the player can return the ball when standing inside that ring
+  (`REACH_MANUAL`), and only then does the ring under the player turn green.
+- TAP: a tap during a rally runs to that spot on the player's own half. A tap within
+  2.2 m of the landing ring, the green ring or the ball's hit point goes to the green
+  ring, so a child who taps the white ring still ends up in the right place. Because a
+  tap now means "run", the drop shot in this mode is a swipe pulled back towards
+  yourself (that swipe is a drop shot in every mode; a tap still is one in AUTO and STICK).
+- STICK: a touch within 175 px of the stick takes hold of it and only that finger moves
+  it; any other finger swipes as usual (checked with two real touch points). Arrow keys
+  work too. The stick sits bottom left, or bottom right from the menu.
+- After a shot the player stays put (in AUTO they run back to the middle).
+- Against a player who moves by hand the CPU's ordinary shots are spread over 60% of the
+  court's width at level 0 and 95% at level 2, instead of landing next to the player.
+  Without that there was nowhere to run: the first test bot won without moving once.
+- Until the player has moved once in a match the hint says "TAP WHERE TO RUN!" or
+  "DRAG THE STICK!".
+- Open question: the standing spot is usually behind the baseline at the bottom edge of
+  the screen, a long way from the white landing ring, and partly under the special gauge.
+
+**The CPU's misses** (`ai_controller.gd`: `fumble`, `whiff_dt`, `whiff_off`): a fumble used
+to be a swing at exactly the right moment from the right spot, so the ball went through
+the racket. Now the CPU runs to a spot 0.5 to 0.9 m too far from the ball and swings 0.2
+to 0.3 s late (two times in three) or early, with a whoosh, so the ball is seen to go
+past. A ball it cannot reach it still runs for and swings at. It does not swing at balls
+that are going out or into the net. `?fumble=1` makes every reached ball a fumble, to
+look at it.
 
 ## Characters
 
@@ -136,6 +200,10 @@ godot --headless --path project -s tests/run_tests.gd   # 32 checks on the sim c
 bash tools/export-web.sh                      # build/web
 python3 tools/serve.py 8060 &                 # local server
 node tools/play.cjs /tmp/shots                # plays a match in headless Chromium, saves screenshots
+node tools/play-modes.cjs /tmp/m "debug=1&seed=3&move=tap"    # a match moving by taps (or move=stick)
+node tools/ladder-check.cjs /tmp/l "debug=1&seed=21&points=2" # two wins, then a loss: who and how hard
+node tools/menu-check.cjs /tmp/menu           # first visit, every menu control, pause, quit, reload
+node tools/two-finger.cjs                     # joystick held by one finger while another serves
 ```
 
 `tools/setup_godot.py` reads the one 10 MB web template out of the 1.3 GB template archive
@@ -145,10 +213,18 @@ with HTTP range requests. Every fresh cloud session needs it again (the containe
 `window.TENNIS` every frame, and the script taps and swipes with the mouse. Frame rates in
 headless Chromium are software-rendered and mean nothing for the iPhone.
 
-URL parameters for tuning on the phone: `diff=0|1|2`, `assist=0..1`, `points=N`, `cam=<tilt>`,
+URL parameters for tuning on the phone: `diff=0..2` (where the ladder starts, may be a
+fraction), `move=auto|tap|stick`, `rung=0..8` (ladder step), `fumble=1`, `assist=0..1`, `points=N`, `cam=<tilt>`,
 `fov=<deg>`, `cscale=<character size>`, `court=real` (real proportions at 70%), `seed=N`,
 `debug=1`, `p1=` and `p2=` (any id in `Game.CHARACTERS`), `speed=<time scale>`,
 `viewer=<ids>` with `clip=`, `t=`, `yaw=`, `pitch=`, `dist=`. Example: `?diff=1&cam=55&fov=50`.
+
+`speed=` used to slow the players and the clocks but not the ball (the ball took a fixed
+two steps per tick), which made the CPU look frozen in slow motion. The ball now takes as
+many steps as the tick's length allows, so slow motion is true to the game.
+
+Filming: screenshots are too slow to catch a swing. Record the page instead
+(`recordVideo` on the Playwright context) and cut frames out with `ffmpeg`.
 
 ## Deploy
 
@@ -175,12 +251,13 @@ Vercel connector. The Actions flow is still possible later if a `VERCEL_TOKEN` i
   `scoring.gd`.
 - `match/match.gd` builds the scene and runs the state machine
   Boot -> Serve -> Toss -> Rally -> PointEnd -> MatchEnd. `swipe_detector.gd` (touches ->
-  intent; `classify` is static and tested; `touched` carries the touch position, which
-  the picker arrows need), `ai_controller.gd`, `player.gd` (rigged
-  model, clips, auto-run), `spring_bones.gd`, `viewer.gd`, `ball.gd`, `camera_rig.gd` (fits the court to any
+  intent; `classify` is static and tested; `touched` reports every touch first, and a
+  listener that uses it for a button or the joystick sets `eat` so no swipe starts;
+  `dragged` and `released` report the touches that are not the swipe), `ai_controller.gd`,
+  `player.gd` (rigged model, clips, auto-run or `drive`), `spring_bones.gd`, `viewer.gd`, `ball.gd`, `camera_rig.gd` (fits the court to any
   portrait size), `court_view.gd` (Stadium court), `hud.gd`, `look.gd` (shared materials).
 - `autoload/game.gd` holds every tuning table: difficulty rows, character stats, hit
-  windows, reach, camera defaults. `sfx.gd` makes the sounds. `web_platform.gd` reads the
+  windows, reach, camera defaults, the ladder and the saved settings. `sfx.gd` makes the sounds. `web_platform.gd` reads the
   safe-area insets from CSS.
 - `web/shell.html` is the HTML shell: loading bar, rotate-to-portrait overlay, an
   unsupported-browser message, and the build stamp.
@@ -232,6 +309,10 @@ Side 0 is the player at z > 0, hitting towards -z. Side 1 is the CPU. Y is up.
   Without that, landing spots were quantised by up to 20 cm and the solver could not hit
   its 5 cm target.
 
+- **A joystick**: the plan's control table says "Skip" for a virtual joystick (thumbs cover
+  the court, two hands, too hard at age 5). It is built anyway, as one of three choices,
+  because the user asked for it; AUTO stays the default.
+
 ## Next steps
 
 1. Get the iPhone numbers from the user and tune hit windows, pace and camera from them.
@@ -246,5 +327,8 @@ Side 0 is the player at z > 0, hitting towards -z. Side 1 is the CPU. Y is up.
    still need the trademark check the plan asks for.
 4. Headless CPU-versus-CPU balance simulation (needs the match rules moved out of
    `match.gd` into a node-free class).
-5. Menus, results with saved stars, pass-and-play, tutorial. The picker is on the title
-   screen; unlocking characters with stars is not built.
+5. Pass-and-play, tutorial. Stars are saved and counted but buy nothing yet: unlocking
+   characters with them is not built.
+6. Moving by hand needs a real child's hands: whether the green ring at the bottom edge
+   is findable, whether the higher ladder steps are still playable with TAP, and whether
+   the joystick should float under the thumb instead of sitting in a corner.

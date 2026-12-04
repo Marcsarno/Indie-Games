@@ -4,7 +4,11 @@ extends Node
 ## touch inside its zone counts, so a stray palm does nothing.
 
 signal intent(d: Dictionary)
-signal touched(pos: Vector2)
+## Every touch, before it can become a swipe. A listener that uses the touch for
+## something else (a button, the joystick) sets `eat` and no swipe starts from it.
+signal touched(pos: Vector2, index: int)
+signal dragged(pos: Vector2, index: int)
+signal released(pos: Vector2, index: int)
 
 const MIN_SWIPE := 40.0
 const HOLD_T := 0.4
@@ -21,6 +25,7 @@ var bottom_dead_px := 40.0
 ## True for the far player in pass-and-play, whose "up" is down the screen.
 var flip := false
 
+var eat := false
 var _id := -1
 var _pts := PackedVector2Array()
 var _t0 := 0.0
@@ -39,10 +44,11 @@ func _input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
 		var t := e as InputEventScreenTouch
 		if t.pressed:
-			touched.emit(t.position)
+			eat = false
+			touched.emit(t.position, t.index)
 			var v := _view()
 			var y := t.position.y
-			if _id == -1 and y >= v.y * zone_top and y <= v.y * zone_bottom \
+			if not eat and _id == -1 and y >= v.y * zone_top and y <= v.y * zone_bottom \
 					and (flip or y <= v.y - bottom_dead_px):
 				_id = t.index
 				_pts = PackedVector2Array([t.position])
@@ -52,12 +58,16 @@ func _input(e: InputEvent) -> void:
 			# A cancelled touch is treated as a release.
 			_pts.append(t.position)
 			_finish()
+		else:
+			released.emit(t.position, t.index)
 	elif e is InputEventScreenDrag:
 		var g := e as InputEventScreenDrag
 		if g.index == _id:
 			_pts.append(g.position)
 			if _move_t < 0.0 and g.position.distance_to(_pts[0]) > 20.0:
 				_move_t = _now()
+		else:
+			dragged.emit(g.position, g.index)
 
 
 func _finish() -> void:
@@ -70,7 +80,14 @@ func _finish() -> void:
 		pts = PackedVector2Array()
 		for p in _pts:
 			pts.append(v - p)
-	intent.emit(classify(pts, hold, _view().y))
+	var d := classify(pts, hold, _view().y)
+	d.pos = _pts[0]
+	intent.emit(d)
+
+
+## Drops a touch in progress (the menu opened over it).
+func cancel() -> void:
+	_id = -1
 
 
 ## Pure classification, so recorded touch sequences can be unit tested.
@@ -89,11 +106,16 @@ static func classify(pts: PackedVector2Array, hold_before_move: float, view_h: f
 		else:
 			out.type = HitResolver.DROP
 		return out
-	var ang := clampf(atan2(d.x, -d.y), -MAX_ANGLE, MAX_ANGLE)
+	# A swipe pulled back towards yourself is a drop shot, aimed by its sideways lean.
+	var down := d.y > absf(d.x) * 0.6
+	var ang := clampf(atan2(d.x, absf(d.y)), -MAX_ANGLE, MAX_ANGLE)
 	var lane := roundi(remap(ang, -MAX_ANGLE, MAX_ANGLE, 0.0, 4.0))
 	out.lane = lane
 	out.aim = (lane - 2) / 2.0
 	out.power = clampf(inverse_lerp(MIN_SWIPE, view_h * 0.3, length), 0.0, 1.0)
+	if down:
+		out.type = HitResolver.DROP
+		return out
 	if length >= view_h * LOB_FRAC:
 		out.type = HitResolver.LOB
 		return out

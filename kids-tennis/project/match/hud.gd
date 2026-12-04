@@ -9,6 +9,15 @@ const GOLD := Color("ffd23f")
 ## Picker arrows: distance from the screen edge, and height as a fraction of the screen.
 const ARROW_X := 84.0
 const ARROW_Y := 0.46
+const GREEN := Color("9be36b")
+const PANEL := Color(0.11, 0.17, 0.42, 0.97)
+## Joystick: how far the knob travels, in canvas pixels.
+const STICK_R := 84.0
+const MOVE_TEXT := {
+	"auto": ["AUTO", "Runs to the ball by itself. You just swipe!"],
+	"tap": ["TAP", "Tap the court to run there. Swipe to hit."],
+	"stick": ["STICK", "Drag the stick to run. Swipe to hit."],
+}
 
 
 class Paint:
@@ -42,9 +51,22 @@ var _pick: Dictionary = {}
 var _pick_paint: Paint
 var _pick_name: Label
 var _t := 0.0
+## The controls menu is up: every touch belongs to it.
+var options_open := false
+var reset_armed := false
+var _opt_in_match := false
+var _opt_first := false
+var _opt_reset_done := false
+var _opt_paint: Paint
+## A match is on: the pause button and (in stick mode) the joystick are drawn.
+var _play := false
+var _stick := Vector2.ZERO
+var _ladder := {}
+var _home_btn := false
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_root = Control.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -80,6 +102,12 @@ func _ready() -> void:
 	_title = _label(104, Color.WHITE, NAVY)
 	_sub = _label(40, Color.WHITE, NAVY, 8)
 	_foot = _label(64, GOLD, NAVY)
+	_opt_paint = Paint.new()
+	_opt_paint.fn = _draw_options
+	_opt_paint.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_opt_paint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_opt_paint.visible = false
+	_root.add_child(_opt_paint)
 	_msg.modulate.a = 0.0
 	_flash.modulate.a = 0.0
 	get_viewport().size_changed.connect(_layout)
@@ -122,7 +150,7 @@ func _layout() -> void:
 	_row(_msg, v.y * 0.36, 160)
 	_row(_flash, v.y * 0.62, 90)
 	_row(_hint, v.y * 0.74, 90)
-	_title.add_theme_font_size_override("font_size", 84 if _picker else 104)
+	_title.add_theme_font_size_override("font_size", 72 if _picker else 104)
 	_row(_title, v.y * (0.105 if _picker else 0.3), 260)
 	_row(_sub, v.y * (0.955 if _picker else 0.86), 120)
 	_row(_foot, v.y * (0.895 if _picker else 0.66), 100)
@@ -132,6 +160,7 @@ func _layout() -> void:
 	_dbg.size = Vector2(v.x, 28)
 	_paint.queue_redraw()
 	_star_paint.queue_redraw()
+	_opt_paint.queue_redraw()
 
 
 func _process(dt: float) -> void:
@@ -140,6 +169,8 @@ func _process(dt: float) -> void:
 		_foot.scale = Vector2.ONE * (1.0 + sin(_t * 4.0) * 0.05)
 	if charges > 0:
 		_paint.queue_redraw()
+	if _picker:
+		_pick_paint.queue_redraw()
 
 
 func set_score(p: Array[int]) -> void:
@@ -182,9 +213,13 @@ func flash(text: String, color := GOLD, hold := 0.35) -> void:
 	_pop(_flash, text, color, hold)
 
 
-## The title screen with the character picker. `who` is a Game.CHARACTERS row.
-func show_picker(who: Dictionary) -> void:
+## The title screen with the character picker. `who` is a Game.CHARACTERS row;
+## `ladder` is {rung, count, next (a short name), laps, stars}.
+func show_picker(who: Dictionary, ladder := {}) -> void:
 	_picker = true
+	_play = false
+	_home_btn = false
+	_ladder = ladder
 	_pick = who
 	_shade.visible = false
 	_star_paint.visible = false
@@ -225,6 +260,9 @@ func _end_picker() -> void:
 
 func show_overlay(title: String, foot: String, sub: String, star_count: int) -> void:
 	_end_picker()
+	_play = false
+	_home_btn = true
+	_paint.queue_redraw()
 	_shade.visible = true
 	_title.visible = true
 	_foot.visible = true
@@ -233,12 +271,13 @@ func show_overlay(title: String, foot: String, sub: String, star_count: int) -> 
 	_foot.text = foot
 	_sub.text = sub
 	stars = star_count
-	_star_paint.visible = star_count > 0
+	_star_paint.visible = true
 	_star_paint.queue_redraw()
 	_hint.text = ""
 
 
 func hide_overlay() -> void:
+	_home_btn = false
 	if _picker:
 		_end_picker()
 	for n: Control in [_shade, _title, _foot, _sub, _star_paint]:
@@ -257,6 +296,8 @@ func _draw_picker(c: Control) -> void:
 		c.draw_circle(p, 50, Color.WHITE)
 		c.draw_colored_polygon(PackedVector2Array([
 			p + Vector2(26 * dir, 0), p + Vector2(-16 * dir, -28), p + Vector2(-16 * dir, 28)]), CORAL)
+	_draw_corner(c, true)
+	_draw_ladder(c)
 	# four stats, five dots each
 	var font := ThemeDB.fallback_font
 	var keys := ["speed", "power", "control", "spin"]
@@ -291,10 +332,25 @@ func _draw_hud(c: Control) -> void:
 		c.draw_circle(p, 13, Color(0.1, 0.15, 0.35, 0.7))
 		if i < charges:
 			c.draw_circle(p, 10 + glow * 2.0, GOLD.lerp(Color.WHITE, glow * 0.5))
+	if _play:
+		_draw_corner(c, false)
+		if Game.move_mode == "stick":
+			var sc := stick_centre()
+			c.draw_circle(sc, STICK_R + 22.0, Color(0.1, 0.15, 0.35, 0.28))
+			c.draw_arc(sc, STICK_R + 22.0, 0, TAU, 48, Color(1, 1, 1, 0.75), 6, true)
+			var k := sc + _stick * STICK_R
+			c.draw_circle(k, 46, NAVY)
+			c.draw_circle(k, 40, Color(1, 1, 1, 0.92))
 
 
 func _draw_stars(c: Control) -> void:
 	var v := _size()
+	if _home_btn:
+		var hr := _home_rect()
+		_box(c, hr, Color.WHITE, 42, NAVY, 6)
+		_txt(c, hr, "MENU", 40, NAVY)
+	if stars <= 0:
+		return
 	for i in 3:
 		var center := Vector2(v.x * 0.5 + (i - 1) * 150.0, v.y * 0.47 - (30.0 if i == 1 else 0.0))
 		var pts := PackedVector2Array()
@@ -305,3 +361,251 @@ func _draw_stars(c: Control) -> void:
 		c.draw_colored_polygon(pts, GOLD if i < stars else Color(1, 1, 1, 0.25))
 		pts.append(pts[0])
 		c.draw_polyline(pts, NAVY, 6.0, true)
+
+
+func _home_rect() -> Rect2:
+	var v := _size()
+	return Rect2(v.x * 0.5 - 130, v.y * 0.83 - 42, 260, 84)
+
+
+func _corner() -> Vector2:
+	return Vector2(_size().x - 66.0, WebPlatform.top + 74.0)
+
+
+func stick_centre() -> Vector2:
+	var v := _size()
+	return Vector2(136.0 if Game.stick_left else v.x - 136.0, v.y - WebPlatform.bottom - 142.0)
+
+
+## Which button a touch is on: "gear" (title), "pause" (in a match), "home" (results), or "".
+func button_hit(pos: Vector2) -> String:
+	if (_picker or _play) and pos.distance_to(_corner()) < 72.0:
+		return "gear" if _picker else "pause"
+	if _home_btn and _home_rect().grow(18).has_point(pos):
+		return "home"
+	return ""
+
+
+func set_play(on: bool) -> void:
+	_play = on
+	_paint.queue_redraw()
+
+
+func set_stick(v: Vector2) -> void:
+	_stick = v
+	_paint.queue_redraw()
+
+
+func show_options(in_match: bool, first: bool) -> void:
+	options_open = true
+	reset_armed = false
+	_opt_reset_done = false
+	_opt_in_match = in_match
+	_opt_first = first
+	_opt_paint.visible = true
+	_opt_paint.queue_redraw()
+
+
+func hide_options() -> void:
+	options_open = false
+	_opt_paint.visible = false
+
+
+func refresh_options() -> void:
+	_opt_paint.queue_redraw()
+	_paint.queue_redraw()
+
+
+func reset_done() -> void:
+	reset_armed = false
+	_opt_reset_done = true
+	_opt_paint.queue_redraw()
+
+
+func _opt_layout() -> Dictionary:
+	var v := _size()
+	var w := minf(v.x - 48.0, 660.0)
+	var h := 930.0
+	var x0 := (v.x - w) * 0.5
+	var y0 := maxf(WebPlatform.top + 24.0, (v.y - h) * 0.5)
+	var r := {"panel": Rect2(x0, y0, w, h)}
+	var cw := (w - 88.0) / 3.0
+	for i in 3:
+		r["move_" + Game.MOVE_MODES[i]] = Rect2(x0 + 22 + i * (cw + 22), y0 + 196, cw, 230)
+	var bx := x0 + w - 22 - 160
+	r["side_l"] = Rect2(bx - 174, y0 + 520, 160, 76)
+	r["side_r"] = Rect2(bx, y0 + 520, 160, 76)
+	r["sound_on"] = Rect2(bx - 174, y0 + 616, 160, 76)
+	r["sound_off"] = Rect2(bx, y0 + 616, 160, 76)
+	r["quit" if _opt_in_match else "reset"] = Rect2(x0 + 22, y0 + 712, w - 44, 76)
+	r["done"] = Rect2(x0 + 120, y0 + h - 122, w - 240, 96)
+	return r
+
+
+## Centres of the menu controls in canvas pixels (for the test scripts).
+func options_rects() -> Dictionary:
+	var out := {}
+	var r := _opt_layout()
+	for id: String in r:
+		var c := (r[id] as Rect2).get_center()
+		out[id] = [c.x, c.y]
+	return out
+
+
+## The id of the menu control under a touch, or "".
+func options_hit(pos: Vector2) -> String:
+	var r := _opt_layout()
+	for id: String in r:
+		if id != "panel" and (r[id] as Rect2).grow(8).has_point(pos):
+			return id
+	return ""
+
+
+func _box(c: Control, rect: Rect2, fill: Color, radius: int, border := Color.TRANSPARENT, bw := 0) -> void:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = fill
+	sb.set_corner_radius_all(radius)
+	sb.border_color = border
+	sb.set_border_width_all(bw)
+	sb.anti_aliasing_size = 1.5
+	c.draw_style_box(sb, rect)
+
+
+func _txt(c: Control, rect: Rect2, text: String, size: int, color := Color.WHITE,
+		align := HORIZONTAL_ALIGNMENT_CENTER, outline := 0) -> void:
+	var font := ThemeDB.fallback_font
+	var at := Vector2(rect.position.x, rect.position.y + rect.size.y * 0.5 + size * 0.36)
+	if outline > 0:
+		c.draw_string_outline(font, at, text, align, rect.size.x, size, outline, NAVY)
+	c.draw_string(font, at, text, align, rect.size.x, size, color)
+
+
+func _star(c: Control, at: Vector2, r: float, color: Color) -> void:
+	var pts := PackedVector2Array()
+	for k in 10:
+		var a := -PI / 2 + k * TAU / 10.0
+		pts.append(at + Vector2(cos(a), sin(a)) * (r if k % 2 == 0 else r * 0.45))
+	c.draw_colored_polygon(pts, color)
+
+
+## The round button in the top right corner: a gear on the title, pause bars in a match.
+func _draw_corner(c: Control, gear: bool) -> void:
+	var p := _corner()
+	c.draw_circle(p, 46, NAVY)
+	c.draw_circle(p, 40, Color.WHITE)
+	if gear:
+		for k in 8:
+			var a := k * TAU / 8.0
+			c.draw_line(p + Vector2(cos(a), sin(a)) * 14.0, p + Vector2(cos(a), sin(a)) * 30.0, NAVY, 11.0, true)
+		c.draw_circle(p, 22, NAVY)
+		c.draw_circle(p, 9, Color.WHITE)
+	else:
+		c.draw_rect(Rect2(p.x - 15, p.y - 17, 11, 34), NAVY)
+		c.draw_rect(Rect2(p.x + 4, p.y - 17, 11, 34), NAVY)
+
+
+## Under the title: one dot per ladder match (won, next, still to come) and who is next.
+func _draw_ladder(c: Control) -> void:
+	if _ladder.is_empty():
+		return
+	var v := _size()
+	var n: int = _ladder.count
+	var y := v.y * 0.105 + 84.0
+	var step := 58.0
+	var x0 := v.x * 0.5 - step * (n - 1) * 0.5
+	for i in n:
+		var p := Vector2(x0 + i * step, y)
+		if i < int(_ladder.rung):
+			c.draw_circle(p, 22, NAVY)
+			_star(c, p, 17, GOLD)
+		elif i == int(_ladder.rung):
+			var k := 0.5 + 0.5 * sin(_t * 5.0)
+			c.draw_circle(p, 23 + k * 3.0, Color.WHITE)
+			c.draw_circle(p, 17 + k * 2.0, CORAL)
+		else:
+			c.draw_circle(p, 18, NAVY)
+			c.draw_circle(p, 13, Color(0.75, 0.85, 1.0))
+	var line := "MATCH %d OF %d   NEXT: %s" % [int(_ladder.rung) + 1, n, String(_ladder.next).to_upper()]
+	_txt(c, Rect2(0, y + 30, v.x, 44), line, 30, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 8)
+	# stars earned so far, and cups (finished ladders), top left
+	var top := WebPlatform.top + 74.0
+	c.draw_circle(Vector2(62, top), 30, NAVY)
+	_star(c, Vector2(62, top), 22, GOLD)
+	_txt(c, Rect2(100, top - 26, 160, 52), str(int(_ladder.stars)), 46, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, 10)
+	if int(_ladder.laps) > 0:
+		_txt(c, Rect2(0, y + 68, v.x, 40), "CUPS WON: %d" % int(_ladder.laps), 26, GOLD, HORIZONTAL_ALIGNMENT_CENTER, 8)
+
+
+func _draw_move_icon(c: Control, mode: String, at: Vector2, col: Color) -> void:
+	match mode:
+		"auto":
+			c.draw_circle(at + Vector2(-26, 4), 28, col)
+			for k in 3:
+				c.draw_line(at + Vector2(-84, -14 + k * 18), at + Vector2(-62 - k % 2 * 8, -14 + k * 18), col, 6.0, true)
+			c.draw_colored_polygon(PackedVector2Array([
+				at + Vector2(14, -12), at + Vector2(14, 20), at + Vector2(36, 4)]), col)
+			c.draw_circle(at + Vector2(62, 4), 15, GOLD)
+			c.draw_arc(at + Vector2(62, 4), 15, 0, TAU, 24, NAVY, 3.0, true)
+		"tap":
+			c.draw_arc(at + Vector2(-8, -8), 50, 0, TAU, 40, col, 6.0, true)
+			c.draw_arc(at + Vector2(-8, -8), 30, 0, TAU, 32, col, 6.0, true)
+			c.draw_circle(at + Vector2(-8, -8), 13, CORAL)
+			c.draw_line(at + Vector2(6, 6), at + Vector2(44, 52), NAVY, 34.0, true)
+			c.draw_circle(at + Vector2(6, 6), 17, NAVY)
+			c.draw_line(at + Vector2(6, 6), at + Vector2(44, 52), Color.WHITE, 24.0, true)
+			c.draw_circle(at + Vector2(6, 6), 12, Color.WHITE)
+		"stick":
+			c.draw_arc(at, 54, 0, TAU, 40, col, 7.0, true)
+			c.draw_circle(at + Vector2(18, -16), 30, NAVY)
+			c.draw_circle(at + Vector2(18, -16), 25, GOLD)
+
+
+func _toggle(c: Control, rect: Rect2, text: String, on: bool, enabled := true) -> void:
+	var a := 1.0 if enabled else 0.35
+	if on:
+		_box(c, rect, Color(GOLD, a), 38, Color(1, 1, 1, a), 5)
+		_txt(c, rect, text, 34, Color(NAVY, a))
+	else:
+		_box(c, rect, Color(1, 1, 1, 0.14 * a), 38, Color(1, 1, 1, 0.5 * a), 4)
+		_txt(c, rect, text, 34, Color(1, 1, 1, a))
+
+
+func _draw_options(c: Control) -> void:
+	if not options_open:
+		return
+	var v := _size()
+	var r := _opt_layout()
+	var panel: Rect2 = r.panel
+	c.draw_rect(Rect2(Vector2.ZERO, v), Color(0.04, 0.07, 0.2, 0.62))
+	_box(c, panel, PANEL, 40, Color.WHITE, 6)
+	var left := panel.position.x + 30.0
+	_txt(c, Rect2(panel.position.x, panel.position.y + 34, panel.size.x, 70), "CONTROLS", 62, GOLD)
+	_txt(c, Rect2(panel.position.x, panel.position.y + 122, panel.size.x, 50), "How do you want to move?", 34)
+	for mode: String in Game.MOVE_MODES:
+		var card: Rect2 = r["move_" + mode]
+		var on := Game.move_mode == mode
+		_box(c, card, Color.WHITE if on else Color(1, 1, 1, 0.12), 30, GOLD if on else Color(1, 1, 1, 0.5), 9 if on else 4)
+		var col := NAVY if on else Color.WHITE
+		_draw_move_icon(c, mode, card.position + Vector2(card.size.x * 0.5, 96), col)
+		_txt(c, Rect2(card.position.x, card.end.y - 62, card.size.x, 50), MOVE_TEXT[mode][0], 38, col)
+	_txt(c, Rect2(panel.position.x, panel.position.y + 438, panel.size.x, 60), MOVE_TEXT[Game.move_mode][1], 28, GREEN)
+	var stick := Game.move_mode == "stick"
+	_txt(c, Rect2(left, (r.side_l as Rect2).position.y, 240, 76), "STICK SIDE", 32, Color(1, 1, 1, 1.0 if stick else 0.35), HORIZONTAL_ALIGNMENT_LEFT)
+	_toggle(c, r.side_l, "LEFT", Game.stick_left, stick)
+	_toggle(c, r.side_r, "RIGHT", not Game.stick_left, stick)
+	_txt(c, Rect2(left, (r.sound_on as Rect2).position.y, 240, 76), "SOUND", 32, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
+	_toggle(c, r.sound_on, "ON", Game.sound)
+	_toggle(c, r.sound_off, "OFF", not Game.sound)
+	if _opt_in_match:
+		_box(c, r.quit, Color(1, 1, 1, 0.14), 38, Color(1, 1, 1, 0.5), 4)
+		_txt(c, r.quit, "QUIT THIS MATCH", 32)
+	else:
+		var text := "START THE LADDER OVER"
+		if reset_armed:
+			text = "SURE? TAP AGAIN"
+		elif _opt_reset_done:
+			text = "BACK TO MATCH 1"
+		_box(c, r.reset, Color(CORAL, 0.85) if reset_armed else Color(1, 1, 1, 0.14), 38, Color(1, 1, 1, 0.5), 4)
+		_txt(c, r.reset, text, 32)
+	_box(c, r.done, CORAL, 48, Color.WHITE, 6)
+	_txt(c, r.done, "PLAY!" if _opt_first else "DONE", 50)

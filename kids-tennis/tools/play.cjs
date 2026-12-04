@@ -6,7 +6,8 @@ const fs = require('fs');
 
 (async () => {
 const out = process.argv[2] || '/tmp/tennis-shots';
-const query = process.argv[3] || 'debug=1&seed=7';
+// move=auto also skips the controls menu a first visit opens.
+const query = process.argv[3] || 'debug=1&seed=7&move=auto';
 const W = +(process.env.W || 390), H = +(process.env.H || 844);
 fs.mkdirSync(out, { recursive: true });
 
