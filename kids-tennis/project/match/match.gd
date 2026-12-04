@@ -25,7 +25,7 @@ const STICK_GRAB := 175.0
 ## JOG of her speed, so a really wide ball goes past; with one she sprints (DASH_SPEED).
 ## tests/balance.gd chose these (`quick` mode).
 const WIDE := 1.4
-const JOG := 0.5
+const JOG := 0.25
 const DASH_SPEED := 2.0
 
 var court: CourtSpec

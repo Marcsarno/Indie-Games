@@ -474,7 +474,30 @@ The plan is `docs/PHASE3.md`; the user said "go ahead, start building". Done so 
   chance. SUPER WINNER! makes the opponent spin dizzy; WHAT A SAVE! if it comes back.
   The finger tip "TAP SUPER!" shows for her first three supers.
 
-Balance after these (tests/balance.gd, 240 matches a cell, before swipe-to-run): the
+- **Swipe to run** (her idea, `docs/PHASE3.md` section 3): a swipe more than 60° from
+  straight up (and not pulled back down) is a run to that side
+  (`SwipeDetector.classify` sets `run`); swipes cannot start within 20 px of the side
+  edges, where Safari's back gesture is. A ball whose standing spot is more than 1.4 m to
+  her side (`Match.WIDE`) is wide: chevrons slide out beside her with SWIPE, and a finger
+  shows the swipe for her first three runs. In matches 1 and 2 and the practice she still
+  runs there by herself (the arrow teaches it); from match 3 (`_run_required`) she only
+  jogs towards it at a quarter of her speed (`JOG`) until she swipes, then sprints at
+  twice it (`DASH_SPEED`). A swipe the wrong way takes a step that way (she can swipe
+  back); a sideways swipe never pulls her off a ball she is already running to, and when
+  the ball is already hers to hit it is a hit to the outer lane, as before. The CPU's
+  friendly shots now use 30% of the court's width at level 0 up to 70% at level 2, so
+  there are wide balls to run for (about 6 a match at match 3, 10 at match 9).
+  Where the build differs from the plan: the plan had her only shuffle without the
+  swipe, so a missed swipe always lost the ball; the simulation showed that made match 3
+  a cliff (85% down to 68% for a typical child, match 9 at 5%) while the sprint speed
+  made no difference. The quarter-speed jog loses about 1 wide ball in 20 without the
+  swipe; at half speed the swipe made no difference at all. `LADDER_STEP` went to 0.22.
+  `tests/balance.gd -- quick [dash=] [spread=lo,hi] [wide=] [slow=]` is the quick sweep
+  used to choose these (typical child, odd rungs, 120 matches, a minute or two).
+  The test browser is too slow for a bot to swipe in time (one swipe takes about 900 ms
+  there), so the browser checks of the run use `?speed=0.4`.
+
+Balance after the super shot (tests/balance.gd, 240 matches a cell, before swipe-to-run): the
 child wins match 1 / 3 / 5 / 7 / 9 (levels 0, 0.5, 1.0, 1.5, 2.0):
 
 | child | 1 | 3 | 5 | 7 | 9 |

@@ -56,9 +56,10 @@ const REACH_CPU := 1.3
 ## Opponents in ladder order, gentlest first. The player's own character is left out,
 ## so a ladder is nine matches. Each one is LADDER_STEP of a difficulty row harder.
 const LADDER := ["penny", "kiki", "mina", "barnaby", "wobble", "pogo", "gus", "luna", "zip", "dash"]
-## 0.15 until phase 3, when the user felt no difference between matches; now the nine
-## matches run from Easy (0) to Hard (2.0). See the table in NOTES.md ("Third round").
-const LADDER_STEP := 0.25
+## 0.15 until phase 3, when the user felt no difference between matches; 0.25 with the
+## super shot, then 0.22 once wide balls needed a sideways swipe from match 3, so match 9
+## is level 1.76. See the table in NOTES.md ("Phase 3 build").
+const LADDER_STEP := 0.22
 ## Each lost match in a row makes the next try this much easier (at most three steps).
 const LOSS_EASE := 0.1
 ## A finished ladder starts again this much harder.

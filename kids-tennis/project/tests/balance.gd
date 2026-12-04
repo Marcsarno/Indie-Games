@@ -105,7 +105,7 @@ var spread_lo := 0.3
 var spread_hi := 0.7
 var quick := false
 ## Without the sideways swipe she jogs towards a wide ball at this share of her speed.
-var slow := 0.0
+var slow := 0.25
 
 const KIDS := [
 	{"name": "steady", "late": 0.04, "sd": 0.14, "run_p": 0.95, "run_t": 0.35},
