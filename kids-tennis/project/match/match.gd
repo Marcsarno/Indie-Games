@@ -140,7 +140,12 @@ func _ready() -> void:
 
 	cam = CameraRig.new()
 	add_child(cam)
+	cam.near_crop = Game.cam_crop
 	cam.setup(court, Game.cam_tilt_deg, Game.cam_fov)
+	view.fit_board(cam, cam.margin_top)
+	get_viewport().size_changed.connect(func() -> void:
+		if view != null:
+			view.fit_board(cam, cam.margin_top))
 	cam.make_current()
 
 	hud = Hud.new()
@@ -175,6 +180,7 @@ func _build_court() -> void:
 	view = CourtView.new()
 	add_child(view)
 	view.build(court, Game.court)
+	view.fit_board(cam, cam.margin_top)
 	_env.background_color = view.sky_color()
 	if scoring != null:
 		view.set_score(scoring.points)

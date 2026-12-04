@@ -25,7 +25,8 @@ the plan. Added: a richer Stadium and a second court (Beach); a practice rally a
 hints; stars unlock characters and the Beach; service boxes and faults; a walk-on intro,
 a win celebration and music; pass-and-play for two children on one phone; low and high
 swings, a racket-up idle, blinking, thicker limbs; a floating joystick; a balance
-simulation, which led to a gentler ladder. See "Second round" below. Before and after
+simulation, which led to a gentler ladder; then, at the user's next request, a lower
+camera (45 degrees instead of 60). See "Second round" below. Before and after
 pictures are in `docs/shots/`.
 
 What is playable now:
@@ -250,7 +251,7 @@ headless Chromium are software-rendered and mean nothing for the iPhone.
 
 URL parameters for tuning on the phone: `diff=0..2` (where the ladder starts, may be a
 fraction), `move=auto|tap|stick`, `rung=0..8` (ladder step), `fumble=1`, `assist=0..1`, `points=N`, `cam=<tilt>`,
-`fov=<deg>`, `cscale=<character size>`, `court=real` (real proportions at 70%), `seed=N`,
+`crop=<m>`, `fov=<deg>`, `cscale=<character size>`, `court=real` (real proportions at 70%), `seed=N`,
 `debug=1`, `p1=` and `p2=` (any id in `Game.CHARACTERS`), `speed=<time scale>`,
 `viewer=<ids>` with `clip=`, `t=`, `yaw=`, `pitch=`, `dist=`, `eyes=`; `unlock=1` (every character),
 `laps=N`, `fault=1` (serves fault), `practice=1` (play the practice rally), `music=0|1`,
@@ -322,7 +323,15 @@ Side 0 is the player at z > 0, hitting towards -z. Side 1 is the CPU. Y is up.
 - **Characters are drawn 1.7x life size** (`Game.char_scale`) and the ball is drawn at 0.2 m
   while it is simulated at 0.09 m. The concept art has the same oversized look, and at true
   size the players were about 50 px tall on a phone.
-- **Camera**: tilt 60 degrees as locked (the user confirmed it), field of view 48 instead of 40. That gives the far
+- **Camera**: tilt 45 degrees (`Game.cam_tilt_deg`), not the plan's 60: the user first kept
+  60, then asked for a lower camera the same day. At 45 the near character is seen from
+  behind and above instead of as the top of a head (`docs/shots/camera_before_after.png`).
+  A lower camera makes the court's near end wide, so the fit (`CameraRig._points`) lets the
+  screen cut 0.7 m into the run-off beside the near corners (`near_crop`, `?crop=`); 40
+  was tried and hides too much court behind the near player. The scoreboard's own score
+  is hidden whenever the HUD's score strip would cover part of it (`CourtView.fit_board`),
+  and the hint word moved up to 58% of the screen height (`Hud.HINT_Y`), above the player.
+  Field of view 48 instead of 40. That gives the far
   end the narrower look of the concept art while the court still fills the screen.
 - **Gravity 12**, not 9.8 (the plan suggested trying 12-14).
 - **Hit window** is per difficulty (`early`, `late`, `qscale` in the difficulty rows): on

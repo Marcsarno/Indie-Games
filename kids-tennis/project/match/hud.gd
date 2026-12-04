@@ -39,6 +39,8 @@ var _stars_t := 99.0
 var _stars_popped := 0
 ## Canvas point the "tapat" and "stick" hint fingers use (the standing ring).
 var hint_at := Vector2.ZERO
+## Height of the hint word ("TAP!"), as a share of the screen: above the near player.
+const HINT_Y := 0.58
 var charges := 0
 var stars := 0
 
@@ -162,7 +164,7 @@ func _layout() -> void:
 		_score[i].size = Vector2(120, 120)
 	_row(_msg, v.y * 0.36, 160)
 	_row(_flash, v.y * 0.62, 90)
-	_row(_hint, v.y * 0.74, 90)
+	_row(_hint, v.y * HINT_Y, 90)
 	_title.add_theme_font_size_override("font_size", 72 if _picker else 104)
 	_row(_title, v.y * (0.105 if _picker else 0.3), 260)
 	_row(_sub, v.y * (0.955 if _picker else 0.745), 120)
@@ -247,13 +249,13 @@ func _draw_hint_icon(c: Control) -> void:
 	match hint_icon:
 		"tap":
 			var press := clampf(1.0 - absf(cyc - 0.35) * 5.0, 0.0, 1.0)
-			var at := Vector2(v.x * 0.5, v.y * 0.74 + 120.0)
+			var at := Vector2(v.x * 0.5, v.y * HINT_Y + 120.0)
 			if press > 0.0:
 				c.draw_arc(at, 20.0 + 40.0 * press, 0, TAU, 32, Color(1, 1, 1, 0.8 * press), 6.0, true)
 			_finger(c, at + Vector2(0, 14.0 * press))
 		"swipe":
 			var k := smoothstep(0.1, 0.7, cyc)
-			var a := Vector2(v.x * 0.5, v.y * 0.74 + 230.0)
+			var a := Vector2(v.x * 0.5, v.y * HINT_Y + 230.0)
 			var b := a - Vector2(0, 190)
 			var at := a.lerp(b, k)
 			if k > 0.02 and cyc < 0.85:

@@ -128,6 +128,13 @@ func set_score(p: Array) -> void:
 		_board.text = "%d - %d" % [p[0], p[1]]
 
 
+## Shows the score on the scoreboard only when all of it is below the HUD's score strip
+## (`top`, a share of the screen height); half hidden, it looked like a second score.
+func fit_board(cam: CameraRig, top: float) -> void:
+	if _board != null:
+		_board.visible = cam.screen_y(_board.position + Vector3(0, 0.7, 0)) > top
+
+
 ## The crowd jumps for a moment.
 func cheer(amount := 1.0) -> void:
 	_cheer = maxf(_cheer, amount)

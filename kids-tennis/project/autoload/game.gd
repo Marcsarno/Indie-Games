@@ -86,8 +86,12 @@ var force_fault := 0
 var assist := 0.7
 var assist_auto := true
 var points_to_win := 3
-var cam_tilt_deg := 60.0
+## The camera's angle above the ground. The plan locked 60; the user asked for a lower
+## camera (Dec 4, 2026), which shows the near character's body instead of the top of a head.
+var cam_tilt_deg := 45.0
 var cam_fov := 48.0
+## Metres the screen may cut inside the near sidelines (CameraRig.near_crop).
+var cam_crop := 0.7
 ## Characters are drawn larger than life so small children can read them.
 var char_scale := 1.7
 var court_variant := "stylised"
@@ -166,6 +170,8 @@ func _ready() -> void:
 				points_to_win = clampi(int(kv[1]), 1, 9)
 			"cam":
 				cam_tilt_deg = clampf(float(kv[1]), 35.0, 89.0)
+			"crop":
+				cam_crop = float(kv[1])
 			"fov":
 				cam_fov = clampf(float(kv[1]), 20.0, 80.0)
 			"cscale":

@@ -9,6 +9,8 @@ var tilt_deg := 60.0
 var margin_top := 0.105
 var margin_bottom := 0.05
 var margin_side := 0.0
+## How far inside the near sidelines the screen edge may cut (see `_points`).
+var near_crop := 0.0
 var _base := Vector3.ZERO
 var _base_xf := Transform3D.IDENTITY
 var _shake := 0.0
@@ -68,12 +70,25 @@ func _process(dt: float) -> void:
 		position = _base
 
 
+## Where a point shows on screen in the settled view (not the intro), from 0 at the
+## top to 1 at the bottom.
+func screen_y(p: Vector3) -> float:
+	var q := _base_xf.affine_inverse() * p
+	if q.z > -0.1:
+		return -1.0
+	return 0.5 - 0.5 * (q.y / -q.z) / tan(deg_to_rad(fov) * 0.5)
+
+
 func _points() -> Array[Vector3]:
 	var w := court.half_w
 	var l := court.half_len
 	var head := 1.75 * Game.char_scale
+	# Near end: the court's own corners (a lower camera may crop the run-off beside them,
+	# `near_crop` metres in from each sideline) and the spot behind the baseline where
+	# the player stands.
+	var nx := w + 0.35 - near_crop
 	return [
-		Vector3(-w - 0.35, 0, l + 1.7), Vector3(w + 0.35, 0, l + 1.7),
+		Vector3(-nx, 0, l), Vector3(nx, 0, l), Vector3(0, 0, l + 1.7),
 		Vector3(-w - 0.7, 0, -l - 0.4), Vector3(w + 0.7, 0, -l - 0.4),
 		Vector3(-w, head, -l - 0.8), Vector3(w, head, -l - 0.8),
 	]
