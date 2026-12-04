@@ -99,10 +99,10 @@ func _faults(c: CourtSpec, rng: RandomNumberGenerator, stats: Dictionary, side: 
 
 ## Copied from match.gd (a -s script cannot load it); `quick` can override them.
 var wide := 1.4
-var dash := 1.6
+var dash := 2.0
 ## match.gd `_spread` in AUTO: the share of the court's width friendly shots use.
-var spread_lo := 0.45
-var spread_hi := 0.85
+var spread_lo := 0.3
+var spread_hi := 0.7
 var quick := false
 ## Without the sideways swipe she jogs towards a wide ball at this share of her speed.
 var slow := 0.0

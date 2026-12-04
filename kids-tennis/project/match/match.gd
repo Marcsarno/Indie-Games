@@ -289,7 +289,7 @@ func _spread() -> float:
 	# Swiping to run: some wide balls from the first match (she runs by herself there,
 	# with the arrow), more of them the further up the ladder.
 	if not two_p and not practice:
-		return lerpf(0.45, 0.85, clampf(Game.level * 0.5, 0.0, 1.0))
+		return lerpf(0.3, 0.7, clampf(Game.level * 0.5, 0.0, 1.0))
 	return 0.0
 
 
