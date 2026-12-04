@@ -15,6 +15,7 @@ func _init() -> void:
 	_test_swipes()
 	_test_quality()
 	_test_ladder()
+	_test_serve()
 	print("%d checks, %d failed" % [_count, _fail])
 	quit(1 if _fail > 0 else 0)
 
@@ -179,3 +180,35 @@ func _test_quality() -> void:
 	ok(HitResolver.quality_for(0.16) == HitResolver.Q_GOOD, "0.16 s is still good")
 	ok(HitResolver.quality_for(0.161) == HitResolver.Q_OK, "just past the good window is ok")
 	ok(HitResolver.quality_for(0.1, 1.6) == HitResolver.Q_PERFECT, "a widened window is more forgiving")
+
+
+func _test_serve() -> void:
+	var c := CourtSpec.stylised()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var stats := {"power": 3, "control": 3, "spin": 3}
+	var bad := 0
+	var diag := true
+	for server in 2:
+		for right in [true, false]:
+			var box := c.serve_box(server, right)
+			var sx := c.serve_x(server, right)
+			# Diagonal: the box is on the other side of the centre line from the server.
+			diag = diag and signf((box.x + box.z) * 0.5) == -signf(sx)
+			for aim in [-1.0, 0.0, 1.0]:
+				for q in 3:
+					var spec := HitResolver.resolve_serve({"aim": aim}, q, stats, box, server, rng, 0.0, 0.0, false)
+					var from := Vector3(sx, 2.3, CourtSpec.side_sign(server) * (c.half_len + 0.35))
+					var sol := ShotSolver.solve(c, from, spec.target, spec.flight, spec.spin)
+					if sol.net or not CourtSpec.in_box(sol.land, box):
+						bad += 1
+	ok(diag, "every service box is diagonally across from the server")
+	ok(bad == 0, "serves with no scatter clear the net and land in the box (%d did not)" % bad)
+	# With help on, a wild second serve is still pulled into the box.
+	var box2 := c.serve_box(0, true)
+	var in_all := true
+	for i in 50:
+		var spec := HitResolver.resolve_serve({"aim": 1.0}, HitResolver.Q_OK, stats, box2, 0, rng, 0.7, 2.5, true)
+		in_all = in_all and CourtSpec.in_box(spec.target, box2)
+	ok(in_all, "a helped second serve always aims inside the box")
+	ok(not CourtSpec.in_box(Vector3(0.5, 0, -4.2), box2), "past the service line is out of the box")

@@ -73,3 +73,30 @@ static func resolve(intent: Dictionary, quality: int, stats: Dictionary, court: 
 		target.x = clampf(target.x, -(court.half_w - 0.25), court.half_w - 0.25)
 		target.z = -sgn * clampf(absf(target.z), 1.0, court.half_len - 0.25)
 	return {"target": target, "flight": flight, "spin": spin, "type": type, "charged": charged}
+
+
+## A serve aimed into `box` (x0, z0, x1, z1): the finger's aim moves it across the box,
+## the quality and Control set the scatter. A second serve is safer.
+static func resolve_serve(intent: Dictionary, quality: int, stats: Dictionary, box: Vector4,
+		side: int, rng: RandomNumberGenerator, assist: float, err_radius: float, second: bool) -> Dictionary:
+	var sgn := CourtSpec.side_sign(side)
+	var aim: float = clampf(intent.get("aim", 0.0), -1.0, 1.0)
+	var cx := (box.x + box.z) * 0.5
+	var hx := (box.z - box.x) * 0.5
+	var target := Vector3(cx + aim * sgn * hx * 0.8, 0.0, (box.y + box.w) * 0.5 - sgn * 0.7)
+	var c_stat: float = stats.get("control", 3)
+	var r: float = err_radius * lerpf(1.6, 0.5, (c_stat - 1.0) / 4.0) * [1.6, 1.0, 0.35][quality]
+	if second:
+		r *= 0.5
+	var a := rng.randf() * TAU
+	var m := sqrt(rng.randf()) * r
+	target += Vector3(cos(a) * m, 0.0, sin(a) * m)
+	# Lots of help: every serve lands in. Some help: the second serve always lands in.
+	if assist >= 0.85 or (second and assist >= 0.4):
+		target.x = clampf(target.x, box.x + 0.25, box.z - 0.25)
+		target.z = clampf(target.z, box.y + 0.3, box.w - 0.3)
+	var p_stat: float = stats.get("power", 3)
+	var flight: float = [0.95, 0.85, 0.72][quality] / lerpf(0.9, 1.1, (p_stat - 1.0) / 4.0)
+	if second:
+		flight *= 1.1
+	return {"target": target, "flight": flight, "spin": 15.0, "type": FLAT, "charged": false}

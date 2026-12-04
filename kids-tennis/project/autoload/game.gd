@@ -63,6 +63,8 @@ var seen_options := false
 var _can_save := true
 ## Debug: the CPU misses every ball it reaches (`?fumble=1`), to look at the miss.
 var force_fumble := false
+## Test only (`?fault=1`): every first serve goes long; 2: every serve does.
+var force_fault := 0
 var assist := 0.7
 var points_to_win := 3
 var cam_tilt_deg := 60.0
@@ -119,6 +121,8 @@ func _ready() -> void:
 				_can_save = false
 			"fumble":
 				force_fumble = kv[1] == "1"
+			"fault":
+				force_fault = int(kv[1])
 			"assist":
 				assist = clampf(float(kv[1]), 0.0, 1.0)
 			"points":

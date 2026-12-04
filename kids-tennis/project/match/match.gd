@@ -37,6 +37,9 @@ var last_hitter := -1
 var pred := {}
 var rally := 0
 var serving := false
+## The first serve of this point was a fault; this is the second.
+var second_serve := false
+var serve_box := Vector4.ZERO
 var gauge := 0.0
 var charges := 0
 var pending := {}
@@ -334,6 +337,11 @@ func _apply_move_mode() -> void:
 		players[HUMAN].target = stand[HUMAN]
 
 
+## Serves start from the server's right on even point totals, as in real tennis.
+func _from_right() -> bool:
+	return (scoring.points[0] + scoring.points[1]) % 2 == 0
+
+
 func _home(side: int) -> Vector3:
 	return Vector3(0, 0, CourtSpec.side_sign(side) * (court.half_len - 0.3))
 
@@ -380,6 +388,7 @@ func _start_match() -> void:
 		players[i].position = _home(i)
 		players[i].target = players[i].position
 	ball.visible = true
+	second_serve = false
 	scoring = Scoring.new(Game.points_to_win, HUMAN)
 	ai = AIController.new(Game.diff(), rng)
 	players[CPU].speed_scale = Game.diff().speed
@@ -407,17 +416,22 @@ func _enter_serve(reposition: bool) -> void:
 	rally = 0
 	land_ring.visible = false
 	var sv := scoring.server
+	serve_box = court.serve_box(sv, _from_right())
+	view.set_serve_box(serve_box, 1.0)
 	if reposition:
 		for i in 2:
 			players[i].set_mood(0)
 		var s := CourtSpec.side_sign(sv)
-		players[sv].target = Vector3(0.9 * s, 0, s * (court.half_len + 0.35))
-		players[1 - sv].target = _home(1 - sv)
+		players[sv].target = Vector3(court.serve_x(sv, _from_right()), 0, s * (court.half_len + 0.35))
+		# The receiver waits a little towards the box the serve must land in.
+		players[1 - sv].target = _home(1 - sv) + Vector3((serve_box.x + serve_box.z) * 0.3, 0, 0)
 	players[sv].set_stance("idle")
 	players[1 - sv].set_stance("ready")
 	cpu_timer = 1.2 if reposition else 0.5
 	serve_ready_t = 0.35 if reposition else 0.0
 	hud.set_hint("TAP!" if sv == HUMAN else "")
+	if second_serve:
+		hud.flash("2ND SERVE", Hud.GOLD, 1.0)
 
 
 func _on_touched(pos: Vector2, index: int) -> void:
@@ -508,10 +522,13 @@ func _serve_hit(side: int, intent: Dictionary, q: int) -> void:
 	it.type = HitResolver.FLAT
 	it.power = 0.25
 	it.charged = false
-	var err: float = 0.9 * (1.0 - Game.assist) if side == HUMAN else float(Game.diff().aim_err) * 0.5
-	var spec := HitResolver.resolve(it, q, players[side].stats, court, side, rng,
-		Game.assist if side == HUMAN else 0.0, err, Game.diff().pace)
-	spec.flight = [0.95, 0.85, 0.72][q] * float(Game.diff().pace)
+	# tests/balance.gd measures the fault rates these give.
+	var err: float = 1.1 * (1.0 - Game.assist) if side == HUMAN else float(Game.diff().aim_err) * 0.8
+	var spec := HitResolver.resolve_serve(it, q, players[side].stats, serve_box, side, rng,
+		Game.assist if side == HUMAN else 0.0, err, second_serve)
+	spec.flight *= float(Game.diff().pace)
+	if Game.force_fault == 2 or (Game.force_fault == 1 and not second_serve):
+		spec.target.z = -CourtSpec.side_sign(side) * (court.half_len * 0.5 + 0.8)
 	_launch(side, spec, q, true)
 	serving = true
 	hud.set_hint("")
@@ -641,9 +658,11 @@ func _end_point(winner: int, text: String) -> void:
 	last_point = "%s to %d, last hitter %d, bounces %d, rally %d, ball %s, cpu %s" % [
 		text if text != "" else "second bounce", winner, last_hitter, ball.sim.bounces, rally, ball.sim.pos, cpu_note]
 	cpu_note = ""
+	view.set_serve_box(serve_box, 0.0)
 	if winner < 0:
-		hud.message("LET")
+		hud.message(text if text != "" else "LET", Hud.GOLD if text == "FAULT" else Color.WHITE)
 		return
+	second_serve = false
 	players[winner].set_mood(1)
 	players[1 - winner].set_mood(2)
 	if winner == HUMAN:
@@ -660,15 +679,33 @@ func _end_point(winner: int, text: String) -> void:
 				widen = minf(1.6, widen + 0.3)
 
 
+## A serve into the net or outside the box: a second serve, or after two a point lost.
+func _fault() -> void:
+	if second_serve:
+		_end_point(1 - scoring.server, "DOUBLE FAULT")
+	else:
+		second_serve = true
+		_end_point(-1, "FAULT")
+
+
 func _on_ball_event(ev: int) -> void:
 	if ev == BallSim.EV_NET:
 		Sfx.play("net")
-		_end_point(-1 if serving else 1 - last_hitter, "NET")
+		if serving:
+			_fault()
+		else:
+			_end_point(1 - last_hitter, "NET")
 	elif ev == BallSim.EV_BOUNCE:
 		Sfx.play("bounce")
 		if ball.sim.bounces == 1:
 			land_ring.visible = false
-			if not court.is_in(ball.sim.pos, 1 - last_hitter):
+			if serving:
+				serving = false
+				view.set_serve_box(serve_box, 0.0)
+				if not CourtSpec.in_box(ball.sim.pos, serve_box):
+					Sfx.play("out")
+					_fault()
+			elif not court.is_in(ball.sim.pos, 1 - last_hitter):
 				Sfx.play("out")
 				_end_point(1 - last_hitter, "OUT")
 		elif ball.sim.bounces == 2:
@@ -677,6 +714,8 @@ func _on_ball_event(ev: int) -> void:
 
 func _physics_process(dt: float) -> void:
 	state_t += dt
+	if state == St.SERVE or state == St.TOSS or (state == St.RALLY and serving):
+		view.set_serve_box(serve_box, (1.0 if second_serve else 0.7) + 0.25 * sin(state_t * 6.0))
 	match state:
 		St.SERVE:
 			ball.place(_hand(scoring.server))
