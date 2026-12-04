@@ -447,6 +447,12 @@ moves with the near player, and none of them chase the ball.
 
 ## Next steps
 
+**Phase 3 is planned in `docs/PHASE3.md`** (Dec 4, 2026, after the user's playtest: too
+easy, no rallies, no felt difference between matches). Its order of work replaces the list
+below where they overlap: Arianna, 5-point matches, a real difficulty curve, swipe
+sideways to run, a signature move per opponent, shrinking tips, cups and a ladder path,
+and no settings ("just for my daughter").
+
 1. Get the iPhone numbers from the user and tune hit windows, pace and camera from them.
    The download now carries ten characters with thirteen clips each and two courts.
 2. Watch a real child play: whether the practice rally and the finger hints are enough,
