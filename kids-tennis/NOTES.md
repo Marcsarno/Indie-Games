@@ -10,13 +10,18 @@ Play link: see "Deploy" below.
 ## Where it stands (Dec 4, 2026)
 
 Done: M0 (pipeline), M1 (feel spike), a basic match loop from M3, and most of M2: the
-user's three character models (Mina, Barnaby Bear, Penny Puffin) are rigged, animated and
-in the game. See "Characters" below.
-Not started: menus, character select, pass-and-play, tutorial, music, the second court.
+full roster of ten is rigged, animated and in the game. Three are the user's own models
+(Mina, Barnaby Bear, Penny Puffin); seven were modelled here from the user's concept
+turnarounds (Zip the Hare, Captain Pogo, Luna Lynx, Gus Gator, Kiki Koala, Professor
+Wobble, Dash Dingo). The title screen has a character picker. See "Characters" below.
+Not started: menus beyond the picker, pass-and-play, tutorial, music, the second court.
 
 What is playable now:
 
-- Tap to Play screen, then a match to 3 points against the CPU on the Stadium court.
+- Title screen with the character picker: the chosen character stands in front of the
+  court with its name and four stats, the arrows either side step through all ten, a tap
+  anywhere else starts. Then a match to 3 points against the CPU on the Stadium court.
+  After a match a tap goes back to the picker.
 - Serve: tap to toss, swipe (or tap) to hit. A missed toss is caught and retried, no fault.
 - Rally: the character auto-runs to the ball. Swipe to hit. The ring under the player turns
   green while a swipe will connect. A white ring shows where each ball will land.
@@ -26,7 +31,9 @@ What is playable now:
 - Special gauge (bottom centre) fills on good and perfect hits and stores two charges.
 - CPU on Easy, Medium or Hard. It uses the same resolver and solver as the player.
 - Points count 1, 2, 3. The server switches every point. A loss still earns stars.
-- Mina (near) plays Penny Puffin (far). `?p1=barnaby&p2=mina` picks other characters.
+- The opponent is drawn at random for every match (never the player's own character) and
+  named at the start ("VS LUNA"). `?p1=gus&p2=kiki` sets the starting pick and fixes the
+  opponent. The stats shown are the plan's first drafts; only Speed changes play so far.
   Each has nine clips: idle, ready, run, forehand, backhand, serve toss, serve hit, win, lose.
   The swing starts before the ball arrives so the racket meets it, and the player picks
   forehand or backhand from the side the ball is on.
@@ -46,8 +53,36 @@ The user supplied the models on Dec 4, 2026 (`blender/sources/`: GLBs, their own
 scripts and reference renders) and set them as the quality floor: the game may not look
 worse than those renders. They arrive static: separate named parts, no rig, no animation.
 
-`blender/build_all.py` turns each one into a game character. Nothing is modelled by hand,
-so a new character is a new `blender/chars/<id>.json` and one command:
+On the same day the user sent seven concept turnarounds ("more character ideas"; kept in
+`blender/sources/concepts/`). `blender/make_models.py` models those seven in code and
+writes them in the same form as the supplied ones: `blender/sources/generated/<id>.glb`
+(static, named parts, racket under its own grip pivot) plus the matching
+`blender/chars/<id>.json`. From there they take the same road as the user's three.
+
+```bash
+blender42 -b --disable-autoexec --python blender/make_models.py -- --shots /tmp/turn
+```
+
+- The body is one shared build with a `stocky` setting: 0 is Mina's measurements, 1 is
+  Barnaby's (read from the user's own build script), and stockier characters stand lower
+  the same way Barnaby does. Limbs and sneakers are thicker than Mina's because the
+  concepts are chunkier.
+- Each character adds its own head function (`head_gus`, `head_luna`, ...) and options:
+  T-shirt or tank top, collar, sneakers or bare paws, shorts stripe, wristband.
+- `lib/model.py` has the shapes: `ball` (ellipsoid, can be squared off or given bumps, e.g.
+  the gator's eye ridges), `loft`, `limb`, `tube` (tails, moustache, smiles), `blade`
+  (ears), `shell` (a pad of clay lying on the head: hair, the cap), `ring`, `weld` (the
+  user's remesh-and-smooth join for arm+hand, leg+paw, jersey+sleeves), and `Surf`, which
+  finds the head's surface so eyes, brows and smiles sit on it instead of being placed by
+  hand.
+- `--shots` renders front, three-quarter and back pictures in the same studio as the
+  user's renders, to hold next to the concept sheet.
+- To add a character: add a head function and a `ROSTER` entry there, a row in
+  `Game.CHARACTERS`, and copy a `.glb.import` file (delete its `uid` line).
+
+`blender/build_all.py` turns each source model into a game character. Nothing is modelled
+by hand, so a character from a supplied model is a new `blender/chars/<id>.json` and one
+command:
 
 ```bash
 bash ../gobble-kitchen/scripts/setup-blender.sh     # headless Blender 4.2 as `blender42`
@@ -63,10 +98,11 @@ blender42 -b --disable-autoexec --python blender/build_all.py -- --only mina \
 - `lib/character.py`: skin weights by rule, extra edge rings at the knees, baked soft
   shading (ambient occlusion by ray casts, kept apart per body part so it stays true when
   limbs move), everything joined into one mesh with one material. Triangle counts are kept
-  (Mina 10.7k, Barnaby 10.1k, Penny 4.0k); nothing is decimated.
+  (Mina 10.7k, Barnaby 10.1k, Penny 4.0k; the generated seven are 10.6k to 11.6k, limit
+  12k); nothing is decimated.
 - `lib/clips.py`: the nine clips, written once as pose tables in the character's own terms
   (which way each arm segment points, where the feet stand, how far the hips drop) and
-  solved per character, legs by two-bone IK. The same table works on all three bodies.
+  solved per character, legs by two-bone IK. The same table works on all ten bodies.
 - Output: `project/art/chars/<id>.glb` (mesh, skeleton, clips) and `clip_table.gd`, which
   tells the game each clip's length and where and when a swing meets the ball.
 
@@ -111,7 +147,7 @@ headless Chromium are software-rendered and mean nothing for the iPhone.
 
 URL parameters for tuning on the phone: `diff=0|1|2`, `assist=0..1`, `points=N`, `cam=<tilt>`,
 `fov=<deg>`, `cscale=<character size>`, `court=real` (real proportions at 70%), `seed=N`,
-`debug=1`, `p1=` and `p2=` (`mina`, `barnaby`, `penny`), `speed=<time scale>`,
+`debug=1`, `p1=` and `p2=` (any id in `Game.CHARACTERS`), `speed=<time scale>`,
 `viewer=<ids>` with `clip=`, `t=`, `yaw=`, `pitch=`, `dist=`. Example: `?diff=1&cam=55&fov=50`.
 
 ## Deploy
@@ -139,7 +175,8 @@ Vercel connector. The Actions flow is still possible later if a `VERCEL_TOKEN` i
   `scoring.gd`.
 - `match/match.gd` builds the scene and runs the state machine
   Boot -> Serve -> Toss -> Rally -> PointEnd -> MatchEnd. `swipe_detector.gd` (touches ->
-  intent; `classify` is static and tested), `ai_controller.gd`, `player.gd` (rigged
+  intent; `classify` is static and tested; `touched` carries the touch position, which
+  the picker arrows need), `ai_controller.gd`, `player.gd` (rigged
   model, clips, auto-run), `spring_bones.gd`, `viewer.gd`, `ball.gd`, `camera_rig.gd` (fits the court to any
   portrait size), `court_view.gd` (Stadium court), `hud.gd`, `look.gd` (shared materials).
 - `autoload/game.gd` holds every tuning table: difficulty rows, character stats, hit
@@ -198,11 +235,16 @@ Side 0 is the player at z > 0, hitting towards -z. Side 1 is the CPU. Y is up.
 ## Next steps
 
 1. Get the iPhone numbers from the user and tune hit windows, pace and camera from them.
-   Two skinned 10k-triangle characters are new since the last numbers.
+   Two skinned 10k-triangle characters are new since the last numbers, and the download
+   now carries ten of them (the whole `.pck` is 2.1 MB; the 38 MB engine file is unchanged).
 2. Camera: at the planned 60 degree tilt the near player is mostly the top of a head. 52
    shows the new models much better (`?cam=52`). Waiting for the user to choose.
 3. Characters: faces do not change yet (no blink, no mouth shapes); swing height does not
-   follow the ball's height; the fourth character and character stats screen are open.
+   follow the ball's height. The generated seven keep the rest pose of the user's models
+   (arms down), not the raised racket of the concept sheets. Power, Control and Spin are
+   shown in the picker but only Speed is wired into play. The names are the plan's and
+   still need the trademark check the plan asks for.
 4. Headless CPU-versus-CPU balance simulation (needs the match rules moved out of
    `match.gd` into a node-free class).
-5. Menus, character select, results with saved stars, pass-and-play, tutorial.
+5. Menus, results with saved stars, pass-and-play, tutorial. The picker is on the title
+   screen; unlocking characters with stars is not built.

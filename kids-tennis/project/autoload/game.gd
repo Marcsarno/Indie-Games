@@ -10,10 +10,18 @@ const DIFFICULTY := [
 		"early": 0.35, "late": 0.18, "qscale": 1.0},
 ]
 
+## In picker order. Four stats from 1 to 5, twelve points each (docs/PHASE1.md).
 const CHARACTERS := {
-	"mina": {"name": "Mina", "speed": 3, "power": 2, "control": 4, "spin": 3},
-	"penny": {"name": "Penny Puffin", "speed": 3, "power": 3, "control": 3, "spin": 3},
-	"barnaby": {"name": "Barnaby Bear", "speed": 2, "power": 4, "control": 3, "spin": 2},
+	"mina": {"name": "Mina", "short": "Mina", "speed": 3, "power": 2, "control": 4, "spin": 3},
+	"penny": {"name": "Penny Puffin", "short": "Penny", "speed": 3, "power": 3, "control": 3, "spin": 3},
+	"barnaby": {"name": "Barnaby Bear", "short": "Barnaby", "speed": 2, "power": 4, "control": 3, "spin": 2},
+	"zip": {"name": "Zip the Hare", "short": "Zip", "speed": 5, "power": 2, "control": 3, "spin": 2},
+	"pogo": {"name": "Captain Pogo", "short": "Pogo", "speed": 3, "power": 3, "control": 4, "spin": 2},
+	"luna": {"name": "Luna Lynx", "short": "Luna", "speed": 4, "power": 2, "control": 2, "spin": 4},
+	"gus": {"name": "Gus Gator", "short": "Gus", "speed": 2, "power": 5, "control": 3, "spin": 2},
+	"kiki": {"name": "Kiki Koala", "short": "Kiki", "speed": 2, "power": 2, "control": 5, "spin": 3},
+	"wobble": {"name": "Professor Wobble", "short": "Wobble", "speed": 2, "power": 3, "control": 3, "spin": 4},
+	"dash": {"name": "Dash Dingo", "short": "Dash", "speed": 5, "power": 3, "control": 2, "spin": 2},
 }
 
 ## A swipe counts from `early` seconds before the ideal moment to `late` seconds after
@@ -38,6 +46,8 @@ var build_stamp := "dev"
 ## Who plays: the near player and the far (CPU) player.
 var p1 := "mina"
 var p2 := "penny"
+## False: a new opponent is drawn for every match. True when the page address names one.
+var p2_fixed := false
 ## Character viewer (see match/viewer.gd): ids to show, clip, time in the clip, camera.
 var viewer := ""
 var view_clip := "idle"
@@ -88,6 +98,7 @@ func _ready() -> void:
 			"p2":
 				if CHARACTERS.has(kv[1]):
 					p2 = kv[1]
+					p2_fixed = true
 			"viewer":
 				viewer = kv[1]
 			"clip":

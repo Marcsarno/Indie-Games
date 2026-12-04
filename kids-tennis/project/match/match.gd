@@ -53,6 +53,7 @@ var last_point := ""
 var cpu_note := ""
 var _low_t := 0.0
 var _run_t := 0.0
+var showcase: TennisPlayer
 
 
 func _ready() -> void:
@@ -65,14 +66,8 @@ func _ready() -> void:
 	add_child(view)
 	view.build(court)
 
-	var looks := [Game.p1, Game.p2]
-	for i in 2:
-		var p := TennisPlayer.new()
-		add_child(p)
-		p.setup(i, looks[i], Game.CHARACTERS[looks[i]])
-		p.position = _home(i)
-		p.target = p.position
-		players.append(p)
+	_make_player(0, Game.p1)
+	_make_player(1, Game.p2)
 
 	ball = Ball.new()
 	add_child(ball)
@@ -95,7 +90,45 @@ func _ready() -> void:
 	swipe.touched.connect(_on_touched)
 
 	hud.set_score([0, 0])
-	hud.show_overlay("KIDS\nTENNIS", "TAP TO PLAY", "No sound? Check the silent switch.", 0)
+	_show_picker()
+
+
+func _make_player(side: int, look: String) -> void:
+	var p := TennisPlayer.new()
+	add_child(p)
+	p.setup(side, look, Game.CHARACTERS[look])
+	p.position = _home(side)
+	p.target = p.position
+	if players.size() > side:
+		players[side].queue_free()
+		players[side] = p
+	else:
+		players.append(p)
+
+
+## Title screen: the chosen character stands in front of the camera, arrows change it.
+func _show_picker() -> void:
+	state = St.BOOT
+	state_t = 0.0
+	for p in players:
+		p.visible = false
+	ball.visible = false
+	land_ring.visible = false
+	_set_showcase(Game.p1)
+
+
+func _set_showcase(look: String) -> void:
+	if showcase != null:
+		showcase.queue_free()
+	var dist := 8.0
+	var view_h := 2.0 * dist * tan(deg_to_rad(cam.fov) * 0.5)
+	var s := 0.33 * view_h / 1.8
+	showcase = TennisPlayer.new()
+	cam.add_child(showcase)
+	showcase.setup(1, look, {}, s, false)
+	showcase.position = Vector3(0, 0.04 * view_h - 0.9 * s, -dist)
+	showcase.rotation.y = -0.3
+	hud.show_picker(Game.CHARACTERS[look])
 
 
 func _home(side: int) -> Vector3:
@@ -128,6 +161,20 @@ func _plan_receive(side: int, hit: Vector3) -> Vector3:
 
 
 func _start_match() -> void:
+	if showcase != null:
+		showcase.queue_free()
+		showcase = null
+	if not Game.p2_fixed:
+		var others := Game.CHARACTERS.keys().filter(func(k: String) -> bool: return k != Game.p1)
+		Game.p2 = others[rng.randi() % others.size()]
+	var looks := [Game.p1, Game.p2]
+	for i in 2:
+		if players[i].look != looks[i]:
+			_make_player(i, looks[i])
+		players[i].visible = true
+		players[i].position = _home(i)
+		players[i].target = players[i].position
+	ball.visible = true
 	scoring = Scoring.new(Game.points_to_win, HUMAN)
 	ai = AIController.new(Game.diff(), rng)
 	players[CPU].speed_scale = Game.diff().speed
@@ -138,6 +185,7 @@ func _start_match() -> void:
 	hud.hide_overlay()
 	hud.set_score(scoring.points)
 	hud.set_gauge(gauge, charges)
+	hud.flash("VS " + String(Game.CHARACTERS[Game.p2].short).to_upper(), Hud.GOLD, 1.4)
 	_enter_serve(true)
 
 
@@ -163,13 +211,20 @@ func _enter_serve(reposition: bool) -> void:
 	hud.set_hint("TAP!" if sv == HUMAN else "")
 
 
-func _on_touched() -> void:
+func _on_touched(pos: Vector2) -> void:
 	if state == St.BOOT:
-		Sfx.play("start")
-		_start_match()
+		var step := hud.picker_hit(pos)
+		if step != 0:
+			var ids := Game.CHARACTERS.keys()
+			Game.p1 = ids[posmod(ids.find(Game.p1) + step, ids.size())]
+			Sfx.play("bounce")
+			_set_showcase(Game.p1)
+		else:
+			Sfx.play("start")
+			_start_match()
 	elif state == St.MATCH_END and state_t > 1.2:
-		Sfx.play("start")
-		_start_match()
+		Sfx.play("bounce")
+		_show_picker()
 
 
 func _on_intent(d: Dictionary) -> void:
@@ -504,6 +559,6 @@ func _process(dt: float) -> void:
 			"points": scoring.points if scoring != null else [0, 0],
 			"server": scoring.server if scoring != null else 0, "rally": rally,
 			"toss_t": toss_t, "last_point": last_point, "pending": not pending.is_empty(), "swipe_id": swipe._id, "state_t": state_t, "charges": charges, "widen": widen,
-			"scale": get_viewport().scaling_3d_scale,
+			"scale": get_viewport().scaling_3d_scale, "p1": Game.p1, "p2": Game.p2,
 		}
 		JavaScriptBridge.eval("window.TENNIS=" + JSON.stringify(info), true)

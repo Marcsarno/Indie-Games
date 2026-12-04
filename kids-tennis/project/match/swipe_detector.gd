@@ -4,7 +4,7 @@ extends Node
 ## touch inside its zone counts, so a stray palm does nothing.
 
 signal intent(d: Dictionary)
-signal touched
+signal touched(pos: Vector2)
 
 const MIN_SWIPE := 40.0
 const HOLD_T := 0.4
@@ -39,7 +39,7 @@ func _input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
 		var t := e as InputEventScreenTouch
 		if t.pressed:
-			touched.emit()
+			touched.emit(t.position)
 			var v := _view()
 			var y := t.position.y
 			if _id == -1 and y >= v.y * zone_top and y <= v.y * zone_bottom \

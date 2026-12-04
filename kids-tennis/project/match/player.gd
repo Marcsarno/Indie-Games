@@ -9,6 +9,8 @@ const MODEL_SCALE := 0.95
 const BLEND := 0.12
 ## Ground speed that matches the run clip at normal playback, per unit of model scale.
 const RUN_STRIDE := 1.7
+## Long ears swing more: stiffness, damping, limit in degrees.
+const EAR_SPRING := {"zip": [120.0, 6.0, 26.0], "luna": [200.0, 8.0, 18.0], "dash": [200.0, 8.0, 18.0]}
 
 static var _shader: Shader
 
@@ -38,14 +40,17 @@ var _yaw := 0.0
 var _flash := 0.0
 
 
-func setup(p_side: int, p_look: String, p_stats: Dictionary) -> void:
+## `p_scale` 0 means the normal on-court size. `on_court` false leaves out the ground
+## shadow and the ring (the title screen shows a character on its own).
+func setup(p_side: int, p_look: String, p_stats: Dictionary, p_scale := 0.0, on_court := true) -> void:
 	side = p_side
 	look = p_look
 	stats = p_stats
 	info = ClipTable.DATA[look]
 	run_speed = Game.run_speed(stats)
-	model_scale = Game.char_scale * MODEL_SCALE
-	Look.blob(self, 0.33 * model_scale)
+	model_scale = p_scale if p_scale > 0.0 else Game.char_scale * MODEL_SCALE
+	if on_court:
+		Look.blob(self, 0.33 * model_scale)
 	_pivot = Node3D.new()
 	_pivot.scale = Vector3.ONE * model_scale
 	add_child(_pivot)
@@ -69,12 +74,13 @@ func setup(p_side: int, p_look: String, p_stats: Dictionary) -> void:
 	_skel.add_child(springs)
 	springs.add("hair", Vector3(0.1, -0.85, -0.5), 90.0, 5.0, 55.0)
 	springs.add("tail", Vector3(0, -0.2, -1.0), 140.0, 7.0, 30.0)
-	springs.add("ear.L", Vector3(0.3, 1.0, 0), 260.0, 9.0, 14.0)
-	springs.add("ear.R", Vector3(-0.3, 1.0, 0), 260.0, 9.0, 14.0)
+	var ear: Array = EAR_SPRING.get(look, [260.0, 9.0, 14.0])
+	springs.add("ear.L", Vector3(0.3, 1.0, 0), ear[0], ear[1], ear[2])
+	springs.add("ear.R", Vector3(-0.3, 1.0, 0), ear[0], ear[1], ear[2])
 	_anim.animation_finished.connect(_on_clip_done)
 	_anim.play("idle")
 	_face(0.0)
-	if side == 0:
+	if side == 0 and on_court:
 		_ring_mat = StandardMaterial3D.new()
 		_ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

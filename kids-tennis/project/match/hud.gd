@@ -6,6 +6,9 @@ extends CanvasLayer
 const NAVY := Color("1f2f66")
 const CORAL := Color("f0604d")
 const GOLD := Color("ffd23f")
+## Picker arrows: distance from the screen edge, and height as a fraction of the screen.
+const ARROW_X := 84.0
+const ARROW_Y := 0.46
 
 
 class Paint:
@@ -34,6 +37,10 @@ var _title: Label
 var _sub: Label
 var _foot: Label
 var _star_paint: Paint
+var _picker := false
+var _pick: Dictionary = {}
+var _pick_paint: Paint
+var _pick_name: Label
 var _t := 0.0
 
 
@@ -64,6 +71,12 @@ func _ready() -> void:
 	_star_paint.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_star_paint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_star_paint)
+	_pick_paint = Paint.new()
+	_pick_paint.fn = _draw_picker
+	_pick_paint.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pick_paint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_pick_paint)
+	_pick_name = _label(56, GOLD, NAVY, 12)
 	_title = _label(104, Color.WHITE, NAVY)
 	_sub = _label(40, Color.WHITE, NAVY, 8)
 	_foot = _label(64, GOLD, NAVY)
@@ -109,9 +122,12 @@ func _layout() -> void:
 	_row(_msg, v.y * 0.36, 160)
 	_row(_flash, v.y * 0.62, 90)
 	_row(_hint, v.y * 0.74, 90)
-	_row(_title, v.y * 0.3, 260)
-	_row(_sub, v.y * 0.86, 120)
-	_row(_foot, v.y * 0.66, 100)
+	_title.add_theme_font_size_override("font_size", 84 if _picker else 104)
+	_row(_title, v.y * (0.105 if _picker else 0.3), 260)
+	_row(_sub, v.y * (0.955 if _picker else 0.86), 120)
+	_row(_foot, v.y * (0.895 if _picker else 0.66), 100)
+	_row(_pick_name, v.y * 0.675, 80)
+	_pick_paint.queue_redraw()
 	_dbg.position = Vector2(14, v.y - WebPlatform.bottom - 34)
 	_dbg.size = Vector2(v.x, 28)
 	_paint.queue_redraw()
@@ -162,11 +178,53 @@ func message(text: String, color := Color.WHITE) -> void:
 	_pop(_msg, text, color, 1.0)
 
 
-func flash(text: String, color := GOLD) -> void:
-	_pop(_flash, text, color, 0.35)
+func flash(text: String, color := GOLD, hold := 0.35) -> void:
+	_pop(_flash, text, color, hold)
+
+
+## The title screen with the character picker. `who` is a Game.CHARACTERS row.
+func show_picker(who: Dictionary) -> void:
+	_picker = true
+	_pick = who
+	_shade.visible = false
+	_star_paint.visible = false
+	stars = 0
+	for n: Control in [_title, _foot, _sub, _pick_paint, _pick_name]:
+		n.visible = true
+	for l in _score:
+		l.visible = false
+	_title.text = "KIDS TENNIS"
+	_foot.text = "TAP TO PLAY"
+	_sub.text = "No sound? Check the silent switch."
+	_pick_name.text = String(who.name).to_upper()
+	_pick_name.add_theme_font_size_override("font_size", 56 if _pick_name.text.length() <= 13 else 46)
+	_hint.text = ""
+	_layout()
+
+
+## -1 or +1 when the touch is on the left or right arrow of the picker, else 0.
+func picker_hit(pos: Vector2) -> int:
+	if not _picker:
+		return 0
+	var v := _size()
+	if pos.distance_to(Vector2(ARROW_X, v.y * ARROW_Y)) < 100.0:
+		return -1
+	if pos.distance_to(Vector2(v.x - ARROW_X, v.y * ARROW_Y)) < 100.0:
+		return 1
+	return 0
+
+
+func _end_picker() -> void:
+	_picker = false
+	_pick_paint.visible = false
+	_pick_name.visible = false
+	for l in _score:
+		l.visible = true
+	_layout()
 
 
 func show_overlay(title: String, foot: String, sub: String, star_count: int) -> void:
+	_end_picker()
 	_shade.visible = true
 	_title.visible = true
 	_foot.visible = true
@@ -181,11 +239,40 @@ func show_overlay(title: String, foot: String, sub: String, star_count: int) -> 
 
 
 func hide_overlay() -> void:
+	if _picker:
+		_end_picker()
 	for n: Control in [_shade, _title, _foot, _sub, _star_paint]:
 		n.visible = false
 
 
+func _draw_picker(c: Control) -> void:
+	if not _picker:
+		return
+	var v := _size()
+	# arrows either side of the character
+	for i in 2:
+		var dir := -1.0 if i == 0 else 1.0
+		var p := Vector2(ARROW_X if i == 0 else v.x - ARROW_X, v.y * ARROW_Y)
+		c.draw_circle(p, 58, NAVY)
+		c.draw_circle(p, 50, Color.WHITE)
+		c.draw_colored_polygon(PackedVector2Array([
+			p + Vector2(26 * dir, 0), p + Vector2(-16 * dir, -28), p + Vector2(-16 * dir, 28)]), CORAL)
+	# four stats, five dots each
+	var font := ThemeDB.fallback_font
+	var keys := ["speed", "power", "control", "spin"]
+	for r in keys.size():
+		var y := v.y * 0.728 + r * 42.0
+		c.draw_string_outline(font, Vector2(v.x * 0.5 - 250, y + 10), keys[r].to_upper(), HORIZONTAL_ALIGNMENT_RIGHT, 210, 28, 8, NAVY)
+		c.draw_string(font, Vector2(v.x * 0.5 - 250, y + 10), keys[r].to_upper(), HORIZONTAL_ALIGNMENT_RIGHT, 210, 28, Color.WHITE)
+		for k in 5:
+			var p := Vector2(v.x * 0.5 - 6 + k * 42.0, y)
+			c.draw_circle(p, 16, NAVY)
+			c.draw_circle(p, 12, GOLD if k < int(_pick.get(keys[r], 0)) else Color(1, 1, 1, 0.3))
+
+
 func _draw_hud(c: Control) -> void:
+	if _picker:
+		return
 	var v := _size()
 	var top := WebPlatform.top + 74.0
 	c.draw_circle(Vector2(v.x * 0.5 - 105, top), 62, Color.WHITE)
