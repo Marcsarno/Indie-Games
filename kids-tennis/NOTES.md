@@ -854,6 +854,12 @@ each state).
 
 ## Next steps
 
+**Phase 4, polish and improvements, is planned in `docs/PHASE4.md`** (Dec 5, 2026, after a
+fresh play-through of the live build; the rough spots are in `docs/shots/phase4_now.png`).
+It folds in what is left of phase 3 (rally counter, shrinking tips, signature moves, the
+ladder path and cups, the home-screen app) and comes first: quick fixes to the end
+screens and the point calls, hit feel, sound, then new things to play for.
+
 **Phase 3 is planned in `docs/PHASE3.md`** (Dec 4, 2026, after the user's playtest: too
 easy, no rallies, no felt difference between matches). Its order of work replaces the list
 below where they overlap: Arianna, 5-point matches, a real difficulty curve, swipe
