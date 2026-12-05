@@ -265,6 +265,7 @@ fraction), `move=auto|tap|stick`, `rung=0..8` (ladder step), `fumble=1`, `assist
 `debug=1`, `p1=` and `p2=` (any id in `Game.CHARACTERS`), `speed=<time scale>`,
 `viewer=<ids>` with `clip=`, `t=`, `yaw=`, `pitch=`, `dist=`, `eyes=`; `unlock=1` (every character),
 `laps=N`, `fault=1` (serves fault), `practice=1` (play the practice rally), `music=0|1`,
+`lag=<ms>` (the phone's touch and screen delay taken off every swipe's time, default 50),
 `two=1` (pass-and-play), `pan=0..1` (how far the camera follows the player sideways; 0 keeps
 it still), `camat=x,y,z,lx,ly,lz` (test only: a fixed camera, used for close-ups). Example: `?diff=1&cam=55&fov=50`.
 
@@ -852,6 +853,52 @@ now expects WRONG WAY! for its deliberate wrong-way swipe instead of the timing 
 filmed frames of a wrong-way swipe, a backhand, a serve and a run. Picture:
 `docs/shots/meter_badge.png` (before: two arrows and a small ball; now: the button in
 each state).
+
+## The timing meter follows her, perfect in the middle (Dec 5, 2026)
+
+The user: "The timing is off on the meter. When I swipe when it's middle... it usually
+shows always as early.. not even close to the mark where the tennis ball shows. Plus the
+meter is off to the side, not where you are heading to the ball. I think it should move to
+the appropriate place where you have to go to hit. Make the visual indicator better,
+better looking, easier to read, more accurate."
+
+Why it said EARLY: the bar showed 0.35 s of "wait" plus the whole early window before the
+perfect moment and only the late window after it, so the gold sat about 70% along (Easy:
+0.95 s before, 0.3 to 0.45 s after). A swipe with the ball in the middle of the bar was
+0.3 s early, an OK hit, every time. The hit itself was timed right; the picture misled.
+
+What changed:
+
+- **Symmetric bar** (`hud.gd` `_meter_x`, `_meter_half`): it shows the same time either
+  side of the perfect moment (`max(early, late) + METER_PRE`, 0.2 s), so the middle is
+  PERFECT. Gold notches above and below point at it, the gold glows while the ball is
+  within GOOD, and the part after the window shuts is red. The ball still moves at a
+  steady speed, in time with the real one.
+- **It moves to her spot** (`_meter_goal`, fed `at` by `match.gd` `_update_meter`: the
+  screen point of `stand[HUMAN]`, or her feet on a serve): centred under the spot she has
+  to reach, `METER_BELOW` (140 px) below its feet, gliding there. Measured with the new
+  debug fields `ball_px` and `hit_px`, the real ball comes down the court, bounces in front
+  of her and meets her at about head height, so the strip under her feet is the one place
+  it never flies; the old bar at 62% of the height sat over the bounce. It is kept on
+  screen with room for the round button at either end, and above the SUPER button
+  (`METER_BOTTOM`), so when she is deep behind the baseline it sits over her legs.
+- **Look**: a shadow, navy rim and a shine on the bar; the round button sits on the bar's
+  end on the swipe's side (FOREHAND, BACKHAND, UP, RUN); the word above the bar; SLAM under
+  the middle; the swipe hint's finger under the bar. With the meter showing, the run
+  chevrons drop their SWIPE word (the meter says RUN!).
+- **Phone lag** (`Game.input_lag`, 0.05 s, `?lag=<ms>`; `match.gd` `_swipe_lag`): every
+  swipe is timed that much earlier, for the touch reaching the game and the meter's
+  picture reaching the screen. A first guess for an iPhone, to tune if her PERFECTs come
+  out LATE (raise it) or EARLY (lower it). Because a swipe now counts from earlier but
+  still ends when it ends, the late window also shuts that much sooner before a second
+  bounce (`Game.late_window(..., extra)`; the balance simulation passes nothing).
+
+Checked: tests 147/0; `tools/timing-check.cjs` practice 20 of 20 and match 24 of 24. The
+check now accepts a swipe whose start (moved back by the input lag) fell on the last
+RUN! frame but which the game counted because she was in reach when it heard the swipe
+(generous to her, marked in its output). Picture: `docs/shots/meter_follow.png` (before:
+the bar in the middle of the screen with the gold 70% along; now: under her spot, gold in
+the middle, a PERFECT! and a RUN!).
 
 ## Sound effects remade, and a crowd (Dec 5, 2026)
 

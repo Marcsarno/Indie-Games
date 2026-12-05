@@ -79,11 +79,13 @@ const CONTACT_LEAD := 0.03
 ## that comes sooner, so a swipe begun while the meter still says QUICK! has time to finish.
 const LATE_MARGIN := 0.15
 
-## How long after the ideal moment a swipe at this ball still counts.
-static func late_window(late: float, pred: Dictionary) -> float:
+## How long after the ideal moment a swipe at this ball still counts. `extra` widens the
+## margin before the second bounce: the game passes the phone's input lag, because a swipe
+## is timed that much before the game hears it but still ends when it ends.
+static func late_window(late: float, pred: Dictionary, extra := 0.0) -> float:
 	var l := late
 	if float(pred.get("second_t", 0.0)) > float(pred.get("hit_t", 0.0)):
-		l = minf(l, float(pred.second_t) - float(pred.hit_t) - LATE_MARGIN)
+		l = minf(l, float(pred.second_t) - float(pred.hit_t) - LATE_MARGIN - extra)
 	return maxf(l, 0.0)
 ## How far from the ideal standing spot a player can be and still reach the ball, plus 0.4.
 const REACH_HUMAN := 1.7
@@ -130,6 +132,12 @@ var move_mode := "auto"
 var stick_left := true
 var sound := true
 var music := true
+## Seconds a phone adds between a finger moving and the game hearing it, plus the time
+## the picture she reacted to took to reach the screen (touch sampling, a frame to read
+## the touch, a frame or two to show the meter). Taken off every swipe's time, so a swipe
+## made as the meter's ball reaches the gold counts as on the gold. A first guess for an
+## iPhone (50 ms); `?lag=<ms>` tries another.
+var input_lag := 0.05
 ## False until the player has seen the controls menu once.
 var seen_options := false
 ## False until the first practice rally is done.
@@ -267,6 +275,8 @@ func _ready() -> void:
 				two_player = kv[1] == "1"
 			"music":
 				music = kv[1] == "1"
+			"lag":
+				input_lag = clampf(float(kv[1]) / 1000.0, 0.0, 0.3)
 			"seed":
 				seed_value = int(kv[1])
 			"speed":

@@ -73,16 +73,21 @@ const speed = +((query.match(/speed=([\d.]+)/) || [0, 1])[1]);
         lag = lags.reduce((a, x) => a + x, 0) / lags.length;
         // A swipe begun just before the window that ends inside it counts as an early hit.
         const lenient = r.shown === 'too early' && r.label === 'early';
+        // RUN! went off in the moment between when the swipe counts from (the phone's
+        // input lag, Game.input_lag, before the game heard it) and when the game heard it,
+        // and she was in reach by then: it counts, as it should for a child.
+        const runLenient = r.shown === 'run' && ['early', 'good', 'perfect', 'late'].includes(r.label);
         // A swipe the wrong way on purpose (inside the window) must say WRONG WAY!, whatever the timing.
         const flipped = flip && !m.either && !m.serve;
-        const shownOk = flipped ? (r.label === 'wrong way' && ['early', 'good', 'perfect', 'late'].includes(r.shown)) || r.shown === r.label
-          : r.shown === r.label || lenient || (r.shown === 'run' && r.label === 'run first') ||
+        const shownOk = flipped ? (r.label === 'wrong way' && ['early', 'good', 'perfect', 'late', 'run'].includes(r.shown)) || r.shown === r.label
+          : r.shown === r.label || lenient || runLenient || (r.shown === 'run' && r.label === 'run first') ||
           (r.shown === 'gone' && r.label === 'too late');
         const hitOk = r.serve || promise[r.label] === hit;
         rows.push({ name: m.serve ? 'serve' : name, shown: r.shown, said: r.label, hit, shownOk, hitOk });
         console.log((m.serve ? 'serve' : name).padEnd(14), 'aim', aim.toFixed(3).padStart(7), 'counted', r.dt.toFixed(3).padStart(7),
           '| shown', String(r.shown).padEnd(9), '| said', String(r.label).padEnd(9), '| hit', hit.padEnd(7),
-          shownOk && hitOk ? 'OK' : 'MISMATCH', lenient ? '(begun just before the window: counted as early)' : '');
+          shownOk && hitOk ? 'OK' : 'MISMATCH', lenient ? '(begun just before the window: counted as early)' :
+          runLenient ? '(RUN! ended as the swipe began: counted)' : '');
         if (shotDir && rows.length <= 8) await page.screenshot({ path: `${shotDir}/meter_${rows.length}.png` });
         if (!m.serve) k++;
       }

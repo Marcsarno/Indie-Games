@@ -51,16 +51,27 @@ const TRAIL_LIFE := 0.35
 ## serve}, empty when no ball is coming to her. `_mark` is her last swipe on it.
 var meter := {}
 var _mark := {}
-## Between the service line and her head, where the ball meets her, above her thumb.
-const METER_Y := 0.62
+## The meter sits on the court just under the spot she has to get to (her request: "it
+## should move to the appropriate place where you have to go to hit"), below her feet,
+## where the ball never flies, and glides there as the spot changes. It is symmetric: the
+## perfect moment is its middle (before, the gold sat 70% along and a swipe with the ball
+## in the middle was 0.3 s early).
+const METER_W := 380.0
+const METER_H := 32.0
+## Below the spot's feet by this much, kept this far above the bottom edge (clear of the
+## SUPER button and the home bar).
+const METER_BELOW := 140.0
+const METER_BOTTOM := 250.0
 ## Seconds of "wait" shown before the window opens.
-const METER_PRE := 0.35
+const METER_PRE := 0.2
 const MARK_T := 1.1
 const METER_WORDS := {"perfect": ["PERFECT!", "ffd23f"], "good": ["GOOD!", "6be36b"], "early": ["EARLY", "ffffff"],
 	"late": ["LATE", "ffffff"], "too early": ["TOO EARLY!", "ffa04d"], "too late": ["TOO LATE!", "ffa04d"],
 	"run first": ["RUN FIRST!", "ffa04d"], "wrong way": ["WRONG WAY!", "ff6b5a"]}
 ## The meter as last shown, for a swipe made just after it went (TOO LATE!).
 var _last_meter := {}
+## The meter's centre on screen, gliding towards where it should be (x < 0: not placed).
+var _meter_c := Vector2(-1, -1)
 var run_at := Vector2.ZERO
 var run_tip := false
 ## Falling confetti: [pos, vel, angle, spin, colour, size] per piece.
@@ -257,6 +268,13 @@ func _process(dt: float) -> void:
 		if float(_intro.t) > INTRO_HOLD + 0.4:
 			_intro = {}
 		_paint.queue_redraw()
+	if meter.is_empty() and _mark.is_empty():
+		_meter_c = Vector2(-1, -1)
+	elif _meter_c.x < 0.0:
+		_meter_c = _meter_goal()
+	else:
+		var real_dt := dt / maxf(Engine.time_scale, 0.01)
+		_meter_c = _meter_c.lerp(_meter_goal(), 1.0 - exp(-9.0 * real_dt))
 	if not _mark.is_empty():
 		_mark.t = float(_mark.t) + dt / maxf(Engine.time_scale, 0.01)
 		if float(_mark.t) > MARK_T:
@@ -361,17 +379,38 @@ func meter_mark(dt: float, label: String) -> void:
 
 
 func meter_rect() -> Rect2:
+	var c := _meter_c if _meter_c.x >= 0.0 else _meter_goal()
+	return Rect2(c.x - METER_W * 0.5, c.y - METER_H * 0.5, METER_W, METER_H)
+
+
+## Where the meter should be: under the spot she has to reach, kept on screen with room
+## for the round button at either end.
+func _meter_goal() -> Vector2:
 	var v := _size()
-	return Rect2(v.x * 0.5 - 260.0, v.y * METER_Y - 16.0, 520.0, 32.0)
+	var m: Dictionary = meter
+	if m.is_empty() and not _mark.is_empty():
+		m = _mark.m
+	var at: Vector2 = m.get("at", Vector2(v.x * 0.5, v.y * 0.7))
+	var x := clampf(at.x, METER_W * 0.5 + 66.0, v.x - METER_W * 0.5 - 66.0)
+	var y := clampf(at.y + METER_BELOW, v.y * 0.5, v.y - WebPlatform.bottom - METER_BOTTOM)
+	return Vector2(x, y)
+
+
+## Seconds either side of the middle (the perfect moment) that the bar shows.
+func _meter_half(e: float, l: float) -> float:
+	return maxf(e, l) + METER_PRE
 
 
 func _meter_x(r: Rect2, e: float, l: float, dt: float) -> float:
-	return r.position.x + r.size.x * clampf((dt + e + METER_PRE) / (e + METER_PRE + l), 0.0, 1.0)
+	var half := _meter_half(e, l)
+	return r.position.x + r.size.x * clampf(0.5 + dt / (2.0 * half), 0.0, 1.0)
 
 
-## A bar for the swing window: grey (wait), pale green (an OK hit), green (GOOD), a gold
-## stripe at the ideal moment (PERFECT), and a ball that slides along it in time. Above
-## it what to do now and which way; after a swipe, a tick where it began and what it was.
+## A bar for the swing window, the perfect moment in its middle: dark while it is too
+## early, pale green for an OK hit, green for GOOD, gold for PERFECT with notches pointing
+## at it, red once it is too late; a ball slides along it in time with the real ball.
+## Above it what to do now (or what her swipe was); at the end on the swipe's side a round
+## button pointing the way; after a swipe, a tick where it began.
 func _draw_meter(c: Control) -> void:
 	var on := not meter.is_empty()
 	var marked := not _mark.is_empty() and not (_mark.m as Dictionary).is_empty()
@@ -393,20 +432,44 @@ func _draw_meter(c: Control) -> void:
 	var a := 1.0 if on else clampf((MARK_T - float(_mark.t)) / 0.35, 0.0, 1.0)
 	var y0 := r.position.y
 	var h := r.size.y
-	_box(c, r.grow(7), Color(NAVY, 0.82 * a), 22)
+	var cy := y0 + h * 0.5
+	var rad := int(h * 0.5)
+	var ph := String(m.get("phase", ""))
+	var live := on and not show_mark and not bool(m.swung)
+	# The bar: a soft shadow, a navy rim, a dark track.
+	_box(c, Rect2(r.position + Vector2(0, 7), r.size).grow(9), Color(0, 0, 0, 0.22 * a), rad + 9)
+	_box(c, r.grow(8), Color(NAVY, 0.92 * a), rad + 8)
+	_box(c, r, Color(0.2, 0.25, 0.42, a), rad)
 	var x_open := _meter_x(r, e, l, -e)
 	var x_shut := _meter_x(r, e, l, l)
-	c.draw_rect(Rect2(r.position.x, y0, x_open - r.position.x, h), Color(1, 1, 1, 0.14 * a))
-	c.draw_rect(Rect2(x_open, y0, x_shut - x_open, h), Color(0.55, 0.85, 0.55, 0.42 * a))
+	var x_mid := _meter_x(r, e, l, 0.0)
+	# Too late: red to the end (the window can shut early, before a second bounce).
+	if x_shut < r.end.x - 1.0:
+		_box(c, Rect2(x_shut - rad, y0, r.end.x - x_shut + rad, h), Color(0.85, 0.3, 0.3, 0.55 * a), rad)
+	c.draw_rect(Rect2(x_open, y0, x_shut - x_open, h), Color(0.58, 0.86, 0.58, 0.6 * a))
 	var xg0 := _meter_x(r, e, l, -g)
-	# The window can close early (before a second bounce): the zones stop where it does.
 	var xg1 := _meter_x(r, e, l, minf(g, l))
-	c.draw_rect(Rect2(xg0, y0, xg1 - xg0, h), Color(0.24, 0.81, 0.31, 0.95 * a))
+	c.draw_rect(Rect2(xg0, y0, xg1 - xg0, h), Color(0.22, 0.8, 0.3, a))
+	# A shine along the top.
+	c.draw_line(Vector2(r.position.x + rad, y0 + 5), Vector2(r.end.x - rad, y0 + 5), Color(1, 1, 1, 0.16 * a), 3.0)
+	# PERFECT: gold in the middle, taller than the bar, with a notch above and below
+	# pointing at it; it glows while the ball is close.
 	var xp0 := _meter_x(r, e, l, -p)
 	var xp1 := _meter_x(r, e, l, minf(p, l))
-	c.draw_rect(Rect2(xp0, y0 - 4, xp1 - xp0, h + 8), Color(GOLD, a))
-	var cy := y0 + h * 0.5
-	# What to do now (or, after a swipe, what it was).
+	var near := live and absf(float(m.dt)) < g
+	if near:
+		var gl := 0.35 + 0.25 * sin(_t * 14.0)
+		_box(c, Rect2(xp0, y0 - 8, xp1 - xp0, h + 16).grow(7), Color(GOLD, gl * a), 10)
+	_box(c, Rect2(xp0, y0 - 7, xp1 - xp0, h + 14).grow(3), Color(NAVY, a), 6)
+	_box(c, Rect2(xp0, y0 - 7, xp1 - xp0, h + 14), Color(GOLD, a), 4)
+	for s2: float in [-1.0, 1.0]:
+		var tip := Vector2(x_mid, cy + s2 * (h * 0.5 + 12.0))
+		var base_y := tip.y + s2 * 20.0
+		c.draw_colored_polygon(PackedVector2Array([tip + Vector2(0, -s2 * 4.0), Vector2(x_mid - 17, base_y + s2 * 3.0),
+			Vector2(x_mid + 17, base_y + s2 * 3.0)]), Color(NAVY, a))
+		c.draw_colored_polygon(PackedVector2Array([tip, Vector2(x_mid - 12, base_y), Vector2(x_mid + 12, base_y)]),
+			Color(GOLD, a))
+	# What to do now (or, after a swipe, what it was), above the bar.
 	var word := ""
 	var col := Color.WHITE
 	var size := 44
@@ -414,12 +477,13 @@ func _draw_meter(c: Control) -> void:
 		var w: Array = METER_WORDS.get(String(_mark.label), ["", "ffffff"])
 		word = w[0]
 		col = Color(String(w[1]))
-		size = int(lerpf(66.0, 48.0, clampf(float(_mark.t) / 0.18, 0.0, 1.0)))
-	elif on and not bool(m.swung):
+		size = int(lerpf(64.0, 48.0, clampf(float(_mark.t) / 0.18, 0.0, 1.0)))
+	elif live:
 		if int(m.run) != 0:
 			word = "RUN!"
+			col = Color("ffa04d")
 		else:
-			match String(m.phase):
+			match ph:
 				"too early":
 					word = "WAIT..."
 				"early":
@@ -434,25 +498,23 @@ func _draw_meter(c: Control) -> void:
 				"late":
 					word = "QUICK!"
 					col = Color("ffa04d")
-	var lr := Rect2(r.position.x, y0 - 82.0, r.size.x, 64.0)
 	if word != "":
-		_txt(c, lr, word, size, Color(col, a), HORIZONTAL_ALIGNMENT_CENTER, 12)
-	# Which way, as one big round badge over the end of the bar on that side: the swipe to
-	# make now (the user wanted it clear enough for an 8-year-old). FOREHAND (right) or
-	# BACKHAND (left) under it; UP on a serve; RUN (orange) towards a wide ball. A ball
-	# straight at her takes either swipe, but only one is shown: two arrows told her
-	# nothing. After a swipe the wrong way, it shows the right way in red.
+		_txt(c, Rect2(r.position.x - 80.0, y0 - 78.0, r.size.x + 160.0, 60.0), word, size, Color(col, a),
+			HORIZONTAL_ALIGNMENT_CENTER, 12)
+	# Which way, as one big round button at the end of the bar on that side: the swipe to
+	# make now. Its colour is the timing: grey while too early, white when READY, green
+	# while a swipe hits, gold on NOW!. UP on a serve; RUN (orange) towards a wide ball; red,
+	# pointing the right way, after a swipe the wrong way.
 	var serve := bool(m.get("serve", false))
 	var sd := int(m.get("side", 1))
 	if sd == 0:
 		sd = 1
-	var ph := String(m.get("phase", ""))
 	var bdir := Vector2.ZERO
 	var bname := ""
 	var bcol := Color.WHITE
 	var bk := 1.0
 	var pulse := false
-	if on and not show_mark and not bool(m.swung) and ph != "too late":
+	if live and ph != "too late":
 		if int(m.run) != 0:
 			bdir = Vector2(signf(float(m.run)), 0)
 			bname = "RUN"
@@ -463,9 +525,8 @@ func _draw_meter(c: Control) -> void:
 			bname = "UP" if serve else ("FOREHAND" if sd > 0 else "BACKHAND")
 			match ph:
 				"too early":
-					bk = 0.5
+					bk = 0.55
 				"good", "late":
-					# Green while a swipe still hits (QUICK! is late, not missed).
 					bcol = Color("6be36b")
 					pulse = true
 				"perfect":
@@ -479,42 +540,41 @@ func _draw_meter(c: Control) -> void:
 		pulse = fmod(float(_mark.t), 0.3) < 0.15
 	if bdir != Vector2.ZERO:
 		var side_x := bdir.x if bdir.x != 0.0 else 1.0
-		var bc := Vector2(r.get_center().x + side_x * (r.size.x * 0.5 - 34.0), y0 - 54.0)
-		var br := 40.0 * (1.0 + (0.12 * absf(sin(_t * 9.0)) if pulse else 0.0))
+		var bc := Vector2(r.end.x + 14.0 if side_x > 0.0 else r.position.x - 14.0, cy)
+		var br := 38.0 * (1.0 + (0.12 * absf(sin(_t * 9.0)) if pulse else 0.0))
+		c.draw_circle(bc + Vector2(0, 5), br + 7.0, Color(0, 0, 0, 0.22 * bk))
 		c.draw_circle(bc, br + 6.0, Color(NAVY, bk))
 		c.draw_circle(bc, br, Color(bcol, bk))
 		var light := bcol == Color.WHITE or bcol == GOLD
-		_arrow(c, bc - bdir * 22.0, bc + bdir * 24.0, Color(NAVY, bk) if light else Color(1, 1, 1, bk))
-		_txt(c, Rect2(bc.x - 90.0, y0 + h + 10.0, 180.0, 30.0), bname, 24, Color(1, 1, 1, 0.95 * bk),
+		_arrow(c, bc - bdir * 21.0, bc + bdir * 23.0, Color(NAVY, bk) if light else Color(1, 1, 1, bk))
+		var nx := clampf(bc.x - 90.0, 4.0, _size().x - 184.0)
+		_txt(c, Rect2(nx, cy + 48.0, 180.0, 28.0), bname, 22, Color(1, 1, 1, 0.95 * bk),
 			HORIZONTAL_ALIGNMENT_CENTER, 6)
-	# On the gold, a small arrow the same way: when the ball is there, swipe that way.
-	if bdir != Vector2.ZERO and bname != "RUN" and not serve:
-		var gx := (xp0 + xp1) * 0.5
-		var tri := PackedVector2Array([Vector2(gx + sd * 9.0, cy), Vector2(gx - sd * 7.0, cy - 10.0), Vector2(gx - sd * 7.0, cy + 10.0)])
-		c.draw_colored_polygon(tri, Color(NAVY, 0.85 * bk))
-	# SLAM (straight up) is the other choice: small, up the middle, while it is GOOD.
-	if on and not show_mark and not bool(m.swung) and int(m.run) == 0 and not serve and ph in ["good", "perfect"]:
-		var mid := Vector2(r.get_center().x, y0 + h + 30.0)
-		_txt(c, Rect2(mid.x - 70.0, mid.y + 4.0, 140.0, 28.0), "SLAM", 20, Color(1, 1, 1, 0.7), HORIZONTAL_ALIGNMENT_CENTER, 5)
-		c.draw_colored_polygon(PackedVector2Array([mid + Vector2(0, -12), mid + Vector2(-10, 4), mid + Vector2(10, 4)]),
-			Color(1, 1, 1, 0.7))
-	# The ball, sliding towards the gold, bigger, with a short trail so the way it is going
-	# shows in a single glance.
+	# SLAM (straight up) is the other choice: small, under the middle, while it is GOOD.
+	if live and int(m.run) == 0 and not serve and ph in ["good", "perfect"]:
+		var mid := Vector2(x_mid, y0 + h + 44.0)
+		c.draw_colored_polygon(PackedVector2Array([mid + Vector2(0, -10), mid + Vector2(-9, 4), mid + Vector2(9, 4)]),
+			Color(1, 1, 1, 0.75))
+		_txt(c, Rect2(mid.x - 70.0, mid.y + 4.0, 140.0, 26.0), "SLAM", 19, Color(1, 1, 1, 0.75), HORIZONTAL_ALIGNMENT_CENTER, 5)
+	# The ball, sliding to the middle in time with the real one, with a short trail.
 	if on and float(m.dt) <= l + 0.05:
+		var dt := float(m.dt)
 		for k2 in [3, 2, 1]:
-			var tx := _meter_x(r, e, l, float(m.dt) - 0.05 * k2)
-			c.draw_circle(Vector2(tx, cy), 18.0 - 2.0 * k2, Color(0.91, 0.94, 0.34, 0.16 * (4 - k2)))
-		var b := Vector2(_meter_x(r, e, l, float(m.dt)), cy)
-		c.draw_circle(b, 25.0, NAVY)
-		c.draw_circle(b, 20.0, Color("e8f056"))
-		c.draw_arc(b + Vector2(-17, 0), 13.0, -0.9, 0.9, 10, Color.WHITE, 3.0, true)
-		c.draw_arc(b + Vector2(17, 0), 13.0, PI - 0.9, PI + 0.9, 10, Color.WHITE, 3.0, true)
+			var tx := _meter_x(r, e, l, dt - 0.05 * k2)
+			c.draw_circle(Vector2(tx, cy), 17.0 - 2.0 * k2, Color(0.91, 0.94, 0.34, 0.16 * (4 - k2) * a))
+		var b := Vector2(_meter_x(r, e, l, dt), cy)
+		var bs := 1.0 + (0.12 if ph == "perfect" and live else 0.0)
+		c.draw_circle(b + Vector2(0, 4), 24.0 * bs, Color(0, 0, 0, 0.25))
+		c.draw_circle(b, 24.0 * bs, NAVY)
+		c.draw_circle(b, 19.0 * bs, Color("e8f056"))
+		c.draw_arc(b + Vector2(-16, 0) * bs, 12.0 * bs, -0.9, 0.9, 10, Color.WHITE, 3.0, true)
+		c.draw_arc(b + Vector2(16, 0) * bs, 12.0 * bs, PI - 0.9, PI + 0.9, 10, Color.WHITE, 3.0, true)
 	# Her swipe: a tick where it began.
 	if marked:
 		var tick: Array = METER_WORDS.get(String(_mark.label), ["", "ffffff"])
 		var mx := _meter_x(r, e, l, float(_mark.dt))
-		c.draw_line(Vector2(mx, y0 - 14), Vector2(mx, y0 + h + 14), Color(NAVY, a), 12.0)
-		c.draw_line(Vector2(mx, y0 - 12), Vector2(mx, y0 + h + 12), Color(Color(String(tick[1])), a), 6.0)
+		c.draw_line(Vector2(mx, y0 - 16), Vector2(mx, y0 + h + 16), Color(NAVY, a), 13.0)
+		c.draw_line(Vector2(mx, y0 - 14), Vector2(mx, y0 + h + 14), Color(Color(String(tick[1])), a), 7.0)
 
 
 func _arrow(c: Control, from: Vector2, to: Vector2, col: Color) -> void:
@@ -668,9 +728,11 @@ func _draw_run(c: Control) -> void:
 			at + Vector2(-dir * s * 0.6, s)])
 		c.draw_polyline(pts, Color(NAVY, a), 26.0, true)
 		c.draw_polyline(pts, Color(GOLD, a), 14.0, true)
-	var tw := 200.0
-	var tx := base.x + dir * 60.0 - tw * 0.5
-	_txt(c, Rect2(tx, base.y + 40, tw, 50), "SWIPE", 34, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 10)
+	# The word only without the timing meter: with it, the meter says RUN! under the spot.
+	if meter.is_empty():
+		var tw := 200.0
+		var tx := base.x + dir * 60.0 - tw * 0.5
+		_txt(c, Rect2(tx, base.y + 40, tw, 50), "SWIPE", 34, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 10)
 	if run_tip:
 		# A finger under the chevrons, swiping the way they point.
 		var k2 := smoothstep(0.1, 0.7, fmod(_t, 1.2) / 1.2)
@@ -722,13 +784,15 @@ func _draw_hint_icon(c: Control) -> void:
 			_finger(c, at + Vector2(0, 14.0 * press))
 		"swipe":
 			var k := smoothstep(0.1, 0.7, cyc)
-			# Under the timing meter, sideways the way the meter's arrow points (up for a
-			# serve), clear of the SUPER button (bottom right).
+			# Under the timing meter, sideways the way the meter's button points (up for a
+			# serve).
 			var sd := int(meter.get("side", 0)) if not meter.is_empty() else 0
-			var a := Vector2(v.x * 0.5 - 210.0, meter_rect().end.y + 230.0)
-			var b := a - Vector2(0, 170)
+			var mr := meter_rect()
+			var low := minf(mr.end.y + 150.0, v.y - WebPlatform.bottom - 40.0)
+			var a := Vector2(clampf(mr.position.x + 30.0, 70.0, v.x - 70.0), low)
+			var b := a - Vector2(0, 150)
 			if sd != 0:
-				a = Vector2(v.x * 0.5 - sd * 150.0, meter_rect().end.y + 200.0)
+				a = Vector2(clampf(mr.get_center().x - sd * 130.0, 70.0, v.x - 70.0), low)
 				b = a + Vector2(sd * 240.0, -30.0)
 			var at := a.lerp(b, k)
 			if k > 0.02 and cyc < 0.85:

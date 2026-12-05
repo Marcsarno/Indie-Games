@@ -713,7 +713,7 @@ func _on_intent(d: Dictionary) -> void:
 			# of the toss from when the swipe began.
 			if scoring.server == HUMAN and not d.tap and pending.is_empty():
 				pending = d
-				pending.toss_at = _frame_time(toss_t - float(d.get("lag", 0.0)) * Engine.time_scale)
+				pending.toss_at = _frame_time(toss_t - _swipe_lag(d))
 				var sdt := (float(pending.toss_at) - toss_apex) * 0.8
 				var lab := HitResolver.timing_label(sdt, toss_apex * 0.8, toss_apex * 0.8)
 				lab = {"too early": "early", "too late": "late"}.get(lab, lab)
@@ -734,7 +734,7 @@ func _on_intent(d: Dictionary) -> void:
 			# The first swipe inside the window counts; mashing does not improve it. Its
 			# timing counts from when the finger began to move, which is when the timing
 			# meter says to swipe; a slow swipe begun in time still counts.
-			var at := _frame_time(ball.sim.time - float(d.get("lag", 0.0)) * Engine.time_scale)
+			var at := _frame_time(ball.sim.time - _swipe_lag(d))
 			var grace := not pred.is_empty() and ball.sim.time <= float(pred.hit_t) + _late_w() + LATE_GRACE
 			var open := _swing_open() or (_swing_open(HUMAN, at) and grace)
 			var dir := int(d.get("side", 0))
@@ -775,7 +775,13 @@ func _on_intent(d: Dictionary) -> void:
 		St.POINT_END:
 			# A swipe just after the ball went by her: the meter says it was too late.
 			if not d.tap and _missable() and pending.is_empty() and state_t < 1.0:
-				_mark_meter(_frame_time(ball.sim.time - float(d.get("lag", 0.0)) * Engine.time_scale), false)
+				_mark_meter(_frame_time(ball.sim.time - _swipe_lag(d)), false)
+
+
+## How long ago, in game time, a swipe began as she saw it: the time since the finger
+## started to move, plus the phone's own touch and screen delay (`Game.input_lag`).
+func _swipe_lag(d: Dictionary) -> float:
+	return (float(d.get("lag", 0.0)) + Game.input_lag) * Engine.time_scale
 
 
 func _toss() -> void:
@@ -1045,7 +1051,7 @@ func _swing_open(side := HUMAN, at := -1e9) -> bool:
 ## How long after the ideal moment a swipe still counts: the difficulty's late window,
 ## closed early enough that the ball has not bounced twice by the time the swipe is done.
 func _late_w() -> float:
-	return Game.late_window(float(Game.diff().late) * widen, pred)
+	return Game.late_window(float(Game.diff().late) * widen, pred, Game.input_lag * Engine.time_scale)
 
 
 ## Puts her swipe on the timing meter: a tick where it began and what it was. A swipe
@@ -1119,10 +1125,13 @@ func _update_meter() -> void:
 				"qs": qs, "swung": not pending.is_empty(),
 				"run": run_need if _must_run() else 0,
 				# Which way to swipe: right for a forehand, left for a backhand.
-				"side": side_need, "either": side_either}
+				"side": side_need, "either": side_either,
+				# Where she has to be to hit it: the meter sits on the court just under it.
+				"at": cam.unproject_position(stand[HUMAN])}
 		elif state == St.TOSS and scoring.server == HUMAN and serve_at < 0.0:
 			m = {"dt": (toss_t - toss_apex) * 0.8, "e": toss_apex * 0.8, "l": toss_apex * 0.8, "qs": 1.0,
-				"swung": not pending.is_empty(), "side": 0, "either": false, "run": 0, "serve": true}
+				"swung": not pending.is_empty(), "side": 0, "either": false, "run": 0, "serve": true,
+				"at": cam.unproject_position(players[HUMAN].position)}
 	if not m.is_empty():
 		m.phase = HitResolver.timing_label(float(m.dt), float(m.e), float(m.l), float(m.qs))
 		var now := toss_t if m.has("serve") else ball.sim.time
@@ -1860,6 +1869,8 @@ func _publish() -> void:
 			"super_px": [hud.gauge_pos().x, hud.gauge_pos().y], "time_scale": Engine.time_scale,
 			"stand_px": _to_screen(stand[HUMAN]), "me_px": _to_screen(players[HUMAN].position),
 			"land_px": _to_screen(pred.land) if _ball_coming() and pred.has_land else [],
+			"ball_px": _to_screen(ball.sim.pos) if ball else [], "hit_px": _to_screen(pred.hit) if _ball_coming() and pred.has_hit else [],
+			"meter_px": [hud.meter_rect().get_center().x, hud.meter_rect().get_center().y],
 			"in_reach": _ball_coming() and _in_reach(HUMAN, _reach_human()),
 			"stick_px": [hud.stick_centre().x, hud.stick_centre().y], "cpu_note": cpu_note,
 			"opt": hud.options_rects() if hud.options_open else {}, "end_btn": hud.end_buttons(), "trail": hud._trail.size(),
