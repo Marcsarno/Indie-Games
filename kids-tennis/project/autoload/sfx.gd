@@ -6,6 +6,9 @@ extends Node
 ## and each play picks one at random with a small random change of pitch, so a rally never
 ## sounds like a machine. Long crowd and fanfare sounds have voices of their own, so quick
 ## knocks never cut them off. The crowd's murmur loops under a match and follows `crowd()`.
+##
+## The music is the user's two songs (res://audio/music/), played one after the other as a
+## soundtrack. It does not restart when the screen changes: it only gets quieter in a match.
 
 const VOICES := 12
 const LONG_VOICES := 4
@@ -58,6 +61,10 @@ const SOUNDS := {
 	"super_ready": [0, -5.0, 0.0, false],
 	"super_rise": [0, -5.0, 0.0, false],
 }
+## The soundtrack, in the order it plays (the first song of a visit is picked at random).
+const SONGS := ["res://audio/music/song_1.ogg", "res://audio/music/song_2.ogg"]
+## Music volume on the title screen and, under the effects, in a match.
+const MUSIC_DB := {"title": -9.0, "match": -13.0}
 ## The crowd's murmur at full level (crowd(0)); quieter levels are below this.
 const CROWD_DB := -8.0
 
@@ -71,6 +78,8 @@ var _next := 0
 var _next_long := 0
 var _music: AudioStreamPlayer
 var _music_id := ""
+var _song := 0
+var _music_want := -80.0
 var _crowd: AudioStreamPlayer
 var _crowd_want := -80.0
 var _rng := RandomNumberGenerator.new()
@@ -81,8 +90,10 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_rng.randomize()
 	_music = AudioStreamPlayer.new()
-	_music.volume_db = -9.0
+	_music.volume_db = -80.0
+	_music.finished.connect(_next_song)
 	add_child(_music)
+	_song = _rng.randi() % SONGS.size()
 	for i in VOICES + LONG_VOICES:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
@@ -146,6 +157,10 @@ func crowd(level_db: float) -> void:
 
 
 func _process(dt: float) -> void:
+	if _music.playing:
+		_music.volume_db = move_toward(_music.volume_db, _music_want, dt * 12.0)
+		if _music_want <= -60.0 and _music.volume_db <= -59.0:
+			_music.stop()
 	if not _crowd.playing:
 		return
 	var want := CROWD_DB + _crowd_want if _crowd_want > -60.0 else -80.0
@@ -160,24 +175,41 @@ func crowd_db() -> float:
 
 
 ## Background music: "title", "match", or "" for none. Off when Game.music is off.
-## The loops are made by tools/make_music.py.
+## The soundtrack keeps playing from one screen to the next; this only sets how loud it
+## is (it glides there in _process) and starts or stops it.
 func music(id: String) -> void:
 	if not Game.music:
 		id = ""
-	if id == _music_id:
-		return
 	_music_id = id
-	_music.stop()
-	if id == "":
+	_music_want = float(MUSIC_DB.get(id, -80.0))
+	if id == "" or _music.playing:
 		return
-	var st: AudioStream = load("res://audio/music_%s.ogg" % id)
-	if st is AudioStreamOggVorbis:
-		(st as AudioStreamOggVorbis).loop = true
+	_play_song(_music_want)
+
+
+## Turns the music on or off without changing which screen it is for.
+func refresh_music(wanted: String) -> void:
+	music(wanted)
+
+
+## The song playing and its volume, for the debug hook ("" when there is none).
+func music_state() -> String:
+	if not _music.playing:
+		return ""
+	return "%s %.1f" % [SONGS[_song].get_file().get_basename(), _music.volume_db]
+
+
+func _play_song(volume_db: float) -> void:
+	var st: AudioStream = load(SONGS[_song])
+	if st == null:
+		return
 	_music.stream = st
+	_music.volume_db = volume_db
 	_music.play()
 
 
-## Turns the music on or off without changing which tune is wanted.
-func refresh_music(wanted: String) -> void:
-	_music_id = "-"
-	music(wanted)
+## When a song ends the next one starts, unless the music was being faded out.
+func _next_song() -> void:
+	_song = (_song + 1) % SONGS.size()
+	if _music_want > -60.0:
+		_play_song(_music_want)

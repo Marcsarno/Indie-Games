@@ -1874,7 +1874,7 @@ func _publish() -> void:
 				snappedf(float(pred.get("hit", Vector3.ZERO).z), 0.01), snappedf(float(pred.get("hit_t", 0.0)), 0.01)],
 			"points": scoring.points if scoring != null else [0, 0],
 			"server": scoring.server if scoring != null else 0, "rally": rally,
-			"toss_t": toss_t, "last_point": last_point, "pending": not pending.is_empty(), "shot": last_shot, "sfx": Sfx.recent, "crowd": snappedf(Sfx.crowd_db(), 0.1), "intents": intents, "shots": shots, "swipe_id": swipe._id, "state_t": state_t, "charges": charges, "widen": widen,
+			"toss_t": toss_t, "last_point": last_point, "pending": not pending.is_empty(), "shot": last_shot, "sfx": Sfx.recent, "crowd": snappedf(Sfx.crowd_db(), 0.1), "music": Sfx.music_state(), "intents": intents, "shots": shots, "swipe_id": swipe._id, "state_t": state_t, "charges": charges, "widen": widen,
 			"scale": get_viewport().scaling_3d_scale, "p1": Game.p1, "p2": Game.p2, "practice": practice,
 			"swings": swing_clip,
 		}

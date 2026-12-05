@@ -71,8 +71,8 @@ What is playable now:
   the low, plain or high version from its height.
 - Sound effects are files made by `tools/make_sfx.py` (built from tones, noise and filters,
   no recordings) in `project/audio/sfx/`, played by `autoload/sfx.gd` with a crowd murmur
-  that follows the rally; the two music loops are made by `tools/make_music.py` (original
-  tunes) into `project/audio/` and are waiting to be replaced by the user's own music.
+  that follows the rally. The music is the user's two songs (`project/audio/music/`),
+  played one after the other as a soundtrack that keeps going across screens.
 
 ## Still waiting on the user
 
@@ -246,7 +246,6 @@ node tools/menu-check.cjs /tmp/menu           # first visit, every menu control,
 node tools/two-finger.cjs                     # joystick held by one finger while another serves
 node tools/serve-check.cjs "debug=1&move=auto&seed=3&assist=0.3" 90   # serves: boxes and faults
 node tools/timing-check.cjs "debug=1&seed=5&practice=1&speed=0.3" 20  # the timing meter vs the real hit
-python3 tools/make_music.py                   # the two music loops (needs numpy, ffmpeg)
 blender42 -b --disable-autoexec --python blender/make_courts.py   # the court scenery
 ```
 
@@ -892,9 +891,30 @@ fanfare, applause, star dings, climb and rank-up, the crowd rising with the rall
 console errors. Listening clips (the same 21 s of a match with the old tones and the new
 sounds) were sent to the user; the levels were set from measurements of that mix.
 
-Music: the user is finding songs. When they come, they replace `music_title.ogg` and
-`music_match.ogg` (trimmed to loop, levelled under the effects, the music player is at
--9 dB).
+Music: the user is finding songs (they came the same day; see "The soundtrack" below).
+
+## The soundtrack (Dec 5, 2026)
+
+The user sent two songs ("Suno tennis song" and "Generic tennis song", about 3:26 and
+3:38, made with Suno) and asked for them as the game's soundtrack. They replace the two
+code-made loops (`music_title.ogg`, `music_match.ogg` and `tools/make_music.py` are gone).
+
+- Files: `project/audio/music/song_1.ogg` (the Suno tennis song) and `song_2.ogg` (the
+  generic one). Made from the MP3s with ffmpeg: tags stripped, a fixed gain to -18 LUFS
+  (the old title loop's loudness, so the effects' mix holds; -4.4 and -4.8 dB, peaks
+  about -3.5 dBFS, no limiter), 44.1 kHz stereo Vorbis `-q:a 1` (about 75 kb/s, 2 MB each):
+  `ffmpeg -i in.mp3 -map_metadata -1 -af volume=-4.4dB -ar 44100 -ac 2 -c:a libvorbis -q:a 1 out.ogg`.
+  The source MP3s are not in the repo. The game data grew from 4.9 MB to 8.9 MB.
+- `autoload/sfx.gd`: `SONGS` in playing order; the first song of a visit is random and
+  each song is followed by the other. `music("title" | "match" | "")` no longer restarts
+  anything: it sets the volume (`MUSIC_DB`: -9 dB on the title, -13 dB under a match,
+  gliding 12 dB/s) and starts or fades out the player. Both songs open loud and end with a
+  fade of about 10 s, so they were not trimmed to loop. The debug hook shows `music`
+  (song and volume).
+
+Checked: tests 147/0; in the browser build the song carried on from the title into the
+match and slid from -9 to -13 dB, no console errors; a headless run seeking to a song's end
+showed the next song starting, and the music turning off and on again.
 
 ## Next steps
 
