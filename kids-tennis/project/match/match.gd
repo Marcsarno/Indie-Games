@@ -740,8 +740,13 @@ func _on_intent(d: Dictionary) -> void:
 			# A sideways swipe before the ball is hers to hit, or towards a wide ball she has
 			# not run to yet, is a run that way. Inside the window it is her forehand
 			# (right) or backhand (left).
-			if dir != 0 and not _manual() and not two_p and (run_need != 0 or not open):
-				if run_need == 0 and pending.is_empty():
+			# "Has to run" is what the meter shows (RUN!): once she is in reach of a wide
+			# ball anyway, the meter says SWIPE! and a sideways swipe is her stroke. It used
+			# to stay a run until she had swiped once, so a forehand made her dash instead
+			# of hit, and the wrong way stepped her off the ball with nothing on the meter.
+			var must_run := _must_run()
+			if dir != 0 and not _manual() and not two_p and (must_run or not open):
+				if not must_run and pending.is_empty():
 					# Too early or too late to be a stroke: the meter says which.
 					if _ball_coming() and _shown_at(at) == "too early":
 						_mark_meter(at, false)
@@ -963,9 +968,9 @@ func _dash(dir: int) -> void:
 		me.speed_scale = DASH_SPEED
 		me.shuffle = false
 		return
-	if coming and run_need == 0:
-		# A ball she is already running to by herself: a swipe the other way does not
-		# pull her off it.
+	if coming:
+		# A swipe away from a ball that is coming (one she runs to by herself, or a wide
+		# one the RUN! arrow points the other way to) does not pull her off it.
 		return
 	var x := clampf(me.position.x + dir * 1.0, -(court.half_w + 1.2), court.half_w + 1.2)
 	me.target = Vector3(x, 0.0, me.target.z)

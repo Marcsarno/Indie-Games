@@ -813,6 +813,45 @@ Pictures: `docs/shots/cpu_chases.png` (before: her perfect ball goes to the midd
 CPU waits; after: it goes to the far corner and the CPU runs for it),
 `docs/shots/strokes_meter.png` (the forehand and backhand arrows, WRONG WAY!, GOOD!).
 
+## The timing meter, made plainer (Dec 5, 2026)
+
+The user found the meter confusing at first ("the meter charges from left to right" while
+the backhand is a swipe left), tried a mirrored version, then changed their mind ("I
+understand the meter for timing better now") and asked to keep it left-to-right but tune
+it so it "looks and behaves well and an 8 year old can understand it". The mirrored and
+vertical meters were thrown away; nothing of them shipped.
+
+What changed (`match/hud.gd` `_draw_meter`):
+
+- **One big round button says which way**, over the end of the bar on that side: an arrow
+  in a disc, FOREHAND or BACKHAND under it. Before, two thin arrows with both words sat
+  over the bar on every ball, even when only one way was right; on a ball straight at her
+  (either way works) it now shows one. Its colour is the timing: grey while it is too
+  early, white when READY, green and pulsing on SWIPE! and QUICK! (a late swipe still
+  hits), gold on NOW! (perfect; a navy arrow there, white would vanish on gold). Once the
+  chance has gone it goes away.
+- **Serve:** the button points UP. **A wide ball:** the button turns orange and says RUN,
+  pointing the way to run (the yellow chevrons by her feet still show it too).
+- **WRONG WAY!:** the button flashes red and points the right way, so the mistake teaches.
+- **A small arrow on the gold** points the same way as the button: when the ball is on it,
+  swipe that way. SLAM (up) stays small under the middle while it is good.
+- **A bigger ball** (25 px against 20) with a three-dot trail, so the way it is moving
+  reads at a glance.
+
+Two behaviour fixes found while filming it (`match/match.gd`):
+
+- A sideways swipe stayed a run for a wide ball even after she had got there and the
+  meter said SWIPE!: her forehand made her dash instead of hit. `_on_intent` now asks
+  `_must_run()` (what the meter shows as RUN!), not the raw `run_need`.
+- A swipe the wrong way while a wide ball was coming stepped her off it with nothing on
+  the meter. `_dash` now ignores any swipe away from a coming ball.
+
+Checked: tests 147/0; `tools/timing-check.cjs` (every shown word matches the real hit; it
+now expects WRONG WAY! for its deliberate wrong-way swipe instead of the timing word);
+filmed frames of a wrong-way swipe, a backhand, a serve and a run. Picture:
+`docs/shots/meter_badge.png` (before: two arrows and a small ball; now: the button in
+each state).
+
 ## Next steps
 
 **Phase 3 is planned in `docs/PHASE3.md`** (Dec 4, 2026, after the user's playtest: too

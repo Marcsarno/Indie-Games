@@ -437,35 +437,78 @@ func _draw_meter(c: Control) -> void:
 	var lr := Rect2(r.position.x, y0 - 82.0, r.size.x, 64.0)
 	if word != "":
 		_txt(c, lr, word, size, Color(col, a), HORIZONTAL_ALIGNMENT_CENTER, 12)
-	# Which way (the user: "swipe left for your backhand or right for the forehand"): a big
-	# arrow off the end of the bar on the ball's side, FOREHAND or BACKHAND under it, both
-	# when the ball comes straight at her; and a small SLAM up the middle while it is GOOD.
-	if on and not show_mark and not bool(m.swung) and int(m.run) == 0 and not bool(m.get("serve", false)):
-		var ph := String(m.phase)
-		var live := ph in ["early", "good", "perfect", "late"]
-		var k := 1.0 if live else 0.45
-		var sd := int(m.get("side", 1))
-		var bob := 6.0 * sin(_t * 10.0) if ph in ["good", "perfect"] else 0.0
-		for s2: int in [-1, 1]:
-			if s2 != sd and not bool(m.get("either", false)):
-				continue
-			var ac := (col if live else Color.WHITE)
-			var x0 := r.get_center().x + s2 * (r.size.x * 0.5 - 36.0) + s2 * bob
-			_arrow(c, Vector2(x0 - s2 * 46.0, y0 - 46.0), Vector2(x0 + s2 * 34.0, y0 - 46.0), Color(ac, k))
-			var stroke_name := "FOREHAND" if s2 > 0 else "BACKHAND"
-			_txt(c, Rect2(x0 - 80.0, y0 - 100.0, 160.0, 30.0), stroke_name, 22, Color(1, 1, 1, 0.85 * k), HORIZONTAL_ALIGNMENT_CENTER, 6)
-		if ph in ["good", "perfect"]:
-			var mid := Vector2(r.get_center().x, y0 + h + 34.0)
-			_txt(c, Rect2(mid.x - 70.0, mid.y + 4.0, 140.0, 28.0), "SLAM", 20, Color(1, 1, 1, 0.65), HORIZONTAL_ALIGNMENT_CENTER, 5)
-			c.draw_colored_polygon(PackedVector2Array([mid + Vector2(0, -12), mid + Vector2(-10, 4), mid + Vector2(10, 4)]),
-				Color(1, 1, 1, 0.65))
-	# The ball, sliding towards the gold.
+	# Which way, as one big round badge over the end of the bar on that side: the swipe to
+	# make now (the user wanted it clear enough for an 8-year-old). FOREHAND (right) or
+	# BACKHAND (left) under it; UP on a serve; RUN (orange) towards a wide ball. A ball
+	# straight at her takes either swipe, but only one is shown: two arrows told her
+	# nothing. After a swipe the wrong way, it shows the right way in red.
+	var serve := bool(m.get("serve", false))
+	var sd := int(m.get("side", 1))
+	if sd == 0:
+		sd = 1
+	var ph := String(m.get("phase", ""))
+	var bdir := Vector2.ZERO
+	var bname := ""
+	var bcol := Color.WHITE
+	var bk := 1.0
+	var pulse := false
+	if on and not show_mark and not bool(m.swung) and ph != "too late":
+		if int(m.run) != 0:
+			bdir = Vector2(signf(float(m.run)), 0)
+			bname = "RUN"
+			bcol = Color("ffa04d")
+			pulse = true
+		else:
+			bdir = Vector2(0, -1) if serve else Vector2(sd, 0)
+			bname = "UP" if serve else ("FOREHAND" if sd > 0 else "BACKHAND")
+			match ph:
+				"too early":
+					bk = 0.5
+				"good", "late":
+					# Green while a swipe still hits (QUICK! is late, not missed).
+					bcol = Color("6be36b")
+					pulse = true
+				"perfect":
+					bcol = GOLD
+					pulse = true
+	elif show_mark and String(_mark.label) == "wrong way":
+		bdir = Vector2(sd, 0)
+		bname = "FOREHAND" if sd > 0 else "BACKHAND"
+		bcol = Color("ff6b5a")
+		bk = a
+		pulse = fmod(float(_mark.t), 0.3) < 0.15
+	if bdir != Vector2.ZERO:
+		var side_x := bdir.x if bdir.x != 0.0 else 1.0
+		var bc := Vector2(r.get_center().x + side_x * (r.size.x * 0.5 - 34.0), y0 - 54.0)
+		var br := 40.0 * (1.0 + (0.12 * absf(sin(_t * 9.0)) if pulse else 0.0))
+		c.draw_circle(bc, br + 6.0, Color(NAVY, bk))
+		c.draw_circle(bc, br, Color(bcol, bk))
+		var light := bcol == Color.WHITE or bcol == GOLD
+		_arrow(c, bc - bdir * 22.0, bc + bdir * 24.0, Color(NAVY, bk) if light else Color(1, 1, 1, bk))
+		_txt(c, Rect2(bc.x - 90.0, y0 + h + 10.0, 180.0, 30.0), bname, 24, Color(1, 1, 1, 0.95 * bk),
+			HORIZONTAL_ALIGNMENT_CENTER, 6)
+	# On the gold, a small arrow the same way: when the ball is there, swipe that way.
+	if bdir != Vector2.ZERO and bname != "RUN" and not serve:
+		var gx := (xp0 + xp1) * 0.5
+		var tri := PackedVector2Array([Vector2(gx + sd * 9.0, cy), Vector2(gx - sd * 7.0, cy - 10.0), Vector2(gx - sd * 7.0, cy + 10.0)])
+		c.draw_colored_polygon(tri, Color(NAVY, 0.85 * bk))
+	# SLAM (straight up) is the other choice: small, up the middle, while it is GOOD.
+	if on and not show_mark and not bool(m.swung) and int(m.run) == 0 and not serve and ph in ["good", "perfect"]:
+		var mid := Vector2(r.get_center().x, y0 + h + 30.0)
+		_txt(c, Rect2(mid.x - 70.0, mid.y + 4.0, 140.0, 28.0), "SLAM", 20, Color(1, 1, 1, 0.7), HORIZONTAL_ALIGNMENT_CENTER, 5)
+		c.draw_colored_polygon(PackedVector2Array([mid + Vector2(0, -12), mid + Vector2(-10, 4), mid + Vector2(10, 4)]),
+			Color(1, 1, 1, 0.7))
+	# The ball, sliding towards the gold, bigger, with a short trail so the way it is going
+	# shows in a single glance.
 	if on and float(m.dt) <= l + 0.05:
+		for k2 in [3, 2, 1]:
+			var tx := _meter_x(r, e, l, float(m.dt) - 0.05 * k2)
+			c.draw_circle(Vector2(tx, cy), 18.0 - 2.0 * k2, Color(0.91, 0.94, 0.34, 0.16 * (4 - k2)))
 		var b := Vector2(_meter_x(r, e, l, float(m.dt)), cy)
-		c.draw_circle(b, 20.0, NAVY)
-		c.draw_circle(b, 16.0, Color("e8f056"))
-		c.draw_arc(b + Vector2(-14, 0), 11.0, -0.9, 0.9, 10, Color.WHITE, 2.5, true)
-		c.draw_arc(b + Vector2(14, 0), 11.0, PI - 0.9, PI + 0.9, 10, Color.WHITE, 2.5, true)
+		c.draw_circle(b, 25.0, NAVY)
+		c.draw_circle(b, 20.0, Color("e8f056"))
+		c.draw_arc(b + Vector2(-17, 0), 13.0, -0.9, 0.9, 10, Color.WHITE, 3.0, true)
+		c.draw_arc(b + Vector2(17, 0), 13.0, PI - 0.9, PI + 0.9, 10, Color.WHITE, 3.0, true)
 	# Her swipe: a tick where it began.
 	if marked:
 		var tick: Array = METER_WORDS.get(String(_mark.label), ["", "ffffff"])
