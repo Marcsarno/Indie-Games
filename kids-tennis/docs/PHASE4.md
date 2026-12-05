@@ -146,7 +146,7 @@ phone network, so the loading screen matters.
 |---|---|---|---|
 | 1 | Quick fixes: the end-screen overlaps, RANK UP!, who scored and why, faces by the score, quick TRY AGAIN, the big screen showing faces | small | before/after of each screen; tests; deploy |
 | 2 | Hit feel: hit stop, impact star, ball trail, bounce puffs, the point flying to the score | medium | filmed strips before/after; timing check still 100% |
-| 3 | Sound remake, crowd, rally counter, best rally | medium | a recording before/after; the crowd follows the rally count |
+| 3 | Sound remake, crowd, rally counter, best rally (sounds and crowd done Dec 5; music coming from the user) | medium | a recording before/after; the crowd follows the rally count |
 | 4 | Loading screen, home-screen app, pausing by itself | small | checked in the browser; the user adds it to the home screen |
 | 5 | Title screen with the ladder path, cups, trophy shelf; stars for rallies | medium | ladder bot run through cups 1 to 3 |
 | 6 | Tips that shrink and point-loss tips | small | a bot that keeps making one mistake sees its tip, then not once it stops |

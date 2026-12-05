@@ -251,7 +251,7 @@ func _process(dt: float) -> void:
 	if not _intro.is_empty():
 		var was_i := float(_intro.t)
 		_intro.t = was_i + dt
-		for cue: Array in [[0.0, "whoosh", 0.0], [0.14, "super_hit", -8.0], [0.55, "hit_perfect", -4.0]]:
+		for cue: Array in [[0.0, "card_whoosh", 0.0], [0.14, "card_slam", 0.0], [0.55, "sparkle", 0.0]]:
 			if was_i <= float(cue[0]) and float(_intro.t) > float(cue[0]):
 				Sfx.play(cue[1], cue[2])
 		if float(_intro.t) > INTRO_HOLD + 0.4:
@@ -272,20 +272,20 @@ func _process(dt: float) -> void:
 		_star_paint.queue_redraw()
 		# A rising sound as she climbs, a pop as the buttons come.
 		if _end.has("ladder") and _end.to != _end.from and was < CLIMB_AT and _end_t >= CLIMB_AT:
-			Sfx.play("super_rise", -6.0)
+			Sfx.play("climb")
 		var stamp := CLIMB_AT + CLIMB_T * 0.55
 		if _end.has("ladder") and _end.to != _end.from and was < stamp and _end_t >= stamp:
-			Sfx.play("super_ready")
+			Sfx.play("rank_up")
 			confetti(90)
 		if was < _buttons_at() and _end_t >= _buttons_at():
-			Sfx.play("bounce")
+			Sfx.play("ui_pop")
 	if not _end.is_empty() and _end_t >= _buttons_at():
 		_star_paint.queue_redraw()
 	if _star_paint.visible and (_stars_t < 3.0 or not _conf.is_empty()):
 		_stars_t += dt
 		while _stars_popped < stars and _stars_t >= _pop_at(_stars_popped):
 			_stars_popped += 1
-			Sfx.play("hit_perfect", -2.0 + _stars_popped * 2.0)
+			Sfx.play("star_%d" % clampi(_stars_popped, 1, 3))
 		var v := _size()
 		for piece: Array in _conf:
 			piece[1].y += 900.0 * dt

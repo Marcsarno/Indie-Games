@@ -354,7 +354,7 @@ func _tap_move(pos: Vector2) -> void:
 	tap_mark.position = Vector3(p.x, 0.04, p.z)
 	tap_mark.visible = true
 	tap_t = 0.0
-	Sfx.play("tick", -6.0)
+	Sfx.play("ui_tick")
 
 
 func _flat(a: Vector3, b: Vector3) -> float:
@@ -401,7 +401,7 @@ func _open_options(first: bool) -> void:
 	hud.show_options(in_match, first)
 	if in_match:
 		get_tree().paused = true
-	Sfx.play("tick")
+	Sfx.play("ui_tick")
 
 
 func _options_tap(id: String) -> void:
@@ -439,7 +439,7 @@ func _options_tap(id: String) -> void:
 			return
 		_:
 			return
-	Sfx.play("tick")
+	Sfx.play("ui_tick")
 	hud.refresh_options()
 
 
@@ -448,7 +448,7 @@ func _close_options() -> void:
 	get_tree().paused = false
 	Game.seen_options = true
 	Game.save()
-	Sfx.play("tick")
+	Sfx.play("ui_tick")
 
 
 ## The way of moving changed in the menu, maybe in the middle of a rally.
@@ -616,6 +616,7 @@ func _enter_serve(reposition: bool) -> void:
 	elif reposition and not practice and scoring.winner() < 0 \
 			and maxi(scoring.points[0], scoring.points[1]) == scoring.target - 1:
 		hud.flash("MATCH POINT!", Hud.GOLD, 1.4)
+		Sfx.play("drumroll")
 
 
 func _on_touched(pos: Vector2, index: int) -> void:
@@ -635,7 +636,7 @@ func _on_touched(pos: Vector2, index: int) -> void:
 					Game.p2 = browse
 				else:
 					Game.pick(browse)
-			Sfx.play("bounce")
+			Sfx.play("ui_tap")
 			_set_showcase(browse)
 		elif btn == "gear":
 			_open_options(false)
@@ -643,23 +644,23 @@ func _on_touched(pos: Vector2, index: int) -> void:
 			Game.two_player = not Game.two_player
 			pick_stage = 1
 			browse = Game.p1
-			Sfx.play("bounce")
+			Sfx.play("ui_tap")
 			_set_showcase(browse)
 		elif btn == "court":
 			var cs := CourtView.COURTS.keys()
 			Game.court = cs[(cs.find(Game.court) + 1) % cs.size()]
 			if Game.is_unlocked(Game.court):
 				Game.save()
-			Sfx.play("bounce")
+			Sfx.play("ui_tap")
 			_build_court()
 			_set_showcase(browse)
 		elif not Game.is_unlocked(browse) or not Game.is_unlocked(Game.court):
-			Sfx.play("net")
+			Sfx.play("locked")
 			hud.flash("LOCKED", Hud.GOLD, 0.6)
 		elif Game.two_player and pick_stage == 1:
 			# Now the second child picks.
 			pick_stage = 2
-			Sfx.play("bounce")
+			Sfx.play("ui_tap")
 			if not Game.is_unlocked(Game.p2) or Game.p2 == Game.p1:
 				Game.p2 = Game.unlocked.filter(func(k: String) -> bool: return k != Game.p1)[0]
 			browse = Game.p2
@@ -671,7 +672,7 @@ func _on_touched(pos: Vector2, index: int) -> void:
 		# Only the two buttons answer (hud.button_hit gives them once they have popped in).
 		swipe.eat = true
 		if btn == "home":
-			Sfx.play("bounce")
+			Sfx.play("ui_tap")
 			_show_picker()
 		elif btn == "next":
 			Sfx.play("start")
@@ -770,7 +771,7 @@ func _on_intent(d: Dictionary) -> void:
 					_mark_meter(at, false)
 				if not players[HUMAN].is_swinging():
 					players[HUMAN].swing("forehand")
-					Sfx.play("whoosh", -4.0)
+					Sfx.play("swing")
 		St.POINT_END:
 			# A swipe just after the ball went by her: the meter says it was too late.
 			if not d.tap and _missable() and pending.is_empty() and state_t < 1.0:
@@ -792,7 +793,7 @@ func _toss() -> void:
 	pending = {}
 	cpu_serve_t = toss_apex + clampf(rng.randfn(0.0, 0.05), -0.1, 0.1)
 	players[sv].toss()
-	Sfx.play("toss")
+	Sfx.play("toss", 0.0 if sv == HUMAN else -8.0)
 	# The timing meter says when; the finger beside it shows how.
 	hud.set_hint("", "swipe" if scoring.server == HUMAN else "")
 
@@ -893,7 +894,7 @@ func _launch(side: int, spec: Dictionary, q: int, serving_now := false) -> void:
 	land_ring.visible = pred.has_land and not pred.net
 	if land_ring.visible:
 		land_ring.position = Vector3(pred.land.x, 0.03, pred.land.z)
-	Sfx.play("hit_perfect" if q == HitResolver.Q_PERFECT else "hit")
+	_hit_sound(side, q, serving_now)
 	if spec.get("charged", false):
 		cam.shake(0.22)
 	if super_on:
@@ -959,7 +960,8 @@ func _set_pace(side: int, goal: Vector3, t: float, full: float) -> void:
 func _dash(dir: int) -> void:
 	var me := players[HUMAN]
 	runs_done += 1
-	Sfx.play("whoosh", -6.0)
+	Sfx.play("dash")
+	Sfx.play("step_sand" if Game.court == "beach" else "squeak")
 	var coming := _ball_coming()
 	var toward := run_need == dir or (run_need == 0 and coming and signf(stand[HUMAN].x - me.position.x) == dir)
 	if coming and toward:
@@ -1233,7 +1235,7 @@ func _on_intent_p2(d: Dictionary) -> void:
 					pending2.at = ball.sim.time
 			elif not players[CPU].is_swinging():
 				players[CPU].swing("forehand")
-				Sfx.play("whoosh", -4.0)
+				Sfx.play("swing", -10.0)
 
 
 func _cpu_hit() -> void:
@@ -1283,7 +1285,8 @@ func _end_point(winner: int, text: String) -> void:
 	if practice:
 		if winner == HUMAN:
 			view.cheer(1.0)
-			Sfx.play("win")
+			Sfx.play("point_win")
+			Sfx.play("cheer_small", -4.0)
 		hud.message("NICE!" if winner == HUMAN or practice_hits > 0 else "TRY AGAIN!", Hud.GOLD if winner == HUMAN else Color.WHITE)
 		return
 	players[winner].set_mood(1)
@@ -1291,7 +1294,8 @@ func _end_point(winner: int, text: String) -> void:
 	if two_p:
 		view.cheer(1.0)
 		hud.message(text if text != "" else "POINT!", Hud.GOLD)
-		Sfx.play("win")
+		Sfx.play("point_win")
+		Sfx.play("cheer_small")
 		return
 	if winner == HUMAN:
 		view.cheer(1.0)
@@ -1301,10 +1305,15 @@ func _end_point(winner: int, text: String) -> void:
 			word = "SUPER WINNER!"
 			players[CPU].dizzy()
 		hud.message(text if text != "" else word, Hud.GOLD)
-		Sfx.play("win")
+		Sfx.play("point_win")
+		# The crowd roars for a winner, a super or a long rally, and claps for the rest.
+		Sfx.play("cheer_big" if beat or last_super or rally >= 6 else "cheer_small")
 	else:
 		hud.message(text if text != "" else "NICE TRY!")
-		Sfx.play("lose", -4.0)
+		Sfx.play("point_lose")
+		if rally >= 5:
+			# A long rally lost: the crowd is sorry too.
+			Sfx.play("aww")
 		if last_hitter == CPU:
 			# The player missed a ball. After two in a row, widen the hit window.
 			miss_streak += 1
@@ -1330,24 +1339,62 @@ func _on_ball_event(ev: int) -> void:
 		else:
 			_end_point(1 - last_hitter, "NET")
 	elif ev == BallSim.EV_BOUNCE:
-		Sfx.play("bounce")
+		_bounce_sound()
 		if ball.sim.bounces == 1:
 			land_ring.visible = false
 			if serving:
 				serving = false
 				view.set_serve_box(serve_box, 0.0)
 				if not CourtSpec.in_box(ball.sim.pos, serve_box):
-					Sfx.play("out")
+					Sfx.play("fault")
 					_fault()
 			elif not court.is_in(ball.sim.pos, 1 - last_hitter):
-				Sfx.play("out")
+				# A ball only just out makes the crowd go "ooh".
+				var miss := maxf(absf(ball.sim.pos.x) - court.half_w, absf(ball.sim.pos.z) - court.half_len)
+				if miss < 0.45:
+					Sfx.play("ooh")
 				_end_point(1 - last_hitter, "OUT")
 		elif ball.sim.bounces == 2:
 			_end_point(last_hitter, "")
 
 
+## The racket: hers knocks (rings on a perfect, cracks on a slam); the CPU's is further
+## away. The super shot has its own sound (`_super_contact`).
+func _hit_sound(side: int, q: int, serve_hit: bool) -> void:
+	if side == CPU:
+		Sfx.play("hit_far")
+	elif super_on:
+		return
+	elif not serve_hit and String(last_shot.get("stroke", "")) == "slam" and q != HitResolver.Q_OK:
+		Sfx.play("slam")
+	else:
+		Sfx.play("hit_perfect" if q == HitResolver.Q_PERFECT else "hit")
+
+
+## The ball on the court: a knock on the hard court, a puff in the sand; softer on the far
+## side and for a slow ball.
+func _bounce_sound() -> void:
+	var near := clampf(0.5 + ball.sim.pos.z / (2.0 * court.half_len), 0.0, 1.0)
+	var pace := clampf(ball.sim.vel.length() / 14.0, 0.4, 1.0)
+	Sfx.play("bounce_sand" if Game.court == "beach" else "bounce", lerpf(-8.0, 0.0, near) + linear_to_db(pace))
+
+
+## How loud the crowd murmurs (Sfx.crowd): quiet between points, louder as a rally goes
+## on, off on the title screen, a smaller crowd at the beach and in practice.
+func _crowd_level() -> float:
+	if state == St.BOOT:
+		return -80.0
+	var lv := -9.0 if Game.court == "beach" else -6.0
+	if practice:
+		lv -= 6.0
+	if state == St.RALLY and not serving:
+		lv += minf(float(rally), 10.0) * 0.6
+	return lv
+
+
 func _physics_process(dt: float) -> void:
 	state_t += dt
+	Sfx.crowd(_crowd_level())
 	if state == St.SERVE or state == St.TOSS or (state == St.RALLY and serving):
 		view.set_serve_box(serve_box, (1.0 if second_serve else 0.7) + 0.25 * sin(state_t * 6.0))
 	match state:
@@ -1465,6 +1512,7 @@ func _tick_toss(dt: float) -> void:
 				serve_q = HitResolver.quality_for((float(pending.get("toss_at", toss_t)) - toss_apex) * 0.8)
 				serve_at = toss_t + SERVE_LEAD
 				players[HUMAN].swing("serve-hit", SERVE_LEAD)
+				Sfx.play("swing")
 		elif two_p:
 			if not pending2.is_empty() and toss_t > 0.15:
 				serve_q = HitResolver.quality_for((toss_t - toss_apex) * 0.8)
@@ -1497,6 +1545,7 @@ func _tick_rally(dt: float) -> void:
 			swing_started[HUMAN] = true
 			swing_clip[HUMAN] = _her_clip()
 			players[HUMAN].swing(swing_clip[HUMAN], maxf(hit_at - t, 0.03))
+			Sfx.play("swing")
 		if t >= hit_at:
 			if reach or pending.get("super", false):
 				_human_hit()
@@ -1529,8 +1578,10 @@ func _tick_rally(dt: float) -> void:
 					clip = low
 			swing_clip[CPU] = clip
 			players[CPU].swing(swing_clip[CPU], maxf(swing_t - t, 0.03))
+			Sfx.play("swing", -10.0)
 			if ai.whiff or not reach_now:
-				Sfx.play("whoosh")
+				# A lunge that will not get there: the crowd sees it coming.
+				Sfx.play("ooh", -2.0)
 		if ai.active and not ai.resolved and t >= ai.hit_t:
 			if _in_reach(CPU, _reach_cpu()) and not ai.whiff:
 				_cpu_hit()
@@ -1597,6 +1648,9 @@ func _tick_point_end(dt: float) -> void:
 			players[w].set_mood(1, "win")
 			players[1 - w].set_mood(2, "lose")
 			var won := w == HUMAN
+			# A fanfare and applause for a win; a soft tune and kinder applause for a loss.
+			Sfx.play("fanfare" if won or two_p else "lose_sting")
+			Sfx.play("applause", 0.0 if won or two_p else -6.0)
 			var stars := 3 if won else (2 if scoring.best_rally >= 4 else 1)
 			stand_mark.visible = false
 			if two_p:
@@ -1820,7 +1874,7 @@ func _publish() -> void:
 				snappedf(float(pred.get("hit", Vector3.ZERO).z), 0.01), snappedf(float(pred.get("hit_t", 0.0)), 0.01)],
 			"points": scoring.points if scoring != null else [0, 0],
 			"server": scoring.server if scoring != null else 0, "rally": rally,
-			"toss_t": toss_t, "last_point": last_point, "pending": not pending.is_empty(), "shot": last_shot, "intents": intents, "shots": shots, "swipe_id": swipe._id, "state_t": state_t, "charges": charges, "widen": widen,
+			"toss_t": toss_t, "last_point": last_point, "pending": not pending.is_empty(), "shot": last_shot, "sfx": Sfx.recent, "crowd": snappedf(Sfx.crowd_db(), 0.1), "intents": intents, "shots": shots, "swipe_id": swipe._id, "state_t": state_t, "charges": charges, "widen": widen,
 			"scale": get_viewport().scaling_3d_scale, "p1": Game.p1, "p2": Game.p2, "practice": practice,
 			"swings": swing_clip,
 		}

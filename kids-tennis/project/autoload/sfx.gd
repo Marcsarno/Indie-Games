@@ -1,42 +1,162 @@
 extends Node
-## Sound effects made in code (no audio files yet), with a cap on voices. Autoload: Sfx.
+## Sound effects, the crowd and the music. Autoload: Sfx.
+##
+## The effects are files made by tools/make_sfx.py (built from tones, noise and filters;
+## no recordings) in res://audio/sfx/. A name with variants is stored as name_1, name_2 ...
+## and each play picks one at random with a small random change of pitch, so a rally never
+## sounds like a machine. Long crowd and fanfare sounds have voices of their own, so quick
+## knocks never cut them off. The crowd's murmur loops under a match and follows `crowd()`.
 
-const RATE := 22050
-const VOICES := 8
+const VOICES := 12
+const LONG_VOICES := 4
+const DIR := "res://audio/sfx/"
+## name: [variants (0: one file without a number), volume dB, random pitch +/-, long]
+const SOUNDS := {
+	# Rackets and the ball.
+	"hit": [3, 0.0, 0.04, false],
+	"hit_perfect": [0, 0.0, 0.0, false],
+	"hit_far": [2, -4.0, 0.04, false],
+	"slam": [0, 0.0, 0.03, false],
+	"super_hit": [0, 0.0, 0.0, false],
+	"bounce": [2, -2.0, 0.06, false],
+	"bounce_sand": [2, -2.0, 0.08, false],
+	"net": [0, -1.0, 0.05, false],
+	"toss": [0, -6.0, 0.05, false],
+	# Bodies and air.
+	"swing": [2, -6.0, 0.08, false],
+	"dash": [0, -5.0, 0.08, false],
+	"squeak": [3, -8.0, 0.08, false],
+	"step_sand": [2, -6.0, 0.1, false],
+	# Calls, points, the end of a match.
+	"fault": [0, -5.0, 0.0, false],
+	"point_win": [0, -8.0, 0.0, false],
+	"point_lose": [0, -9.0, 0.0, false],
+	"drumroll": [0, 2.0, 0.0, true],
+	"fanfare": [0, -4.0, 0.0, true],
+	"lose_sting": [0, -6.0, 0.0, true],
+	# The crowd.
+	"cheer_big": [0, -6.0, 0.03, true],
+	"cheer_small": [0, -9.0, 0.04, true],
+	"ooh": [0, -8.0, 0.04, true],
+	"aww": [0, -12.0, 0.04, true],
+	"applause": [0, -7.0, 0.0, true],
+	# Screens and menus.
+	"ui_tick": [0, -4.0, 0.0, false],
+	"ui_tap": [0, -4.0, 0.05, false],
+	"ui_pop": [0, -4.0, 0.0, false],
+	"start": [0, -5.0, 0.0, false],
+	"locked": [0, -4.0, 0.0, false],
+	"sparkle": [0, -8.0, 0.0, false],
+	"star_1": [0, -12.0, 0.0, false],
+	"star_2": [0, -12.0, 0.0, false],
+	"star_3": [0, -12.0, 0.0, false],
+	"rank_up": [0, -6.0, 0.0, false],
+	"climb": [0, -7.0, 0.0, false],
+	"card_whoosh": [0, -5.0, 0.0, false],
+	"card_slam": [0, -5.0, 0.0, false],
+	# The super shot.
+	"super_ready": [0, -5.0, 0.0, false],
+	"super_rise": [0, -5.0, 0.0, false],
+}
+## The crowd's murmur at full level (crowd(0)); quieter levels are below this.
+const CROWD_DB := -8.0
+
+## The last sounds played, newest last (for the debug hook and the browser checks).
+var recent: Array[String] = []
 
 var _streams := {}
 var _players: Array[AudioStreamPlayer] = []
+var _long: Array[AudioStreamPlayer] = []
 var _next := 0
+var _next_long := 0
 var _music: AudioStreamPlayer
 var _music_id := ""
+var _crowd: AudioStreamPlayer
+var _crowd_want := -80.0
+var _rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
 	# Menu sounds play while the game is paused.
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_rng.randomize()
 	_music = AudioStreamPlayer.new()
 	_music.volume_db = -9.0
 	add_child(_music)
-	for i in VOICES:
+	for i in VOICES + LONG_VOICES:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
-		_players.append(p)
-	_streams["hit"] = _tone([[420.0, 0.05]], 0.9, 0.5)
-	_streams["hit_perfect"] = _tone([[560.0, 0.05], [840.0, 0.07]], 0.9, 0.3)
-	_streams["bounce"] = _tone([[150.0, 0.07]], 0.8, 0.2)
-	_streams["net"] = _tone([[110.0, 0.12]], 0.6, 0.6)
-	_streams["toss"] = _tone([[300.0, 0.05], [380.0, 0.05]], 0.4, 0.0)
-	_streams["win"] = _tone([[523.0, 0.1], [659.0, 0.1], [784.0, 0.1], [1047.0, 0.22]], 0.6, 0.0)
-	_streams["lose"] = _tone([[392.0, 0.14], [330.0, 0.14], [262.0, 0.26]], 0.5, 0.0)
-	_streams["start"] = _tone([[392.0, 0.08], [523.0, 0.08], [784.0, 0.16]], 0.6, 0.0)
-	_streams["charge"] = _tone([[660.0, 0.06], [880.0, 0.06], [1320.0, 0.12]], 0.5, 0.0)
-	_streams["whoosh"] = _tone([[90.0, 0.13]], 0.35, 0.95)
-	_streams["tick"] = _tone([[700.0, 0.04]], 0.4, 0.0)
-	_streams["out"] = _tone([[240.0, 0.1], [200.0, 0.16]], 0.5, 0.0)
-	# The super shot: the meter filling, the rising whoosh of the slow motion, the hit.
-	_streams["super_ready"] = _tone([[784.0, 0.06], [988.0, 0.06], [1175.0, 0.06], [1568.0, 0.16]], 0.55, 0.0)
-	_streams["super_rise"] = _sweep(140.0, 900.0, 1.0, 0.55, 0.45)
-	_streams["super_hit"] = _tone([[70.0, 0.05], [523.0, 0.06], [784.0, 0.08], [1047.0, 0.3]], 1.0, 0.35)
+		(_players if i < VOICES else _long).append(p)
+	for name: String in SOUNDS:
+		var n := int(SOUNDS[name][0])
+		var list: Array[AudioStream] = []
+		for k in maxi(n, 1):
+			var s := _load(name if n == 0 else "%s_%d" % [name, k + 1])
+			if s != null:
+				list.append(s)
+		if not list.is_empty():
+			_streams[name] = list
+	_crowd = AudioStreamPlayer.new()
+	_crowd.volume_db = -80.0
+	add_child(_crowd)
+	var loop := _load("crowd_loop")
+	if loop is AudioStreamOggVorbis:
+		(loop as AudioStreamOggVorbis).loop = true
+	_crowd.stream = loop
+
+
+func _load(file: String) -> AudioStream:
+	for ext: String in ["wav", "ogg"]:
+		var path := DIR + file + "." + ext
+		if ResourceLoader.exists(path):
+			return load(path)
+	push_warning("missing sound " + file)
+	return null
+
+
+func play(name: String, volume_db := 0.0, pitch := 1.0) -> void:
+	if not _streams.has(name):
+		return
+	var info: Array = SOUNDS[name]
+	var list: Array = _streams[name]
+	var p: AudioStreamPlayer
+	if bool(info[3]):
+		p = _long[_next_long]
+		_next_long = (_next_long + 1) % LONG_VOICES
+	else:
+		p = _players[_next]
+		_next = (_next + 1) % VOICES
+	p.stream = list[_rng.randi() % list.size()]
+	p.volume_db = float(info[1]) + volume_db
+	var j := float(info[2])
+	p.pitch_scale = pitch * (1.0 + _rng.randf_range(-j, j))
+	p.play()
+	recent.append(name)
+	if recent.size() > 24:
+		recent.pop_front()
+
+
+## The crowd's murmur: 0 is full (a long rally), lower is quieter, -80 is off. It glides
+## there rather than jumping.
+func crowd(level_db: float) -> void:
+	_crowd_want = level_db
+	if level_db > -60.0 and not _crowd.playing and _crowd.stream != null:
+		_crowd.volume_db = -60.0
+		_crowd.play()
+
+
+func _process(dt: float) -> void:
+	if not _crowd.playing:
+		return
+	var want := CROWD_DB + _crowd_want if _crowd_want > -60.0 else -80.0
+	_crowd.volume_db = move_toward(_crowd.volume_db, want, dt * (14.0 if want > _crowd.volume_db else 24.0))
+	if _crowd_want <= -60.0 and _crowd.volume_db <= -59.0:
+		_crowd.stop()
+
+
+## The crowd's murmur as heard now, in dB (-80 when it is off).
+func crowd_db() -> float:
+	return _crowd.volume_db if _crowd.playing else -80.0
 
 
 ## Background music: "title", "match", or "" for none. Off when Game.music is off.
@@ -61,59 +181,3 @@ func music(id: String) -> void:
 func refresh_music(wanted: String) -> void:
 	_music_id = "-"
 	music(wanted)
-
-
-func play(name: String, volume_db := 0.0) -> void:
-	if not _streams.has(name):
-		return
-	var p := _players[_next]
-	_next = (_next + 1) % VOICES
-	p.stream = _streams[name]
-	p.volume_db = volume_db
-	p.play()
-
-
-## A glide from `f0` to `f1` Hz over `secs`, getting louder, with some noise in it.
-func _sweep(f0: float, f1: float, secs: float, gain: float, noise: float) -> AudioStreamWAV:
-	var data := PackedByteArray()
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 9
-	var count := int(secs * RATE)
-	var phase := 0.0
-	for i in count:
-		var k := float(i) / count
-		phase += TAU * lerpf(f0, f1, k * k) / RATE
-		var env := minf(1.0, k * 3.0) * minf(1.0, (1.0 - k) * 12.0) * (0.4 + 0.6 * k)
-		var s := sin(phase) * (1.0 - noise) + rng.randf_range(-1.0, 1.0) * noise
-		var v := int(clampf(s * env * gain, -1.0, 1.0) * 32000.0)
-		data.append(v & 0xFF)
-		data.append((v >> 8) & 0xFF)
-	var w := AudioStreamWAV.new()
-	w.format = AudioStreamWAV.FORMAT_16_BITS
-	w.mix_rate = RATE
-	w.stereo = false
-	w.data = data
-	return w
-
-
-## Builds a short 16-bit mono clip from a list of [frequency, seconds] notes.
-func _tone(notes: Array, gain: float, noise: float) -> AudioStreamWAV:
-	var data := PackedByteArray()
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	for n in notes:
-		var freq: float = n[0]
-		var count := int(float(n[1]) * RATE)
-		for i in count:
-			var t := float(i) / RATE
-			var env := minf(1.0, float(i) / 60.0) * pow(1.0 - float(i) / count, 1.6)
-			var s := sin(TAU * freq * t) * (1.0 - noise) + rng.randf_range(-1.0, 1.0) * noise
-			var v := int(clampf(s * env * gain, -1.0, 1.0) * 32000.0)
-			data.append(v & 0xFF)
-			data.append((v >> 8) & 0xFF)
-	var w := AudioStreamWAV.new()
-	w.format = AudioStreamWAV.FORMAT_16_BITS
-	w.mix_rate = RATE
-	w.stereo = false
-	w.data = data
-	return w

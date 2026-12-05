@@ -69,8 +69,10 @@ What is playable now:
   backhand (each also low and high), serve toss, serve hit, win, cheer, lose, shrug. The swing starts before the ball arrives so the
   racket meets it; the player picks forehand or backhand from the side the ball is on, and
   the low, plain or high version from its height.
-- Sounds are generated in code (`autoload/sfx.gd`); the two music loops are made by
-  `tools/make_music.py` (original tunes) into `project/audio/`.
+- Sound effects are files made by `tools/make_sfx.py` (built from tones, noise and filters,
+  no recordings) in `project/audio/sfx/`, played by `autoload/sfx.gd` with a crowd murmur
+  that follows the rally; the two music loops are made by `tools/make_music.py` (original
+  tunes) into `project/audio/` and are waiting to be replaced by the user's own music.
 
 ## Still waiting on the user
 
@@ -851,6 +853,48 @@ now expects WRONG WAY! for its deliberate wrong-way swipe instead of the timing 
 filmed frames of a wrong-way swipe, a backhand, a serve and a run. Picture:
 `docs/shots/meter_badge.png` (before: two arrows and a small ball; now: the button in
 each state).
+
+## Sound effects remade, and a crowd (Dec 5, 2026)
+
+The user: "Sound effects and music will make a big difference. You work on sound effects.
+I'll go find some music." Every sound used to be a single code-made tone (the racket was a
+420 Hz blip). Now `tools/make_sfx.py` builds 49 files (numpy and ffmpeg, about 20 s; no
+recordings, so the set is original and can be remade) into `project/audio/sfx/`:
+
+- **Rackets:** her knock (three variants), a ringing one with a chime for PERFECT, a crack
+  and thump for a slam, the CPU's knock duller and further away, a boom and sparkles for
+  the super shot.
+- **The ball:** a knock on the hard court and a puff on the sand (each softer on the far
+  side and for a slow ball), the net rattling, the serve toss.
+- **Bodies:** a whoosh on every swing (hers and, quieter, the CPU's), a whoosh and a
+  sneaker squeak (a sand crunch at the beach) when she swipes to run.
+- **The crowd:** a murmur under every match that grows as a rally gets longer (its player
+  goes from -14 dB between points to -8 dB at a rally of 10; quieter at the beach), a
+  small cheer or a big roar for her points (a winner, a super, or a rally of 6 or more),
+  an "ooh" for a ball just out or the CPU lunging and missing, a kind "aww" when she loses
+  a rally of 5 or more, applause at the end. The voices are buzzy sources through vowel
+  formant filters, many at once, with claps and whistles.
+- **Calls and screens:** a soft "uh-oh" for a fault, chimes for her point and a softer two
+  notes for theirs, a drum roll at MATCH POINT!, a trumpet fanfare for a win and a gentle
+  tune for a loss, a whoosh, slam and sparkle for the opponent card, three rising star
+  dings, a riser and a chime run for the rankings climb, taps and pops for the buttons.
+
+`autoload/sfx.gd` loads them by name (a table with each one's variants, volume, random
+pitch change and whether it is long), plays a random variant at a slightly random pitch,
+gives the long crowd and fanfare sounds four voices of their own so knocks never cut them
+off, and loops the crowd murmur at the level `match.gd` `_crowd_level()` asks for each
+frame. WAVs for the short knocks (Godot stores them compressed, QOA), Ogg for the rest:
+the game data grew from 4.18 MB to 4.92 MB.
+
+Checked: tests 147/0; a browser bot played a whole match and the debug hook's `sfx` list
+(`Sfx.recent`) and `crowd` level showed every hit, bounce, swing, cheer, the drum roll,
+fanfare, applause, star dings, climb and rank-up, the crowd rising with the rally, and no
+console errors. Listening clips (the same 21 s of a match with the old tones and the new
+sounds) were sent to the user; the levels were set from measurements of that mix.
+
+Music: the user is finding songs. When they come, they replace `music_title.ogg` and
+`music_match.ogg` (trimmed to loop, levelled under the effects, the music player is at
+-9 dB).
 
 ## Next steps
 
