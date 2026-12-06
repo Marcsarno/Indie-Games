@@ -973,6 +973,15 @@ shading before and after).
 Checked: 147 tests pass, the timing check agrees on 20 of 20 swipes, and the swing poses
 of all seven re-rigged characters show no head and racket clash in the viewer.
 
+## Link preview picture (Dec 6, 2026)
+
+The user's own "Arianna's Tennis" picture (1200 by 630) shows when the link is texted or
+shared: `web/share.jpg` (saved again without metadata), copied into the build by
+`tools/export-web.sh`, named by Open Graph and Twitter tags in `project/web/shell.html`
+(title "Arianna's Tennis", absolute URL https://kids-tennis.vercel.app/share.jpg).
+Messages caches a link's preview on the phone, so a link sent before this may keep the
+old plain look; a new one shows the picture.
+
 ## Sound effects remade, and a crowd (Dec 5, 2026)
 
 The user: "Sound effects and music will make a big difference. You work on sound effects.

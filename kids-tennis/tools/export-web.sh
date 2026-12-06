@@ -11,4 +11,6 @@ GODOT=${GODOT:-godot}
 SHA=${VERCEL_GIT_COMMIT_SHA:-$(git rev-parse HEAD 2>/dev/null || echo dev)}
 STAMP="${SHA:0:7} $(date -u +%Y-%m-%d)"
 sed -i "s/__BUILD__/$STAMP/" build/web/index.html
+# The picture shown when the link is texted or shared (og:image in project/web/shell.html).
+cp web/share.jpg build/web/share.jpg
 ls -la build/web
