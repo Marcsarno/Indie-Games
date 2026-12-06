@@ -964,7 +964,11 @@ shading before and after).
   (9.9k to 11.2k).
 - **Orange run-off** on the Stadium by default (the concept's look; the user agreed to do
   the whole list). The `?runoff=` test switch is gone. The Beach keeps its own colours.
-  The stands, sky and bushes behind already follow the concept, so they were left.
+  The far end was checked against the concept (`docs/shots/far_end.png`: concept, the
+  whole court from high up, the far end close): sky, round green bushes, navy stands
+  and the orange-topped board are already the concept's. The one difference, cream
+  benches in the concept where we have stands with the crowd that follows the rally,
+  was kept on purpose.
 
 Checked: 147 tests pass, the timing check agrees on 20 of 20 swipes, and the swing poses
 of all seven re-rigged characters show no head and racket clash in the viewer.
