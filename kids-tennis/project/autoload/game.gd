@@ -138,9 +138,6 @@ var music := true
 ## made as the meter's ball reaches the gold counts as on the gold. A first guess for an
 ## iPhone (50 ms); `?lag=<ms>` tries another.
 var input_lag := 0.05
-## Test only (`?runoff=concept`): the run-off around the court in the ground's orange, as
-## in the concept art, instead of a darker shade of the court.
-var runoff := ""
 ## False until the player has seen the controls menu once.
 var seen_options := false
 ## False until the first practice rally is done.
@@ -280,8 +277,6 @@ func _ready() -> void:
 				music = kv[1] == "1"
 			"lag":
 				input_lag = clampf(float(kv[1]) / 1000.0, 0.0, 0.3)
-			"runoff":
-				runoff = kv[1]
 			"seed":
 				seed_value = int(kv[1])
 			"speed":

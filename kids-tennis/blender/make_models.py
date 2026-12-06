@@ -31,6 +31,8 @@ from lib.model import (Surf, ball, blade, group, limb, line_on, loft, material, 
 
 V = Vector
 HEAD = V((0, -.012, 1.408))
+NECK = V((0, -.012, 1.10))
+HEAD_SCALE = 1.14
 TRI_EAR = [(0, .9), (.1, 1.0), (.3, .9), (.55, .66), (.78, .4), (.93, .2), (1, .07)]
 LONG_EAR = [(0, .5), (.12, .78), (.35, 1.0), (.65, .97), (.85, .72), (.96, .38), (1, .12)]
 
@@ -373,7 +375,18 @@ def build(cid, c):
         if q < 0 and c.get("wristband"):
             limb("Wristband", sh.lerp(end, .76), sh.lerp(end, 1.0), r2 * 1.09, r2 * 1.08, M(c["wristband"]))
 
+    before = set(bpy.data.objects)
     c["head"](B)
+    # The concept sheets draw the heads bigger than the body measurements give: grow the
+    # head (and ears) about the neck, so it stays seated on the collar.
+    hk = c.get("head_scale", HEAD_SCALE)
+    for o in set(bpy.data.objects) - before:
+        if o.type == "MESH" and not o.name.startswith("Tail"):
+            for v in o.data.vertices:
+                v.co = NECK + (v.co - NECK) * hk
+            o.data.update()
+    if B.ears:
+        B.ears = tuple(NECK + (V(B.ears) - NECK) * hk)
 
     # stockier characters stand lower: everything above the shins comes down
     def D(z):
@@ -414,7 +427,7 @@ def build(cid, c):
             "upper_arm.L": P(shL), "forearm.L": P(shL.lerp(endL, .5)),
             "thigh.R": P((-L(.152, .171, s), .005, .493)), "foot.R": [round(-L(.203, .232, s), 4), -.016, foot_z],
             "thigh.L": P((L(.152, .171, s), .005, .493)), "foot.L": [round(L(.203, .232, s), 4), -.016, foot_z],
-            "tail": P(tail), "hair": P((0, .3, 1.3)),
+            "tail": P(tail), "hair": P(NECK + (V((0, .3, 1.3)) - NECK) * hk),
             "ear.R": P((-ex, ey, ez)), "ear.L": P((ex, ey, ez)),
         },
         "hands": {"R": P(endR), "L": P(endL)},

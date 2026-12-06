@@ -266,7 +266,6 @@ fraction), `move=auto|tap|stick`, `rung=0..8` (ladder step), `fumble=1`, `assist
 `viewer=<ids>` with `clip=`, `t=`, `yaw=`, `pitch=`, `dist=`, `eyes=`; `unlock=1` (every character),
 `laps=N`, `fault=1` (serves fault), `practice=1` (play the practice rally), `music=0|1`,
 `lag=<ms>` (the phone's touch and screen delay taken off every swipe's time, default 50),
-`runoff=concept` (test only: the run-off in the concept art's orange),
 `two=1` (pass-and-play), `pan=0..1` (how far the camera follows the player sideways; 0 keeps
 it still), `camat=x,y,z,lx,ly,lz` (test only: a fixed camera, used for close-ups). Example: `?diff=1&cam=55&fov=50`.
 
@@ -934,9 +933,41 @@ is colour: the concept's court sits on orange, ours on a navy run-off (chosen in
 `docs/shots/court_light.png` (concept, Stadium before and now, now with the orange
 run-off, Beach before and now, and a close-up of the far end).
 
-Next steps on the look (proposed to the user): character shading (finer baked shade, clay
-grain, glossy eyes), model details (head size, snouts, sleeve and shorts hems, mitt
-hands, rackets with the concept's string grid), then colours and scenery.
+The next steps on the look were done in the round below.
+
+## Closer to the concept: shading, heads, rackets, orange run-off (Dec 6, 2026)
+
+The user asked for the whole list, one step at a time, each checked with pictures. All
+in `docs/shots/concept_push.png` (concept sheets against the seven generated models
+before and after; concept against the match frame before and after; Mina and Barnaby's
+shading before and after).
+
+- **Character shading** (`art/chars/character.gdshader`, all ten characters): a faint
+  two-octave value-noise grain in model space (`grain` 0.022, `grain_scale` 80, none on
+  glossy parts) for the matte clay of the source renders; a warm band where light turns to
+  shade (`terminator_tint`, `terminator` 0.22), as light scatters in clay; a small
+  window catch-light on dark glossy parts only (eyes, noses: `catch_light`), always
+  up and left of the camera so the eyes look alive at any angle. A first try with
+  coarser grain looked blotchy and lit the penguin's whole beak; both fixed. The baked
+  per-vertex shade was left as it was: at match distance it already reads, and finer
+  shade would need denser meshes.
+- **Bigger heads** (`blender/make_models.py`, the seven generated characters only): the
+  concept sheets draw the head wider than the shirt; ours were narrower. Every part the
+  head function makes (not tails) now grows by `HEAD_SCALE` 1.14 about the neck
+  (`NECK`, z 1.10), so it stays on the collar; the ear and hair joints move with it. A
+  character can set `head_scale` to differ. Mina, Barnaby and Penny are the user's own
+  models and are unchanged.
+- **Rackets** (`lib/model.py` `racket()`, the seven generated): thick cream strings
+  (radius 0.0085, was 0.0055) in a 7 by 9 grid (was 5 by 7) and a slightly thicker rim
+  (0.031), as the concept draws them. The racket's size is unchanged, so the swing
+  contact points in `clip_table.gd` did not move. Triangles stay under the 12k cap
+  (9.9k to 11.2k).
+- **Orange run-off** on the Stadium by default (the concept's look; the user agreed to do
+  the whole list). The `?runoff=` test switch is gone. The Beach keeps its own colours.
+  The stands, sky and bushes behind already follow the concept, so they were left.
+
+Checked: 147 tests pass, the timing check agrees on 20 of 20 swipes, and the swing poses
+of all seven re-rigged characters show no head and racket clash in the viewer.
 
 ## Sound effects remade, and a crowd (Dec 5, 2026)
 

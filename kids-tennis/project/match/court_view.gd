@@ -7,7 +7,7 @@ extends Node3D
 
 const COURTS := {
 	"stadium": {
-		"title": "Stadium", "surface": Color("3f66b4"), "outer": Color("27417f"),
+		"title": "Stadium", "surface": Color("3f66b4"), "outer": Color("e2673a"),
 		"apron": Vector2(2.2, 2.3), "sand": 0.0,
 		"far": Color("e2673a"), "sky": Color("78c0f2"),
 		"board_at": Vector3(0, 2.55, -10.43), "board_size": 0.0115, "board_ink": Color("1f2f66"),
@@ -79,7 +79,7 @@ func build(c: CourtSpec, id := "stadium") -> void:
 	_surface_mat = ShaderMaterial.new()
 	_surface_mat.shader = load("res://art/courts/court.gdshader")
 	_surface_mat.set_shader_parameter("surface", info.surface)
-	_surface_mat.set_shader_parameter("outer", info.far if Game.runoff == "concept" else info.outer)
+	_surface_mat.set_shader_parameter("outer", info.outer)
 	_surface_mat.set_shader_parameter("half_w", w)
 	_surface_mat.set_shader_parameter("half_l", l)
 	_surface_mat.set_shader_parameter("apron", apron)

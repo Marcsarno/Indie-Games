@@ -357,17 +357,18 @@ def racket(grip, rim_mat, string_mat, ang=-.54):
 
     # the rim is an ellipse in the racket's own XZ plane
     turn = rot @ Matrix.Rotation(pi / 2, 3, "X")
-    parts = [ring("Racket orange oval rim", centre, .166, .229, .027, rim_mat, rot=turn, n=26, m=7)]
+    parts = [ring("Racket orange oval rim", centre, .166, .229, .031, rim_mat, rot=turn, n=26, m=7)]
     for q in (-1, 1):
         parts.append(rod("Racket V throat %+d" % q, rp(q * .068, -.19), rp(q * .014, -.327), .018, rim_mat, k=8))
     parts.append(rod("Racket handle", rp(0, -.30), rp(0, -.547), .036, rim_mat, k=12))
     parts.append(rod("Racket end cap", rp(0, -.533), rp(0, -.554), .044, rim_mat, k=12))
-    for j in range(-2, 3):
-        x = j * .047
-        h = .221 * sqrt(1 - (x / .157) ** 2)
-        parts.append(rod("Racket vertical string %d" % j, rp(x, -h), rp(x, h), .0055, string_mat, k=4))
+    # thick cream strings in an open grid, as the concept sheets draw them
     for j in range(-3, 4):
-        z = j * .05
+        x = j * .039
+        h = .221 * sqrt(1 - (x / .157) ** 2)
+        parts.append(rod("Racket vertical string %d" % j, rp(x, -h), rp(x, h), .0085, string_mat, k=5))
+    for j in range(-4, 5):
+        z = j * .044
         h = .157 * sqrt(1 - (z / .228) ** 2)
-        parts.append(rod("Racket horizontal string %d" % j, rp(-h, z, -.004), rp(h, z, -.004), .0055, string_mat, k=4))
+        parts.append(rod("Racket horizontal string %d" % j, rp(-h, z, -.005), rp(h, z, -.005), .0085, string_mat, k=5))
     return parts
