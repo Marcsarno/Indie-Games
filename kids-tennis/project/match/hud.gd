@@ -232,7 +232,7 @@ func _layout() -> void:
 	_row(_flash, v.y * 0.43, 90)
 	_row(_hint, v.y * HINT_Y, 90)
 	var lad := _end.has("ladder")
-	_title.add_theme_font_size_override("font_size", 72 if _picker else (88 if lad else 104))
+	_title.add_theme_font_size_override("font_size", 62 if _picker else (88 if lad else 104))
 	# With the ladder the title goes under the score pucks (they end 134 px below the inset).
 	_row(_title, (v.y * 0.105 if _picker else (WebPlatform.top + 205.0 if lad else v.y * 0.3)), 260)
 	_row(_sub, (v.y * 0.955 if _picker else (WebPlatform.top + 378.0 if lad else v.y * 0.6)), 120)
@@ -870,7 +870,7 @@ func show_picker(who: Dictionary, ladder := {}, lock := {}) -> void:
 		n.visible = true
 	for l in _score:
 		l.visible = false
-	_title.text = "PLAYER 2" if int(lock.get("stage", 1)) == 2 else ("PLAYER 1" if lock.get("two", false) else "KIDS TENNIS")
+	_title.text = "PLAYER 2" if int(lock.get("stage", 1)) == 2 else ("PLAYER 1" if lock.get("two", false) else "ARIANNA'S TENNIS")
 	_foot.text = "NEXT: PLAYER 2" if lock.get("two", false) and int(lock.get("stage", 1)) == 1 else "TAP TO PLAY"
 	_sub.text = "No sound? Check the silent switch."
 	if int(lock.get("need", 0)) > 0:

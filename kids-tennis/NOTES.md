@@ -982,6 +982,12 @@ shared: `web/share.jpg` (saved again without metadata), copied into the build by
 Messages caches a link's preview on the phone, so a link sent before this may keep the
 old plain look; a new one shows the picture.
 
+The game is now called "Arianna's Tennis" everywhere a player sees its name (the user's
+ask): the title screen (font 62 in the picker, was 72, so the longer name fits a 375 px
+wide phone), the loading screen, the browser tab and home-screen name
+(`config/name` in `project.godot`) and the print on the net's tape. The folder and the
+Vercel project keep the name kids-tennis.
+
 ## Sound effects remade, and a crowd (Dec 5, 2026)
 
 The user: "Sound effects and music will make a big difference. You work on sound effects.

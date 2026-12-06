@@ -113,7 +113,7 @@ func build(c: CourtSpec) -> void:
 	for side in [-1.0, 1.0]:
 		for q in [-1.0, 1.0]:
 			var lb := Label3D.new()
-			lb.text = "KIDS TENNIS"
+			lb.text = "ARIANNA'S TENNIS"
 			lb.font_size = 64
 			lb.outline_size = 0
 			lb.pixel_size = 0.0011
