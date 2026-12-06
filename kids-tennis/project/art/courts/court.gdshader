@@ -20,6 +20,15 @@ uniform vec3 sand_col : source_color = vec3(0.93, 0.82, 0.6);
 uniform vec4 glow_rect = vec4(0.0);
 uniform float glow = 0.0;
 uniform vec3 glow_col : source_color = vec3(1.0, 0.86, 0.3);
+/// Light baked in Blender (make_courts.py bake_lightmap): red the sky's light (soft
+/// shade at the foot of walls, posts, the net), green the sun (soft shadows). `lm_rect`
+/// is the ground it covers: x0, z0, x1, z1 in metres.
+uniform sampler2D light_map : hint_default_white, filter_linear_mipmap, repeat_disable;
+uniform vec4 lm_rect = vec4(-12.0, -13.0, 12.0, 11.0);
+/// What the sky's shade and the sun's shadow turn a colour towards (cool, as in the
+/// concept art's soft shadows).
+uniform vec3 ao_tint : source_color = vec3(0.50, 0.46, 0.66);
+uniform vec3 sun_shade : source_color = vec3(0.70, 0.72, 0.86);
 
 varying vec3 v_wp;
 
@@ -74,9 +83,6 @@ void fragment() {
 	}
 	// A broad soft sheen towards the far end, as from a low sun.
 	col += vec3(0.05, 0.055, 0.06) * exp(-pow((p.y + l * 0.55) / 3.2, 2.0)) * (0.7 + 0.3 * g);
-	// Net shadow on the near side, soft.
-	float sh = smoothstep(0.75, 0.05, p.y) * smoothstep(-0.08, 0.06, p.y) * step(abs(p.x), w + 0.5);
-	col *= 1.0 - 0.16 * sh;
 	// Serve target box.
 	if (glow > 0.0) {
 		vec2 c = (glow_rect.xy + glow_rect.zw) * 0.5;
@@ -107,6 +113,11 @@ void fragment() {
 	vec2 e = abs(p) - vec2(w, l) - apron;
 	float edge = max(e.x, e.y);
 	col *= 1.0 - 0.25 * smoothstep(-0.12, 0.0, edge);
+	// The baked light, over everything painted on the ground (lines included).
+	vec2 luv = (p - lm_rect.xy) / (lm_rect.zw - lm_rect.xy);
+	vec2 lm = texture(light_map, luv).rg;
+	col *= mix(ao_tint, vec3(1.0), lm.r);
+	col *= mix(sun_shade, vec3(1.0), lm.g);
 	// Sand blown in from the edges, in ragged drifts, a little onto the court itself.
 	if (sand > 0.0) {
 		float n = noise(p * 1.3) * 0.6 + noise(p * 5.0) * 0.4;

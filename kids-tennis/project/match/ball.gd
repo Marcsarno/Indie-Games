@@ -29,7 +29,7 @@ func setup(court: CourtSpec) -> void:
 	mesh.mesh = Look.sphere(DRAW_RADIUS, 16)
 	mesh.material_override = m
 	add_child(mesh)
-	shadow = Look.blob(self, 0.26)
+	shadow = Look.blob(self, 0.3)
 	var gm := Look.sphere(DRAW_RADIUS, 10)
 	for i in TRAIL_N:
 		var gmat := StandardMaterial3D.new()
@@ -91,4 +91,4 @@ func sync() -> void:
 			_hist.resize(TRAIL_N)
 	shadow.position = Vector3(p.x, 0.025, p.z)
 	var k := clampf(1.0 + p.y * 0.12, 1.0, 1.6)
-	shadow.scale = Vector3(0.26 * k, 0.002, 0.26 * k)
+	shadow.scale = Vector3(0.3 * k, 1.0, 0.3 * k)

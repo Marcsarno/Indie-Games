@@ -85,7 +85,7 @@ func setup(p_side: int, p_look: String, p_stats: Dictionary, p_scale := 0.0, on_
 	run_speed = Game.run_speed(stats)
 	model_scale = p_scale if p_scale > 0.0 else Game.char_scale * MODEL_SCALE
 	if on_court:
-		Look.blob(self, 0.33 * model_scale)
+		Look.blob(self, 0.42 * model_scale)
 	_pivot = Node3D.new()
 	_pivot.scale = Vector3.ONE * model_scale
 	add_child(_pivot)

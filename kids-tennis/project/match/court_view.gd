@@ -21,6 +21,9 @@ const COURTS := {
 }
 
 const NAVY := Color("1f2f66")
+## The ground the baked light map covers: x0, z0, x1, z1 in metres (make_courts.py
+## LM_RECT, whose y is -z here).
+const LM_RECT := Vector4(-12.0, -13.0, 12.0, 11.0)
 
 var court_id := "stadium"
 var _props_mat: ShaderMaterial
@@ -54,6 +57,13 @@ func build(c: CourtSpec, id := "stadium") -> void:
 	var scene: PackedScene = load("res://art/courts/%s.glb" % court_id)
 	var props := scene.instantiate()
 	add_child(props)
+	# The light baked in Blender for the ground around the court (make_courts.py).
+	var lm_path := "res://art/courts/%s_light.png" % court_id
+	var lm: Texture2D = load(lm_path) if ResourceLoader.exists(lm_path) else null
+	if lm != null:
+		_props_mat.set_shader_parameter("light_map", lm)
+		_props_mat.set_shader_parameter("use_lm", 1.0)
+		_props_mat.set_shader_parameter("lm_rect", LM_RECT)
 	for m in props.find_children("*", "MeshInstance3D", true, false):
 		(m as MeshInstance3D).material_override = _props_mat
 		(m as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -69,11 +79,14 @@ func build(c: CourtSpec, id := "stadium") -> void:
 	_surface_mat = ShaderMaterial.new()
 	_surface_mat.shader = load("res://art/courts/court.gdshader")
 	_surface_mat.set_shader_parameter("surface", info.surface)
-	_surface_mat.set_shader_parameter("outer", info.outer)
+	_surface_mat.set_shader_parameter("outer", info.far if Game.runoff == "concept" else info.outer)
 	_surface_mat.set_shader_parameter("half_w", w)
 	_surface_mat.set_shader_parameter("half_l", l)
 	_surface_mat.set_shader_parameter("apron", apron)
 	_surface_mat.set_shader_parameter("sand", info.sand)
+	if lm != null:
+		_surface_mat.set_shader_parameter("light_map", lm)
+		_surface_mat.set_shader_parameter("lm_rect", LM_RECT)
 	mi.material_override = _surface_mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)

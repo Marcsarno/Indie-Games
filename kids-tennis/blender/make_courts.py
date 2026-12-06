@@ -18,6 +18,7 @@ import random
 import sys
 
 import bpy
+import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
@@ -33,6 +34,21 @@ AO_DIST = 2.2
 SKIN = ["#f3c7a0", "#e0a878", "#b97a4f", "#8a5a3a", "#f6d3b4"]
 SHIRTS = ["#f0604d", "#ffd23f", "#3aa6d8", "#7bc96f", "#b07cd8", "#ff9f43", "#ffffff", "#ef7fb0", "#2fb3a3"]
 HAIR = ["#3b2a20", "#6b4428", "#2b2b2b", "#c98d4a", "#8d5a2b", "#e8c07a"]
+
+# The ground's light map (bake_lightmap): what part of the ground it covers, in metres
+# (x0, x1, y0, y1, Blender axes), and its size in pixels (2.3 cm a pixel).
+LM_RECT = (-12.0, 12.0, -11.0, 13.0)
+LM_RES = 1024
+# The light baked on the ground, as the way it travels (Blender axes): high and soft,
+# a little from the far side and the left, as in the concept art, so shadows fall
+# slightly towards the camera where they can be seen (the net's on her side of it). The
+# game's own sun, which lights the characters, comes from behind the camera (look.gd);
+# from there every ground shadow fell out of sight.
+SUN_DIR = Vector((0.25, -0.42, -0.87)).normalized()
+SUN_ANGLE = 24.0
+# How far the sky's shade reaches from walls and stands, in metres.
+AO_REACH = 4.0
+NET_H = 0.75
 
 # What each part is: (gloss, motion). Motion 1 = crowd, 2 = leaves.
 TAGS = {}
@@ -376,6 +392,99 @@ def _srgb(x):
     return 12.92 * x if x <= 0.0031308 else 1.055 * x ** (1.0 / 2.4) - 0.055
 
 
+def _plane(name, x0, x1, y0, y1, z, mat):
+    o = mesh(name, [(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)], [(0, 1, 2, 3)], mat)
+    uv = o.data.uv_layers.new(name="UVMap")
+    for loop in o.data.loops:
+        x, y, _ = o.data.vertices[loop.vertex_index].co
+        uv.data[loop.index].uv = ((x - x0) / (x1 - x0), (y - y0) / (y1 - y0))
+    return o
+
+
+def _blur(a, r):
+    """A soft box blur, three times (close to a gaussian), to smooth the bake's noise."""
+    for _ in range(3):
+        for axis in (0, 1):
+            c = np.cumsum(np.pad(a, [(r + 1, r) if k == axis else (0, 0) for k in (0, 1)], mode="edge"), axis=axis)
+            a = (np.take(c, range(2 * r + 1, c.shape[axis]), axis=axis) -
+                 np.take(c, range(0, c.shape[axis] - 2 * r - 1), axis=axis)) / (2 * r + 1)
+    return a
+
+
+def bake_lightmap(name):
+    """Bakes the light falling on the ground around the court with Cycles into
+    project/art/courts/<name>_light.png: red is the sky's light (ambient occlusion: dark
+    at the foot of walls, stands, posts and chairs), green the sun (soft shadows, the same
+    sun as the game's). The game's court and ground shaders multiply their colours by it.
+    The net is drawn by the game, so a stand-in casts its shadow here: the tape and bands
+    solid, the mesh letting most light through."""
+    scn = bpy.context.scene
+    scn.render.engine = "CYCLES"
+    scn.cycles.device = "CPU"
+    scn.cycles.samples = int(opt("--samples", "96"))
+    scn.render.bake.margin = 2
+    world = bpy.data.worlds.new("Sky")
+    scn.world = world
+    world.light_settings.distance = AO_REACH
+    extra = []
+    span = W + 0.5
+    navy = material("proxy navy", "#1f2f66")
+    extra.append(box("Net tape", (0, 0, NET_H - 0.05), (span, 0.03, 0.05), navy, power=4))
+    extra.append(box("Net band", (0, 0, 0.03), (span, 0.012, 0.03), navy, power=4))
+    for q in (-1, 1):
+        extra.append(box("Net end", (q * (span - 0.03), 0, NET_H / 2), (0.03, 0.013, NET_H / 2), navy, power=4))
+    cord = material("proxy cord", "#1f2f66")
+    nt = cord.node_tree
+    out = nt.nodes.get("Material Output")
+    mix = nt.nodes.new("ShaderNodeMixShader")
+    mix.inputs[0].default_value = 0.5  # how much light the mesh lets through
+    nt.links.new(nt.nodes.get("Principled BSDF").outputs[0], mix.inputs[1])
+    nt.links.new(nt.nodes.new("ShaderNodeBsdfTransparent").outputs[0], mix.inputs[2])
+    nt.links.new(mix.outputs[0], out.inputs[0])
+    mesh_o = mesh("Net mesh", [(-span, 0, 0.06), (span, 0, 0.06), (span, 0, NET_H - 0.1), (-span, 0, NET_H - 0.1)],
+                  [(0, 1, 2, 3)], cord)
+    extra.append(mesh_o)
+    sun_data = bpy.data.lights.new("Sun", "SUN")
+    sun_data.angle = math.radians(SUN_ANGLE)
+    sun = bpy.data.objects.new("Sun", sun_data)
+    scn.collection.objects.link(sun)
+    sun.rotation_euler = SUN_DIR.to_track_quat("-Z", "Y").to_euler()
+
+    x0, x1, y0, y1 = LM_RECT
+    lm_mat = material("light map", "#ffffff", 1.0)
+    plane = _plane("Light plane", x0, x1, y0, y1, 0.003, lm_mat)
+    layers = {}
+    for kind in ("AO", "SHADOW"):
+        img = bpy.data.images.new("lm_" + kind, LM_RES, LM_RES, float_buffer=True)
+        img.colorspace_settings.name = "Non-Color"
+        node = lm_mat.node_tree.nodes.new("ShaderNodeTexImage")
+        node.image = img
+        lm_mat.node_tree.nodes.active = node
+        # The mesh is see-through to the sky's light: only its tape and bands darken it.
+        mesh_o.hide_render = kind == "AO"
+        bpy.ops.object.select_all(action="DESELECT")
+        plane.select_set(True)
+        bpy.context.view_layer.objects.active = plane
+        bpy.ops.object.bake(type=kind)
+        a = np.array(img.pixels[:], dtype=np.float32).reshape(LM_RES, LM_RES, 4)[:, :, 0]
+        layers[kind] = _blur(a, 1)
+        print("%s %s: min %.2f mean %.2f max %.2f" % (name, kind, a.min(), a.mean(), a.max()))
+    rgba = np.ones((LM_RES, LM_RES, 4), dtype=np.float32)
+    rgba[:, :, 0] = np.clip(layers["AO"], 0, 1)
+    rgba[:, :, 1] = np.clip(layers["SHADOW"], 0, 1)
+    rgba[:, :, 2] = 0.0
+    outimg = bpy.data.images.new(name + "_light", LM_RES, LM_RES)
+    outimg.colorspace_settings.name = "Non-Color"
+    outimg.pixels[:] = rgba.ravel()
+    os.makedirs(OUT, exist_ok=True)
+    outimg.filepath_raw = os.path.join(OUT, name + "_light.png")
+    outimg.file_format = "PNG"
+    outimg.save()
+    print("%s light map -> %s" % (name, outimg.filepath_raw))
+    for o in extra + [plane, sun]:
+        bpy.data.objects.remove(o, do_unlink=True)
+
+
 def bake_and_export(name):
     objs = [o for o in bpy.context.scene.objects if o.type == "MESH"]
     verts, polys = [], []
@@ -454,6 +563,8 @@ def main():
         bpy.ops.wm.read_factory_settings(use_empty=True)
         TAGS.clear()
         fn()
+        if "--no-light" not in sys.argv:
+            bake_lightmap(name)
         bake_and_export(name)
 
 

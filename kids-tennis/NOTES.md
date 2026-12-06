@@ -246,7 +246,7 @@ node tools/menu-check.cjs /tmp/menu           # first visit, every menu control,
 node tools/two-finger.cjs                     # joystick held by one finger while another serves
 node tools/serve-check.cjs "debug=1&move=auto&seed=3&assist=0.3" 90   # serves: boxes and faults
 node tools/timing-check.cjs "debug=1&seed=5&practice=1&speed=0.3" 20  # the timing meter vs the real hit
-blender42 -b --disable-autoexec --python blender/make_courts.py   # the court scenery
+blender42 -b --disable-autoexec --python blender/make_courts.py   # the court scenery and light maps (about 1 min a court)
 ```
 
 Headless Chromium needs about 120 ms between the serve's tap and its swipe; the bots wait
@@ -266,6 +266,7 @@ fraction), `move=auto|tap|stick`, `rung=0..8` (ladder step), `fumble=1`, `assist
 `viewer=<ids>` with `clip=`, `t=`, `yaw=`, `pitch=`, `dist=`, `eyes=`; `unlock=1` (every character),
 `laps=N`, `fault=1` (serves fault), `practice=1` (play the practice rally), `music=0|1`,
 `lag=<ms>` (the phone's touch and screen delay taken off every swipe's time, default 50),
+`runoff=concept` (test only: the run-off in the concept art's orange),
 `two=1` (pass-and-play), `pan=0..1` (how far the camera follows the player sideways; 0 keeps
 it still), `camat=x,y,z,lx,ly,lz` (test only: a fixed camera, used for close-ups). Example: `?diff=1&cam=55&fov=50`.
 
@@ -899,6 +900,43 @@ RUN! frame but which the game counted because she was in reach when it heard the
 (generous to her, marked in its output). Picture: `docs/shots/meter_follow.png` (before:
 the bar in the middle of the screen with the gold 70% along; now: under her spot, gold in
 the middle, a PERFECT! and a RUN!).
+
+## Baked court light and soft shadows (Dec 6, 2026)
+
+The user asked how much closer the courts and characters can get to the concept art and
+said "Do it" to the first step proposed: bake the courts' lighting in Blender.
+
+- **Light maps** (`blender/make_courts.py` `bake_lightmap`, `--samples N`, default 96,
+  `--no-light` skips it): Cycles bakes the light on the ground around each court into
+  `project/art/courts/<court>_light.png` (1024 px over x -12..12, y -11..13 m, 2.3 cm a
+  pixel): red is the sky's light (ambient occlusion reaching `AO_REACH` 4 m: soft shade at
+  the foot of walls, stands, posts, benches, the umpire's chair, ball kids), green the
+  sun's soft shadows (`SUN_DIR`, `SUN_ANGLE` 24 degrees). A stand-in net casts its shadow:
+  the tape and bands solid, the mesh letting half the light through, and no sky shade
+  from the mesh. The stand-ins and the bake plane are removed before the scenery is
+  exported, so the `.glb` files do not change.
+- The baked light comes **high and a little from the far side**, as in the concept art,
+  not from the game's sun (behind the camera, `look.gd`): from there every ground shadow
+  fell out of sight behind what cast it. The characters keep the game's sun.
+- `court.gdshader` and, for the ground, `prop.gdshader` multiply by it (`ao_tint` and
+  `sun_shade`, cool, as the concept's shadows), with `CourtView.LM_RECT` (Godot x0, z0,
+  x1, z1). The court shader's painted net shadow is gone. The PNGs are imported lossless
+  with mipmaps (their `.import` files are committed with `detect_3d/compress_to=0`); they
+  add 0.64 MB to the game data (8.9 to 9.5 MB).
+- **Soft contact shadows** (`Look.blob`): a quad with a radial fade instead of a flat
+  disc, for the players (radius 0.42 of the model scale, was 0.33) and the ball (0.3).
+
+What it does on screen: the far end reads as grounded (shade along the wall, the ball
+kids now stand on the court), and every shadow is soft. The open court changes little, as
+in the concept, where the court is flat colour. The biggest difference left in the frame
+is colour: the concept's court sits on orange, ours on a navy run-off (chosen in round 3).
+`?runoff=concept` shows it in orange, waiting on the user. Picture:
+`docs/shots/court_light.png` (concept, Stadium before and now, now with the orange
+run-off, Beach before and now, and a close-up of the far end).
+
+Next steps on the look (proposed to the user): character shading (finer baked shade, clay
+grain, glossy eyes), model details (head size, snouts, sleeve and shorts hems, mitt
+hands, rackets with the concept's string grid), then colours and scenery.
 
 ## Sound effects remade, and a crowd (Dec 5, 2026)
 

@@ -12,6 +12,12 @@ uniform float wrap = 0.45;
 /// 0 calm, 1 the crowd jumps (a point was just won).
 uniform float cheer = 0.0;
 uniform float grain = 0.035;
+/// The ground's baked light (see court.gdshader): it replaces the ground's vertex shade
+/// where it reaches.
+uniform sampler2D light_map : hint_default_white, filter_linear_mipmap, repeat_disable;
+uniform vec4 lm_rect = vec4(-12.0, -13.0, 12.0, 11.0);
+uniform float use_lm = 0.0;
+uniform vec3 sun_shade : source_color = vec3(0.70, 0.72, 0.86);
 
 varying float v_ao;
 varying float v_gloss;
@@ -57,7 +63,17 @@ void fragment() {
 		float g = noise(v_wp.xz * 9.0) * 0.6 + noise(v_wp.xz * 1.3) * 0.4;
 		base *= 1.0 + grain * (g - 0.5) * 2.0;
 	}
-	vec3 col = base * mix(shade_tint, vec3(1.0), v_ao);
+	float ao = v_ao;
+	vec3 sun = vec3(1.0);
+	if (v_kind > 2.5 && use_lm > 0.5) {
+		vec2 luv = (v_wp.xz - lm_rect.xy) / (lm_rect.zw - lm_rect.xy);
+		if (luv.x > 0.0 && luv.x < 1.0 && luv.y > 0.0 && luv.y < 1.0) {
+			vec2 lm = texture(light_map, luv).rg;
+			ao = lm.r;
+			sun = mix(sun_shade, vec3(1.0), lm.g);
+		}
+	}
+	vec3 col = base * mix(shade_tint, vec3(1.0), ao) * sun;
 	col *= mix(ground_tint, sky_tint, smoothstep(-0.9, 0.5, v_wn.y));
 	ALBEDO = col;
 	ROUGHNESS = 1.0;
