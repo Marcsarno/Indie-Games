@@ -1,16 +1,33 @@
-# Ariana's Life (working title) — plan, draft 1
+# Little Town — Arianna's life sim — plan, draft 2
 
 Status: **planning only** (Dec 10, 2026). No art, no code yet. This draft holds the concept,
 what we reuse from the other games, the tech plan and the open questions. Questions still
 open are marked **(Q#)**.
 
-**Decided by the user (Dec 10, 2026):** Ariana drives her own kid car; the game is played in
+**Character target:** `art/concept/arianna_lilah_turnaround.png` (the user's sheet, titled
+"Little Town"): soft clay-toy look, big round heads (about 1/3 of the height), small dot
+eyes, rosy cheeks, mitten hands, chunky shoes. **Arianna**: brown hair with a side part and
+a low ponytail, coral long-sleeve top, navy overalls with a yellow star and yellow buttons,
+rolled cuffs, red and cream sneakers. **Lilah** (little sister, smaller and rounder): blonde
+high ponytail with a pink band, sage top, lilac shortalls with a flower pocket, cream socks,
+pink shoes.
+
+**Decided by the user (Dec 10, 2026, second answers):** the name is **Arianna** (two n's);
+**Mom and Dad** are in it as placeholders until the user sends pictures; **three kid cars**
+to choose from; the martial art is **jiu-jitsu**, she is a **white belt about to get her
+yellow belt** (the yellow-belt graduation is a big earnable moment); her pet is her real dog
+**Baxter, a Jack Russell Terrier**; her favourite squishies are **dumplings** and
+**"Neatos"** (taken to mean the squeezy stretchy balls; ours are original designs); add her
+**school** with **2nd-grade reading and math questions** and a **recess** activity. The phone
+is new and fast, so graphics can be rich (see 6.3).
+
+**Decided by the user (Dec 10, 2026):** Arianna drives her own kid car; the game is played in
 **landscape**; the town is an **invented cute town** (no real map or photos); the first
 version has **room decorating, outfits, a pet and the Christmas season**.
 
 ## 1. The idea in one paragraph
 
-A cosy, kid-friendly 3D life simulator starring Ariana (8). She wakes up in her own house,
+A cosy, kid-friendly 3D life simulator starring Arianna (8). She wakes up in her own house,
 looks for her elf, then plans her day: drive around town, go to martial arts, have a tennis
 lesson, hunt for squishies, come home. Every activity is a short, fun mini-game. Nothing
 can be failed, everything earns something (stars, squishies, stickers, outfits, room
@@ -54,18 +71,20 @@ Wake up (bedroom) -> Find the elf -> Breakfast -> Pick the day's plans
   pose (in the cereal box, hanging from the lamp, making flour angels, zip-lining on a
   string of lights). She searches the rooms; a sparkle trail and "warmer / colder" jingle
   help if she is slow (hints after 20 s, 40 s). Found = a little scene + elf note + sticker.
-  We design our own elf (name and outfit from Ariana), not the branded one. **(Q3)**
+  We design our own elf (name and outfit from Arianna), not the branded one. **(Q3)**
 - **Her room:** squishy shelf and bed where the collected squishies sit, outfits wardrobe,
   decorations she can place (the classic life-sim "make it yours" part).
 - **Outfits:** a wardrobe of clothes, shoes and hairstyles unlocked with stars; her dojo
   uniform and tennis clothes switch on by themselves at those places.
-- **Pet:** lives at home, follows her around the house, can ride along in the car. Feed it,
-  play fetch, give it a bath; it gets its own hat and collar items. **(Q3: which animal)**
+- **Baxter** (her real Jack Russell Terrier): white with tan/brown patches, bouncy. Lives at
+  home, follows her around the house, rides along in the car, sniffs out hidden squishies
+  (and sometimes the elf). Feed him, play fetch, give him a bath, dress him in a Santa hat.
 - Small home moments: breakfast (pour cereal, flip a pancake), brush teeth.
 
 ### 4.2 Driving around town
-- **Ariana drives her own kid car** (decided): a bright, chunky mini car she can repaint
-  and add stickers to; later maybe a scooter or bike for the park paths.
+- **Arianna drives her own kid car**, picked from **three**: ideas are a pink mini Jeep, a
+  sparkly convertible and a silly one (a dumpling-shaped bubble car or a golf cart). She can
+  swap cars at home, repaint them and add stickers. Baxter rides along in the passenger seat.
 - Driving code from `city-clone/` (see 6.2): arcade handling, the low chase camera that
   turns to keep the road going up, on-screen arrows + gas/brake, the road assist,
   ambient traffic that follows lanes. Autodrive (from the Tesla) to a chosen pin is a
@@ -79,15 +98,21 @@ Wake up (bedroom) -> Find the elf -> Breakfast -> Pick the day's plans
   neighbours as a little driving job, the elf's daily mischief at home.
 
 ### 4.3 Martial arts (dojo)
-- Which art? (karate, taekwondo, jiu-jitsu...) and her real belt colour. **(Q3)**
+- **Jiu-jitsu** (decided). She starts as a **white belt** and works toward her **yellow
+  belt**; kid-friendly drills, no striking, all hugs-and-rolls style grappling, done on mats
+  in a gi.
 - Lesson mini-games, each a minute or two:
-  - **Kata / forms:** a follow-the-moves rhythm game: arrows and pictures of punches,
-    kicks and blocks slide in, she swipes the matching gesture on the beat.
-  - **Board breaking:** hold to charge, release in the green, the board splits. Thicker
-    boards as she goes.
-  - **Pad drills with the teacher:** pads pop up left/right/high/low, tap or swipe to hit.
-- Earning stripes on the belt; a **belt test** after enough stripes with a little
-  ceremony, the new belt shows on her model everywhere in the game.
+  - **Warm-up moves:** a follow-the-moves rhythm game: pictures of forward rolls, shrimps,
+    bridges and break-falls slide in, she swipes the matching gesture on the beat.
+  - **Technique drills with the coach:** a short sequence (grip, pull, sweep, escape a hold)
+    shown on the coach and a partner, then she repeats it with swipes and holds; mistakes
+    just replay the step.
+  - **Friendly rolls:** a gentle tug-of-balance game with a classmate (hold and release in
+    the green to keep position, swipe to sweep); always ends with a bow and a high five.
+- Each lesson earns a **stripe** on her white belt (four stripes). After four, the
+  **yellow-belt graduation**: the class lines up, family watches (Mom, Dad, Lilah, Baxter),
+  the coach ties the yellow belt on, confetti; the yellow belt shows on her gi from then on.
+  Later stripes on the yellow belt keep the game going.
 
 ### 4.4 Tennis lessons (tennis club)
 - Built from the tennis game's mechanics: swipe to hit (angle = lane, length = depth,
@@ -101,23 +126,46 @@ Wake up (bedroom) -> Find the elf -> Breakfast -> Pick the day's plans
   and carries straight over.
 
 ### 4.5 Squishy hunting
-- Collectible soft toys, our own designs (not the branded ones): a dumpling, a cat, a
-  frog, a cupcake, an axolotl, a cow, a narwhal... each with a name, a squeeze sound and
-  a rarity (common, sparkly, golden). The dumpling one is in the first set.
+- Collectible soft toys, our own designs (not the branded ones). Her favourites lead:
+  a **dumpling family** (bao, gyoza, soup dumpling, mochi, each with a face) and
+  **squeezy stretchy balls** in the "Neatos" spirit (squash, stretch and pop back in the
+  hand; colours, glitter, gel, galaxy). Then animals and foods: cat, frog, cupcake,
+  axolotl, cow, a Baxter look-alike pup. Each has a name, a squeeze sound and a rarity
+  (common, sparkly, golden). **Squeezing** is a real touch mechanic: pinch and drag
+  stretches it (shape keys + a soft-body wobble), release and it bounces back.
 - Where they are: hidden around the house and town (behind the couch, in a tree at the
   park, on the dojo roof), in the toy store (spend stars), from a claw machine (a gentle,
   always-wins-eventually one), and as rewards from the other activities.
 - **Squishy book:** a grid of silhouettes that fill in. Tapping one squishes it.
 - In her room they pile up on the bed and shelf.
 
+### 4.6 School (new, from the user)
+- A cheerful school building with a classroom, a library corner and a playground.
+- **Class time:** short rounds of **2nd-grade questions**, picture-supported and read
+  aloud by the narrator (tap the speaker to hear it again), with big answer buttons:
+  - **Reading:** sight words, phonics (pick the word that matches the picture, vowel teams,
+    blends), rhyming, short 2-3 sentence stories with a "who / what / where" question,
+    sequencing (put three pictures in order), simple synonyms/antonyms.
+  - **Math:** add and subtract within 100 (with and without regrouping), skip counting by
+    2s, 5s, 10s, place value (tens and ones), comparing numbers, telling time to 5
+    minutes, counting coins, simple word problems, shapes, even/odd.
+  - A question bank of a few hundred items in JSON, tagged by skill and level; the game
+    picks the next question a little harder after right answers and a little easier after
+    misses. A wrong answer gets a friendly hint and a second try, never a red X.
+  - Right answers earn stars and gold stickers for the class chart.
+- **Recess:** a short playground game. Ideas: four-square-style ball game, tag with
+  classmates, a jump-rope rhythm game, monkey bars timing, hopscotch. Start with one or
+  two and add more.
+
 ## 5. Characters
-- **Ariana** — fully rigged and animated (walk, run, idle, sit, drive, cheer, punch, kick,
+- **Arianna** — fully rigged and animated (walk, run, idle, sit, drive, cheer, punch, kick,
   block, bow, tennis swings, search, squeeze, sleep). Start from the kitchen game's
   "Arianna" likeness (ponytail, white tee with blue print) and the tennis game's rig.
-  Spelling: the kitchen game uses "Arianna"; this plan uses "Ariana" as typed. **(Q1)**
-- **Family:** Mom, Dad, little sister Lilah, the grandparents (Grammy, Babcia, Dziadziu)
-  already exist as toy likenesses in the kitchen game and can be reused. **(Q1)**
-- **Elf**, **martial arts teacher**, **tennis coach**, **the pet**, friends. **(Q1, Q3)**
+  Modelled from the user's concept sheet (above), not from the kitchen game's model.
+- **Mom** and **Dad**: placeholders in the same toy style until the user sends pictures.
+- **Lilah**: from the concept sheet; tags along at home and at some places.
+- **Baxter**, the **elf**, the **jiu-jitsu coach**, the **tennis coach**, a **teacher**, a few
+  classmates and friends. **(Q3: the elf)**
 - Style: the same bright toy look as the kitchen game (soft shading, chunky proportions).
 
 ## 6. Tech plan
@@ -126,7 +174,7 @@ Wake up (bedroom) -> Find the elf -> Breakfast -> Pick the day's plans
 - Vite + three.js + TypeScript; one single-file build for the private artifact (phone link).
 - Models from **headless Blender 4.2** Python scripts (`blender/`), exported as glTF,
   compressed with meshopt, textures as small KTX2/WebP atlases.
-- One shared character rig and clip table for every person (Ariana, family, coach...).
+- One shared character rig and clip table for every person (Arianna, family, coach...).
 - Sound: synthesised SFX (as in the city and tennis games), narrator lines from Kokoro TTS
   (`gobble-kitchen/tools/voice`), music from the user's Suno songs if wanted.
 
@@ -134,7 +182,7 @@ Wake up (bedroom) -> Find the elf -> Breakfast -> Pick the day's plans
 | Need | Source | How |
 |---|---|---|
 | Build, single-file artifact, asset script, Blender setup | `gobble-kitchen/` (`scripts/`, `vite.config.ts`, `blender/lib`) | copy and trim |
-| Ariana and family likenesses | `gobble-kitchen/blender/assets/guest.py`, `src/game/guests.ts` | upgrade to a full rig |
+| Arianna and family likenesses | `gobble-kitchen/blender/assets/guest.py`, `src/game/guests.ts` | upgrade to a full rig |
 | Character rig + animation clips | `kids-tennis/blender/lib/rig.py`, `clips.py` (branch `claude/kids-tennis-phase-1-dlmh5q`) | copy, add new clips |
 | Tennis swipe, hit timing, ball flight, CPU | `kids-tennis/project/` (GDScript) | port to TypeScript |
 | Car handling, chase camera, arrows + gas UI, autodrive, traffic, walkers | `city-clone/viewer/index.html` (driving block, `ARCADE` constants), `traffic.js`, `people.js`, `track.js` | pull out into a clean `drive/` module; drop police, robbery, damage, rockets |
@@ -143,13 +191,14 @@ Wake up (bedroom) -> Find the elf -> Breakfast -> Pick the day's plans
 | Performance lessons | `city-clone/PERF.md` | follow from day one |
 
 ### 6.3 Making it fast on a phone (budget, set before any art)
-- **Per scene:** under ~120 draw calls, under ~250k triangles, one shadow-casting light,
-  textures in a few atlases. Measured on her phone before every round.
+- The phone is new and fast (the user: "it's okay to have some graphics"), so we aim for
+  rich looks: real-time soft shadows, nicer materials, more detail and props. We still
+  measure on her phone every round and keep the habits below, so it stays smooth.
 - **Separate scenes, loaded on demand:** House, Town, Dojo, Tennis Club, Toy Store. Only one
   is in memory; a quick, fun transition (car pulling up, door opening) hides loading.
 - **Baked light:** lighting and soft shadows baked into the textures in Blender for
   houses and buildings (it looks good and costs nothing at run time); real-time shadow
-  only for Ariana and moving things.
+  only for Arianna and moving things.
 - Instancing for trees, fences, squishies, traffic; tiles culled by distance in town
   (what the city game already does).
 - Frame-rate guard: lower the render scale automatically if the phone drops below 50 fps.
@@ -160,21 +209,30 @@ Wake up (bedroom) -> Find the elf -> Breakfast -> Pick the day's plans
 
 ## 7. Build order (once the questions are answered)
 
-1. **Phase 0 — skeleton:** project setup, Ariana placeholder walking in a grey-box house,
+1. **Phase 0 — skeleton:** project setup, Arianna placeholder walking in a grey-box house,
    scene loading, save. Measure on her phone.
 2. **Phase 1 — Home + Elf:** the house in Blender, the elf hunt, her room, squishy shelf.
 3. **Phase 2 — Driving:** the driving module from the city game, small town, map pins.
 4. **Phase 3 — Tennis lesson:** port of the tennis mechanics, the club scene.
 5. **Phase 4 — Martial arts:** dojo, kata rhythm, boards, pads, belt test.
 6. **Phase 5 — Squishies everywhere:** set of ~24, toy store, claw machine, book.
-7. **Phase 6 — The day loop:** planner, clock, evening and bedtime, polish, sound, voice.
+7. **Phase 5b — School:** classroom questions, question bank, recess.
+8. **Phase 6 — The day loop:** planner, clock, evening and bedtime, polish, sound, voice.
 
 Each phase ends with a playable build on the phone link and before/after pictures.
 
-## 8. Open questions for the user
-1. **Q1 People:** name spelling (Ariana as typed, or Arianna as in the kitchen game)? Who
-   else to include (family, friends, teachers, coach)? Reuse the kitchen game's family?
-2. **Q2 Her kid car:** what should it look like (colour, style: mini Jeep, golf cart,
-   convertible, something silly)?
-3. **Q3 Details:** which martial art, and her real belt colour? The elf's name and look?
-   Her favourite real squishies (ours stay original but in the same spirit)? Which pet?
+## 8. How we build it (the user's request, Dec 10, 2026)
+
+The user will switch the session model to **Fable 5.2** and wants Claude to act as **the
+boss**: plan each phase, split it into small, clearly briefed jobs for helper agents
+(Blender model scripts, code modules, the question bank, sound), run independent jobs in
+parallel, and check every result itself (renders and screenshots against the concept
+sheet, tests, phone-size playthroughs) before it is accepted. Agents get a narrow job, the
+files to read and a definition of done; the boss keeps the plan, the integration and this
+file up to date, and reports with before/after pictures.
+
+## 9. Open questions for the user
+1. **The elf:** name and look?
+2. **Mom and Dad:** pictures later (placeholders until then).
+3. **"Neatos":** are these the squeezy stretchy balls (like NeeDoh)? Any favourite kinds?
+4. **The three kid cars:** any must-haves for the three?
