@@ -1,3 +1,6 @@
+> **Moved (Dec 19, 2026):** Little Town now lives in its own repository, `Marcsarno/little-town`. This folder is a
+> frozen copy; see `MOVED.md`.
+
 # Little Town notes
 
 **Start here**, then `PLAN.md` (the design) and `docs/CONTRACTS.md` (how the parts fit).
