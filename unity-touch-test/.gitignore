@@ -1,0 +1,8 @@
+unity/[Ll]ibrary/
+unity/[Tt]emp/
+unity/[Ll]ogs/
+unity/[Uu]serSettings/
+unity/[Oo]bj/
+*.csproj
+*.sln
+*.slnx
