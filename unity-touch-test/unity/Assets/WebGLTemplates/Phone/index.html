@@ -15,6 +15,11 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none;
 <body>
 <canvas id="unity-canvas" tabindex="-1"></canvas>
 <div id="load"><div id="msg">Loading…</div><div id="bar"><div id="fill"></div></div></div>
+<script>
+// Unity 6000.7.1f1: with JSPI on, every touch throws "SuspendError" and never reaches the game.
+// Hiding JSPI makes Unity use its own fallback for browsers that lack it.
+delete WebAssembly.promising; delete WebAssembly.Suspending;
+</script>
 <script src="Build/{{{ LOADER_FILENAME }}}"></script>
 <script>
 createUnityInstance(document.getElementById("unity-canvas"), {

@@ -15,10 +15,10 @@ const type = f => /\.wasm/.test(f) ? 'application/wasm' : /\.js/.test(f) ? 'text
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const ctx = await b.newContext({ ...devices['iPhone 13'], defaultBrowserType: undefined, deviceScaleFactor: 1 });
   const p = await ctx.newPage(); const errs = [];
-  p.on('console', m => m.type() === 'error' && errs.push(m.text())); p.on('pageerror', e => errs.push(String(e)));
+  p.on('console', m => m.type() === 'error' && errs.push(m.text())); p.on('pageerror', e => errs.push(e.stack || String(e)));
   p.on('response', r => r.status() >= 400 && errs.push(r.status() + ' ' + r.url()));
   const t0 = Date.now(); await p.goto(url); 
-  await p.waitForFunction(() => window.game || /Could not/.test(document.body.textContent), null, { timeout: 90000 });
+  await p.waitForFunction(() => window.game || /Could not/.test(document.getElementById('msg')?.textContent), null, { timeout: 90000 });
   console.log('loaded in', Date.now() - t0, 'ms;', await p.evaluate(() => window.game ? 'running' : document.body.innerText));
   await p.waitForTimeout(3000); await p.screenshot({ path: out + '/1-start.png' });
   const { width: W, height: H } = p.viewportSize(), c = await ctx.newCDPSession(p);
