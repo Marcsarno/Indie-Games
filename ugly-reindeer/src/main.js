@@ -7,11 +7,13 @@ import { Sound } from './audio.js';
 import { LINES } from './lines.js';
 import { LEVELS } from './levels.js';
 import { Title } from './title.js';
+import { look, bestTurn, loose } from './sight.js';
+import { makeSmash, rippleMat } from './smash.js';
 
 const $ = i => document.getElementById(i), V = (x, y, z) => new THREE.Vector3(x, y, z);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t, ease = t => 1 - (1 - t) ** 3;
 const back = t => 1 + 2.4 * (t - 1) ** 3 + 1.4 * (t - 1) ** 2, damp = (a, b, k, dt) => mix(b, a, Math.exp(-k * dt));
-const query = new URLSearchParams(location.search), RATE = 27, FLY = .2;
+const query = new URLSearchParams(location.search), RATE = 30, FLY = .2;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches ? .25 : 1;
 const sound = new Sound(), buzz = n => { try { navigator.vibrate?.(n); } catch { } };
 
@@ -38,7 +40,7 @@ const FLAKES = 230, snow = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.5, 
 
 // ---------------------------------------------------------------- the reindeer
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E3 = new THREE.Euler(), A = V(0, 0, 0), Bv = V(0, 0, 0), S3 = V(1, 1, 1), K = new THREE.Color();
-let lev = 0, L = LEVELS[0], model = null; const models = [], CY = 17, MAX = 4800, HEX0 = [...HEX], P = k => L.id + '_' + k, rig = new THREE.Group(), skin = new THREE.Group(); rig.add(skin); world.add(rig);
+let lev = 0, L = LEVELS[0], model = null; const models = [], CY = 17, MAX = 4800, HEX0 = [...HEX], P = k => L.id + '_' + k, rig = new THREE.Group(), skin = new THREE.Group(), tip = new THREE.Group(); rig.add(skin); tip.add(rig); world.add(tip);
 const colorOf = i => { const n = ((i * 7919) % 97) / 97 - .5; return K.set(HEX[model.col[i]]).multiplyScalar(1 + n * .1); };
 let board, mesh, at, where, shown;
 const skinGeo = cube.clone(), aoA = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4), aoB = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4); aoA.setUsage(THREE.DynamicDrawUsage); aoB.setUsage(THREE.DynamicDrawUsage); skinGeo.setAttribute('aoA', aoA); skinGeo.setAttribute('aoB', aoB);
@@ -48,7 +50,7 @@ function shade(k) {                                              // corner darkn
   for (let q = 0; q < 8; q++) { const sx = q & 1 ? 1 : -1, sy = q & 2 ? NX : -NX, sz = q & 4 ? NX * NY : -NX * NY; let o = 0; if (y === 0 && sy < 0) o = 2; else o = isOpen(i + sx) + isOpen(i + sy) + isOpen(i + sz) + isOpen(i + sx + sy) + isOpen(i + sx + sz) + isOpen(i + sy + sz) + isOpen(i + sx + sy + sz); (q < 4 ? aoA : aoB).array[k * 4 + (q & 3)] = far * (o >= 4 ? 1 : .25 + o * .19); }
 }
 let scan = 0; const reshade = n => { for (let q = 0; q < n && shown; q++) { scan = (scan + 1) % shown; shade(scan); } aoA.needsUpdate = aoB.needsUpdate = true; };
-mesh = new THREE.InstancedMesh(skinGeo, cubeMat({ roughness: .27, envMapIntensity: 1.15 }, true), MAX); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; skin.add(mesh);
+mesh = new THREE.InstancedMesh(skinGeo, rippleMat(cubeMat({ roughness: .27, envMapIntensity: 1.15 }, true)), MAX); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; skin.add(mesh);
 const put = i => { const [x, y, z] = pos(i); mesh.setMatrixAt(shown, M.makeTranslation(x, y + .5, z)); mesh.setColorAt(shown, board.exposed.has(i) ? colorOf(i) : K.set(0x0a0604)); at[shown] = i; shade(shown); where.set(i, shown++); };
 const drop = i => { const k = where.get(i); if (k === undefined) return; where.delete(i); const l = --shown; if (k !== l) { mesh.getMatrixAt(l, M); mesh.setMatrixAt(k, M); mesh.getColorAt(l, K); mesh.setColorAt(k, K); at[k] = at[l]; for (const q of [aoA, aoB]) q.array.copyWithin(k * 4, l * 4, l * 4 + 4); where.set(at[k], k); } mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true; };
 const showFresh = () => { for (const i of board.fresh) if (board.col[i] >= 0) { const k = where.get(i); if (k === undefined) put(i); else { mesh.setColorAt(k, colorOf(i)); shade(k); } } board.fresh.length = 0; mesh.count = shown; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; };
@@ -56,9 +58,6 @@ const santa = santaMesh(big, SANTA), sp = santa.userData.parts, SMALL = .37; san
 const partTotal = {}, partLeft = {};
 
 // ---------------------------------------------------------------- flying bits
-const BITS = 620, bits = new THREE.InstancedMesh(cube, cubeMat({ roughness: .3 }), BITS), bit = Array.from({ length: BITS }, () => ({ l: 0 })); bits.frustumCulled = false; bits.castShadow = false; world.add(bits); let bi = 0;
-for (let i = 0; i < BITS; i++) { bits.setMatrixAt(i, M.makeScale(0, 0, 0)); bits.setColorAt(i, K.set(0xffffff)); }
-function spawn(p, v, s, hex, life) { const b = bit[bi]; b.p = b.p || V(0, 0, 0); b.v = b.v || V(0, 0, 0); b.p.copy(p); b.v.copy(v); b.s = s; b.l = b.L = life; b.r = [Math.random() * 6, Math.random() * 6, 0]; b.w = [Math.random() * 16 - 8, Math.random() * 16 - 8, Math.random() * 8 - 4]; bits.setColorAt(bi, K.set(hex)); bits.instanceColor.needsUpdate = true; bi = (bi + 1) % BITS; }
 const radial = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), l = g.createRadialGradient(32, 32, 0, 32, 32, 32); l.addColorStop(0, 'rgba(255,255,255,1)'); l.addColorStop(.25, 'rgba(255,240,200,.85)'); l.addColorStop(1, 'rgba(255,220,160,0)'); g.fillStyle = l; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
 const star = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.translate(64, 64); const l = g.createRadialGradient(0, 0, 0, 0, 0, 40); l.addColorStop(0, 'rgba(255,255,240,1)'); l.addColorStop(.3, 'rgba(255,214,110,.85)'); l.addColorStop(1, 'rgba(255,130,20,0)'); g.fillStyle = l; g.fillRect(-64, -64, 128, 128); for (let k = 0; k < 8; k++) { const n = k % 2 ? 34 : 62; g.rotate(Math.PI / 4); const m = g.createLinearGradient(0, 0, n, 0); m.addColorStop(0, 'rgba(255,255,235,.95)'); m.addColorStop(1, 'rgba(255,190,70,0)'); g.fillStyle = m; g.beginPath(); g.moveTo(0, -6); g.lineTo(n, 0); g.lineTo(0, 6); g.fill(); } return new THREE.CanvasTexture(c); })();
 const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: radial, color: 0xff2a1a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false })); skin.add(glow);
@@ -69,8 +68,8 @@ function setLevel(n) {
   $('mName').textContent = L.meter; $('mPic').src = $('f' + n).src; $('lostPic').src = pics['smug_' + L.pic]; $('lost').querySelector('h2').textContent = L.lost[0]; $('lost').querySelector('p').textContent = L.lost[1]; $('end').querySelector('h2').textContent = L.out[0]; $('end').querySelector('p').textContent = L.out[1];
   $('bribe').textContent = n ? 'Bribe with a cookie' : 'Bribe him with a cookie'; $('again').textContent = n < LEVELS.length - 1 ? 'Next victim' : 'Do it all again';
 }
-const FL = 70, flashes = Array.from({ length: FL }, () => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: star, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false })); s.visible = false; s.userData.l = 0; world.add(s); return s; }); let fi = 0;
-const flash = (p, s = 2.6, l = .11) => { const f = flashes[fi = (fi + 1) % FL]; f.position.copy(p); f.userData.l = f.userData.L = l; f.userData.s = s; f.material.rotation = Math.random() * 6; f.visible = true; };
+const smash = makeSmash({ world, rig, cam, cube, mat: cubeMat({ roughness: .3 }), star, glow: radial, sound, calm }), spawn = (p, v, s, hex, life) => smash.piece(p, v, s, hex, life), flash = (p, s, l) => smash.flash(p, s, l);
+smash.onLand = () => { shake = Math.min(shake + .3, .7); kick.sv -= 1.2; };
 // shots: a bright round head with a soft tail, drawn over everything in screen space
 const streakT = (() => { const c = document.createElement('canvas'); c.width = 128; c.height = 32; const g = c.getContext('2d'), l = g.createLinearGradient(0, 0, 112, 0); l.addColorStop(0, 'rgba(255,150,30,0)'); l.addColorStop(.6, 'rgba(255,196,70,.75)'); l.addColorStop(1, 'rgba(255,246,205,.95)'); g.fillStyle = l; g.beginPath(); g.moveTo(0, 16); g.lineTo(112, 4); g.lineTo(112, 28); g.fill(); g.shadowColor = 'rgba(255,150,20,.95)'; g.shadowBlur = 9; g.fillStyle = '#fff'; g.beginPath(); g.arc(111, 16, 12, 0, 7); g.fill(); return new THREE.CanvasTexture(c); })();
 const SH = 90, streaks = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).translate(-.38, 0, 0), new THREE.MeshBasicMaterial({ map: streakT, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }), SH); streaks.frustumCulled = false; streaks.renderOrder = 50; hud.add(streaks);
@@ -78,15 +77,15 @@ const muzz = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.Me
 
 // ---------------------------------------------------------------- state
 let W = 1, H = 1, X0 = 0, pitch = 60, trayY = 0, rowY = 0, upp = .1, state = 'title', T = 0, speed = 1, hitstop = 0, shake = 0;
-let cols = [], tray = [], slots = SLOTS, trayG = null, shots = [], held = new Set(), streak = 0, streakT0 = 0, taps = 0, mode = '', cakes = 2, hooks = 2, cookies = 1, stuckT = 0, idleT = 0, spinUp = 0, removed = 0, startT = 0, breached = false, fly = null, lost = 0, rush = false, rushT = 0;
-let yaw = -.12, spin = 0, dragging = null, dragHold = 0, hudOut = 1, hudGoal = 1, zoom = 1, zoomGoal = 1, look = 0, lookGoal = 0;
+let cols = [], tray = [], slots = SLOTS, trayG = null, shots = [], held = new Set(), streak = 0, streakT0 = 0, taps = 0, mode = '', cakes = 2, hooks = 2, cookies = 1, stuckT = 0, idleT = 0, removed = 0, startT = 0, breached = false, fly = null, lost = 0, rush = false, rushT = 0;
+let yaw = -.12, spin = 0, tilt = 0, tiltGoal = 0, intro = 0, want = null, wantAt = 0, turned = 0, looseAt = 0, looseLeft = 0, comboN = 0, comboPop = 0, stopAt = 0, floats = null, dragging = null, dragHold = 0, hudOut = 1, hudGoal = 1, zoom = 1, zoomGoal = 1;
 const title = new Title(calm); let titleT = -1, drawn = 0;
 const jump = { y: 0, v: 0 }, hurt = new Set(); let enter = 9, metre = 0;   // little hops when something important goes, and the drop from the sky at the start
 const kick = { x: 0, v: 0, s: 0, sv: 0 };                         // springs: sideways wobble and squash
 const said = new Set(), fin = { t: -1, step: 0 };
 window.__auto = f => { if (!f.length) return; const g = f.filter(j => board.open(active(j).c, held)); tapColumn((g.length ? g : f)[Math.floor(Math.random() * (g.length || f.length))]); };
 window.__cut = p => { while (board.left > board.total * (1 - p)) { const n = [...board.exposed].filter(i => !held.has(i)).slice(0, 40); if (!n.length) break; for (const i of n) { const c = board.col[i]; hit(i, 0); absorb(c, 1); } } };
-window.__shout = shout; window.__pink = () => { for (const q of cols) for (const s of q) if (s.c === 7 && free()) { launch(s); return; } };
+window.__shout = shout; window.__turn = d => { yaw += d; spin = 0; dragHold = T + 1.4; intro = 0; turned += Math.abs(d); }; window.__want = () => want && { dy: want.to - yaw, tilt: want.tilt, n: want.n }; window.__pose = () => ({ yaw, tilt, spin }); window.__zero = () => { T = 1000; }; window.__fell = () => smash.fell || 0; window.__from = () => smash.from || 0; window.__tilt = v => { tiltGoal = v; }; window.__see = () => { const n = COL0(); sight(); for (const i of board.exposed) if (seen[i] && !held.has(i)) n[board.col[i]]++; return n; }; window.__pink = () => { for (const q of cols) for (const s of q) if (s.c === 7 && free()) { launch(s); return; } };
 window.__open = () => { const n = COL0(); for (const i of board.exposed) if (!held.has(i)) n[board.col[i]]++; return n; }; window.__tapc = tapColumn;
 window.__lev = n => { setLevel(n); begin(); }; window.__g = () => ({ lev, breached, state, left: board.left, total: board.total, tray: tray.map(s => [s.c, s.n]), queue: cols.map(q => q.map(s => [s.c, s.n])), fps, shots: shots.length, W, H, pitch, trayY, rowY, calls: R.info.render.calls, tri: R.info.render.triangles });
 
@@ -119,11 +118,11 @@ function talkStep() {
 function newShooter(s, j, k) { const g = shooterMesh(s.c), o = { ...s, g, x: colX(j), y: -pitch * (k + 1), tx: 0, ty: 0, sq: 0, sv: 0, rot: 0, trot: 0, hop: null, acc: 0, wait: 0, wob: Math.random() * 9 }; hud.add(g); return o; }
 function reset() {
   for (const q of cols) for (const s of q) hud.remove(s.g); for (const s of tray) hud.remove(s.g);
-  board = new Board(model); at = []; where = new Map(); shown = 0; for (let i = 0; i < board.col.length; i++) if (board.col[i] >= 0) put(i); showFresh(); reshade(shown);
+  board = new Board(model); at = []; where = new Map(); shown = 0; for (let i = 0; i < board.col.length; i++) if (board.col[i] >= 0) put(i); showFresh(); reshade(shown); floats = new Set(loose(board, held, 9999).flat());
   const { cols: qc } = buildQueue(model, +(query.get('seed') || 0) || L.seed || 2, L); cols = qc.map((q, j) => q.map((s, k) => newShooter(s, j, k)));
-  tray = []; slots = SLOTS; shots = []; held.clear(); streak = 0; taps = 0; setMode(''); cakes = 2; hooks = 2; cookies = 1; stuckT = 0; idleT = 0; removed = 0; breached = false; fly = null; said.clear(); fin.t = -1; fin.step = 0; lost = 0; rush = false; speed = 1;
+  tray = []; slots = SLOTS; shots = []; held.clear(); streak = 0; taps = 0; setMode(''); cakes = 2; hooks = 2; cookies = 1; stuckT = 0; idleT = 0; removed = 0; breached = false; fly = null; said.clear(); fin.t = -1; fin.step = 0; lost = 0; rush = false; speed = 1; want = null; tiltGoal = 0; turned = 0; looseAt = 0; looseLeft = 0; streak = 0; comboN = 0; $('combo').className = ''; arrows();
   Object.assign(partLeft, partTotal); talk.q = []; talk.until = 0; bubble.className = ''; skin.visible = true; santa.visible = false; santa.scale.setScalar(SMALL); santa.position.set(0, 2, 0); santa.rotation.set(0, 0, 0); for (const g of crew) world.remove(g); crew.length = 0;
-  zoomGoal = 1; lookGoal = 0; makeTray(); badges();
+  zoomGoal = 1; makeTray(); badges();
 }
 const active = j => cols[j][0], free = () => tray.length < slots;
 function launch(s) {
@@ -138,30 +137,42 @@ function badges() { for (const [k, n] of [['cake', cakes], ['hook', hooks], ['co
 
 // ---------------------------------------------------------------- aiming: nearest matching cube that faces us and is not behind another
 const dirs = [V(1, 0, 0), V(-1, 0, 0), V(0, 1, 0), V(0, -1, 0), V(0, 0, 1), V(0, 0, -1)], step6 = [1, -1, NX, -NX, NX * NY, -NX * NY], dot6 = [0, 0, 0, 0, 0, 0], eye = V(0, 0, 0);
-function aimPrep() { rig.updateMatrixWorld(); eye.copy(cam.position); rig.worldToLocal(eye); }
-function clear(i) { const [x, y, z] = pos(i); A.set(eye.x - x, eye.y - y - .5, eye.z - z).normalize(); for (let t = 1.05; t < 46; t += .5) { const a = Math.round(x + A.x * t), b = Math.round(y + A.y * t), c = Math.round(z + A.z * t); if (b < 0 || b >= NY || Math.abs(a) > 23 || c < -14 || c > 17) return true; const j = id(a, b, c); if (j !== i && board.col[j] >= 0 && !held.has(j)) return false; } return true; }
+// Only cubes the player is showing can be hit. The eye may also lean a little to each side, so the edge of what you see counts too.
+const seen = new Uint8Array(NX * NY * NZ), LEAN = .25;
+function eyeAt(y, t) { const oy = cam.position.y - tip.position.y, oz = cam.position.z, c = Math.cos(t), s = Math.sin(t), Y = oy * c + oz * s, Z = oz * c - oy * s; return [-Z * Math.sin(y), Y + CY - rig.userData.y, Z * Math.cos(y)]; }
+function sight() { rig.userData.y = jump.y; look(board, [eyeAt(yaw, tilt), eyeAt(yaw - LEAN, tilt), eyeAt(yaw + LEAN, tilt), eyeAt(yaw, tilt + LEAN * .8)], seen, held); }
+function aimPrep() { tip.updateMatrixWorld(true); eye.copy(cam.position); rig.worldToLocal(eye); if (tray.some(s => !s.hop)) sight(); }
 const cand = [];
 function aim(s, any) {
-  cand.length = 0; const t = s.tip; let skinOnly = false; if (board.outer[s.c]) for (const i of board.exposed) if (board.col[i] === s.c && !board.inner[i] && !held.has(i)) { skinOnly = true; break; }
+  const t = s.tip; let best = -1, bs = 1e9; const outer = board.outer[s.c] > 0;
   for (const i of board.exposed) {
-    if (board.col[i] !== s.c || held.has(i) || (skinOnly && board.inner[i])) continue; const [x, y, z] = pos(i); A.set(eye.x - x, eye.y - y, eye.z - z).normalize(); let f = -1;
-    for (let k = 0; k < 6; k++) if (board.out[i + step6[k]]) { const d = dirs[k].dot(A); if (d > f) f = d; }
-    if (!any && f < .12) continue; cand.push([i, (t ? Math.hypot(x - t[0], y - t[1], z - t[2]) : y * .12) - f * 1.6 + Math.random() * .9]);
+    if (board.col[i] !== s.c || held.has(i) || (!any && !seen[i])) continue; if (outer && board.inner[i] && s.wait < .35) continue;
+    const [x, y, z] = pos(i); A.set(eye.x - x, eye.y - y, eye.z - z).normalize(); let f = -1; for (let k = 0; k < 6; k++) if (board.out[i + step6[k]]) { const d = dirs[k].dot(A); if (d > f) f = d; }
+    const v = (t ? Math.hypot(x - t[0], y - t[1], z - t[2]) : y * .12) - f * 1.6 + Math.random() * .9; if (v < bs) { bs = v; best = i; }
   }
-  cand.sort((a, b) => a[1] - b[1]);
-  for (let k = 0; k < Math.min(cand.length, any ? 1 : 14); k++) if (any || clear(cand[k][0])) return cand[k][0];
-  return -1;
+  return best;
 }
 const project = (i, out) => { const [x, y, z] = pos(i); out.set(x, y + .5, z); rig.localToWorld(out); return out; };
 const toHud = v => { v.project(cam); return [(v.x + 1) / 2 * W, (v.y + 1) / 2 * H]; };
 
-function hit(i, power = 1) {
-  const c = board.col[i]; if (c < 0) return; project(i, Bv); const p = Bv.clone(), out = p.clone().sub(A.set(0, CY, 0)).setY((p.y - CY) * .4).normalize();
+// takes a cube off the board and out of the picture
+function take(i) {
   board.remove(i); drop(i); showFresh(); removed++; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let d = -1; d <= 1; d++) { const k = where.get(i + a + b * NX + d * NX * NY); if (k !== undefined) shade(k); }
-  const hex = HEX[c]; if (Math.random() < .5 * power + .12) spawn(p, V(out.x * 13 + Math.random() * 8 - 4, 9 + Math.random() * 10, out.z * 13 + Math.random() * 8 + 3), .92, hex, .85 + Math.random() * .4);
-  for (let k = 0; k < 2; k++) spawn(p, V(out.x * 9 + Math.random() * 16 - 8, Math.random() * 14, out.z * 9 + Math.random() * 14 - 3), .28 + Math.random() * .22, hex, .4 + Math.random() * .35);
-  flash(p, 4 + Math.random() * 3.4, .13); if (T - streakT0 > .5) streak = 0; streakT0 = T; streak++; if (state === 'play' && T - shoutAt > 11 && [80, 170, 280, 400].includes(streak)) shout(...SHOUTS[shoutN++ % 4]); metre = Math.min(1, metre + .12); sound.pop(streak, clamp(p.x / 18, -1, 1)); kick.v += (Math.random() - .5) * .5; kick.sv -= .16; shake = Math.min(shake + .028, .3);
   const tag = model.part[i]; partLeft[tag]--; tell(tag);
+}
+function hit(i, power = 1, big = false) {
+  const c = board.col[i]; if (c < 0) return; project(i, Bv); const p = Bv.clone(), out = p.clone().sub(A.set(0, CY, 0)).setY((p.y - CY) * .4).normalize(), [x, y, z] = pos(i);
+  if (T - streakT0 > 1.3) streak = 0; streakT0 = T; streak++; const heat = Math.min(1, streak / 250);
+  smash.shatter(p, out, [x, y + .5, z], HEX[c], power, big); take(i);
+  if (state === 'play' && T - shoutAt > 11 && [80, 170, 280, 400].includes(streak)) shout(...SHOUTS[shoutN++ % 4]);
+  comboPop = Math.min(1.25, comboPop + (big ? .8 : .3)); metre = Math.min(1, metre + .12); const pan = clamp(p.x / 18, -1, 1); sound.pop(streak, pan); sound.crunch(pan, big);
+  kick.v += -clamp(p.x / 9, -1, 1) * (big ? 2.6 : .55) + (Math.random() - .5) * .4; kick.sv -= big ? 2.4 : .3; zoom = Math.min(zoom + (big ? .012 : .0022), 1.07); shake = Math.min(shake + (big ? .34 : .04 + heat * .02), big ? .75 : .42);
+  if (big) { sound.boom(pan); buzz(26); if (T > stopAt) { hitstop = .04; stopAt = T + .5; } } else if (T > (frame.bz || 0)) { frame.bz = T + .09; buzz(5); }
+}
+// what nothing holds up any more comes down
+function letFall() {
+  if (T < looseAt || board.left === looseLeft || rush && board.left < 20) return; looseAt = T + .3; looseLeft = board.left;
+  for (const list of loose(board, held, 80, floats)) { const gone = COL0(); smash.chunk(list.map(i => ({ p: project(i, V(0, 0, 0)), hex: HEX[board.col[i]] }))); for (const i of list) { gone[board.col[i]]++; take(i); } gone.forEach((k, c) => k && absorb(c, k)); sound.crack(); streak += list.length; streakT0 = T; comboPop = 1.2; looseLeft = board.left; }
 }
 // landing: a ring of snow and a good squash
 function thud(k) { sound.step(); shake = Math.max(shake, .9 * k); kick.sv -= 9 * k; buzz(30); for (let i = 0; i < 46 * k; i++) { const a = i / 46 / k * 6.283, r = 11 + Math.random() * 5; spawn(V(Math.cos(a) * r, .6, Math.sin(a) * r * .8), V(Math.cos(a) * (12 + Math.random() * 14), 6 + Math.random() * 15, Math.sin(a) * (10 + Math.random() * 10)), .5 + Math.random() * .7, 0xf4f6ff, .6 + Math.random() * .5); } }
@@ -187,8 +198,8 @@ const puffM = new THREE.InstancedMesh(cube, cubeMat({ roughness: .3 }), 140); pu
 const cakeG = fruitcake(big); cakeG.visible = false; world.add(cakeG);
 function throwCake(cell) { cakes--; badges(); setMode(''); fly = { t: 0, cell }; cakeG.visible = true; sound.hook(); say(P('cake'), { urgent: true }); idleT = 0; }
 function cakeHit(cell) {
-  const [x, y, z] = pos(cell), eaten = COL0(); let n = 0; for (let i = 0; i < board.col.length; i++) if (board.col[i] >= 0 && !held.has(i)) { const [a, b, c] = pos(i), d = Math.hypot(a - x, b - y, c - z); if (d < 4.7 + ((i * 31) % 7) * .1) { eaten[board.col[i]]++; n++; hit(i, n < 60 ? 1 : .1); } }
-  eaten.forEach((k, c) => k && absorb(c, k)); sound.cake(); shout('a_holy', 'HO HO HOLY COW!', true); hitstop = .09; shake = 1.5; kick.v += 5; kick.sv -= 9; buzz([30, 30, 60]); project(cell, Bv); flash(Bv, 26, .22);
+  const [x, y, z] = pos(cell), eaten = COL0(); let n = 0; for (let i = 0; i < board.col.length; i++) if (board.col[i] >= 0 && !held.has(i)) { const [a, b, c] = pos(i), d = Math.hypot(a - x, b - y, c - z); if (d < 4.7 + ((i * 31) % 7) * .1) { eaten[board.col[i]]++; n++; hit(i, n < 60 ? 1 : .25, n % 24 === 1); } }
+  eaten.forEach((k, c) => k && absorb(c, k)); sound.cake(); shout('a_holy', 'HO HO HOLY COW!', true); hitstop = .09; shake = 1.5; kick.v += 5; kick.sv -= 9; buzz([30, 30, 60]); project(cell, Bv); flash(Bv, 30, .26); smash.ring(Bv, 4, 46, .5, 0xffe2a0); smash.ring(Bv, 2, 30, .36, 0xffffff);
 }
 const COL0 = () => [0, 0, 0, 0, 0, 0, 0, 0];
 
@@ -218,13 +229,17 @@ function party() { for (let i = 0; i < 6; i++) { const g = shooterMesh([2, 3, 4,
 const ray = new THREE.Raycaster(), pt = new THREE.Vector2();
 function hitShooter(x, y) { let best = null, bd = pitch * .62; cols.forEach((q, j) => q.slice(0, 3).forEach((s, k) => { const d = Math.max(Math.abs(s.x - x) * .92, Math.abs(s.y - y)); if (d < bd) { bd = d; best = { s, j, k }; } })); return best; }
 $('c').addEventListener('pointerdown', e => {
-  const x = e.clientX - X0, y = H - e.clientY; if (state !== 'play') { dragging = { x, y, id: e.pointerId, m: 0 }; return; }
+  const x = e.clientX - X0, y = H - e.clientY; if (state !== 'play') { dragging = { x: e.clientX, y: e.clientY, id: e.pointerId, m: 0, h: 0, u: 0, t: performance.now() }; return; }
   if (y < trayY + pitch * .7) { const h = hitShooter(x, y); if (!h) return; if (mode === 'hook') { if (free()) { hooks--; badges(); setMode(''); sound.hook(); say(P('hook')); launch(h.s); } else launch(h.s); } else tapColumn(h.j); return; }
-  dragging = { x, y, id: e.pointerId, m: 0 }; try { $('c').setPointerCapture(e.pointerId); } catch { }
+  dragging = { x: e.clientX, y: e.clientY, id: e.pointerId, m: 0, h: 0, u: 0, t: performance.now() }; spin = 0; intro = 0; try { $('c').setPointerCapture(e.pointerId); } catch { }
 });
-addEventListener('pointermove', e => { if (!dragging || e.pointerId !== dragging.id) return; const d = e.clientX - dragging.x; dragging.x = e.clientX; dragging.m += Math.abs(d); yaw += d * .011; spin = d * .011 * 60; dragHold = T + 1.4; });
-addEventListener('pointerup', e => { if (!dragging) return; const d = dragging; dragging = null; if (mode === 'cake' && d.m < 10 && state === 'play') { pt.set((e.clientX - X0) / W * 2 - 1, 1 - e.clientY / H * 2); ray.setFromCamera(pt, cam); const h = ray.intersectObject(mesh)[0]; if (h) throwCake(at[h.instanceId]); } });
-addEventListener('keydown', e => { if (e.repeat) return; const n = +e.key; if (state === 'play' && n >= 1 && n <= COLUMNS) tapColumn(n - 1); });
+// one swipe across the screen is one full turn; up and down tips him; let go while moving and he keeps spinning
+addEventListener('pointermove', e => {
+  if (!dragging || e.pointerId !== dragging.id) return; const d = e.clientX - dragging.x, v = e.clientY - dragging.y, now = performance.now(), dt = clamp((now - dragging.t) / 1000, .004, .1), g = dragging; g.x = e.clientX; g.y = e.clientY; g.t = now; g.m += Math.abs(d) + Math.abs(v); g.h += Math.abs(d); g.u += Math.abs(v);
+  const a = d / W * 6.28319; yaw += a; turned += Math.abs(a); spin = mix(spin, clamp(a / dt, -16, 16), .4); dragHold = T + 1.4; if (state === 'play' && g.u > 14) tiltGoal = clamp(tiltGoal + v / H * 2.6 * (g.u > g.h * .8 ? 1 : .2), -.35, .95);
+});
+addEventListener('pointerup', e => { if (!dragging) return; const d = dragging; dragging = null; if (performance.now() - d.t > 90) spin = 0; if (Math.abs(tiltGoal) < .14) tiltGoal = 0; if (Math.abs(spin) > 9 && state === 'play' && taps) say(P('spin')); if (mode === 'cake' && d.m < 10 && state === 'play') { pt.set((e.clientX - X0) / W * 2 - 1, 1 - e.clientY / H * 2); ray.setFromCamera(pt, cam); const h = ray.intersectObject(mesh)[0]; if (h) throwCake(at[h.instanceId]); } });
+addEventListener('keydown', e => { if (e.repeat) return; const n = +e.key; if (state === 'play' && /^Arrow/.test(e.key)) { const k = e.key.slice(5); if (k === 'Left' || k === 'Right') { spin = k === 'Left' ? -5 : 5; dragHold = T + 1.4; intro = 0; turned += 1; } else tiltGoal = clamp(tiltGoal + (k === 'Up' ? -.3 : .3), -.35, .95); e.preventDefault(); return; } if (state === 'play' && n >= 1 && n <= COLUMNS) tapColumn(n - 1); });
 $('cake').onclick = () => { if (state !== 'play' || fly) return; sound.select(); setMode(mode === 'cake' ? '' : 'cake'); };
 $('hook').onclick = () => { if (state !== 'play') return; sound.select(); setMode(mode === 'hook' ? '' : 'hook'); };
 $('cookie').onclick = () => { if (state !== 'play' || !cookies) return; cookies--; slots++; badges(); makeTray(); trayG.userData.jolt = 1; sound.tada(); };
@@ -234,7 +249,7 @@ LEVELS.forEach((_, n) => { $('p' + n).onclick = () => { if (titleT >= 0 || $('go
 $('mute').onclick = () => { const m = $('mute').classList.toggle('off'); sound.mute(m); $('mute').setAttribute('aria-pressed', m); };
 $('go').onclick = () => { if (titleT >= 0) return; sound.unlock(); sound.say(lev ? 'a_' + L.id : 'a_title'); titleT = 0; title.wild = .02; $('go').classList.add('hit'); };
 let plays = 0;
-function begin() { plays++; reset(); state = 'play'; hudGoal = 0; hudOut = 1; startT = T; enter = 0; jump.y = 62; hurt.clear(); yaw = -.25; spin = 0; dragHold = T + 1.6; sound.scene('play'); sound.progress(0); $('top').className = 'on'; $('boost').className = 'on'; $('ugly').style.width = '100%'; $('pct').textContent = '100%'; setTimeout(() => setMode(''), 500); if (plays > 1 || lev) { const e = $('card'); e.querySelector('b').textContent = `Level ${lev + 1} of ${LEVELS.length}`; e.querySelector('span').textContent = L.name; e.className = ''; void e.offsetWidth; e.className = 'on'; if (plays > 1) talk.gap = T + sound.say(lev ? 'a_' + L.id : 'a_title') + .3; } }
+function begin() { plays++; reset(); state = 'play'; hudGoal = 0; hudOut = 1; startT = T; enter = 0; jump.y = 62; hurt.clear(); yaw = -.25; spin = 0; tilt = tiltGoal = 0; intro = 1; sound.scene('play'); sound.progress(0); $('top').className = 'on'; $('boost').className = 'on'; $('ugly').style.width = '100%'; $('pct').textContent = '100%'; setTimeout(() => setMode(''), 500); if (plays > 1 || lev) { const e = $('card'); e.querySelector('b').textContent = `Level ${lev + 1} of ${LEVELS.length}`; e.querySelector('span').textContent = L.name; e.className = ''; void e.offsetWidth; e.className = 'on'; if (plays > 1) talk.gap = T + sound.say(lev ? 'a_' + L.id : 'a_title') + .3; } }
 
 // ---------------------------------------------------------------- frame
 let fps = 60;
@@ -245,13 +260,26 @@ function shooterStep(s, dt, dim, hid) {
   g.position.set(s.x, s.y - hudOut * H * .55, s.hop ? 60 : dim ? -75 * (s.row || 1) : 0); g.scale.set(z * (1 - s.sq * .6), z * (1 + s.sq + b), z); g.setLook(s.n, hid, dim, s.hop ? 'glee' : s.mz > 0 ? 'fire' : !dim && tray.includes(s) && !s.open ? 'stuck' : (T * .9 + s.wob) % 3.4 < .13 ? 'blink' : 'calm'); g.visible = s.y > -pitch;
 }
 function fire(s, dt) {
-  if (s.hop || !s.n) return; const any = board.open(s.c, held); s.open = any; if (!any) { s.trot = Math.sin(T * 3 + s.wob) * .05; s.wait = 0; return; }
+  if (s.hop || !s.n) return; const any = board.open(s.c, held); s.open = any; if (!any) { s.trot = Math.sin(T * 3 + s.wob) * .05; s.wait = 0; s.blind = false; return; }
   s.acc = Math.min(s.acc + dt * RATE, 3);
   while (s.acc >= 1 && s.n) {
-    let i = aim(s, false); if (i >= 0) s.wait = 0; else { spinUp = 1; if (s.wait > .5) i = aim(s, true); if (i < 0) { s.wait += dt; s.acc = 1; return; } }
-    s.acc--; s.n--; held.add(i); s.tip = pos(i); project(i, A); const [hx, hy] = toHud(A), a = clamp(-Math.atan2(hx - s.x, hy - s.y), -.55, .55); s.trot = a; s.sv -= 2.3; if (s.sq < -.1) s.sv *= .5;
-    shots.push({ i, x: s.x - Math.sin(a) * pitch * .62, y: s.y + Math.cos(a) * pitch * .62, t: 0, k: (Math.random() - .5) * 26 }); sound.shot(); s.mz = 1.6; idleT = 0;
+    // nothing of its colour in view: wait to be shown some, unless no turn would ever show it
+    let i = aim(s, false); if (i < 0 && (T < (s.lost || 0) || (rush && s.wait > .4))) i = aim(s, true);
+    if (i < 0) { s.wait += dt; s.acc = 1; s.blind = s.wait > .3; if (s.blind) s.trot = damp(s.trot, want ? -Math.sign(want.to - yaw) * (.24 + Math.sin(T * 7 + s.wob) * .1) : 0, 10, dt); return; }
+    window.__audit?.(i, seen[i], T < (s.lost || 0) || rush); s.wait = 0; s.blind = false; s.acc--; s.n--; held.add(i); s.tip = pos(i); project(i, A); const [hx, hy] = toHud(A), a = clamp(-Math.atan2(hx - s.x, hy - s.y), -.55, .55); s.trot = a; s.sv -= 2.3; if (s.sq < -.1) s.sv *= .5;
+    shots.push({ i, big: !s.n, x: s.x - Math.sin(a) * pitch * .62, y: s.y + Math.cos(a) * pitch * .62, t: 0, k: (Math.random() - .5) * 26 }); sound.shot(); s.mz = 1.6; idleT = 0;
   }
+}
+// which way to turn for the gifts that see nothing: arrows at the sides, and after a while he turns by himself
+const TINT = c => HEX[c] < 0x404040 || HEX[c] >> 16 < 0x50 && (HEX[c] >> 8 & 255) < 0x50 ? '#7a5a4a' : '#' + K.set(HEX[c]).getHexString();
+function arrows() { const on = want && !rush, dy = on ? want.to - yaw : 0, side = Math.abs(dy) > .2 ? Math.sign(dy) : 0, up = on && !side && Math.abs(want.tilt - tilt) > .2; for (const [k, v] of [['turnR', side > 0], ['turnL', side < 0], ['turnD', up]]) { const e = $(k); if (v) e.style.setProperty('--c', TINT(want.c)); const c = v ? 'on' : ''; if (e.className !== c) e.className = c; } }
+function guide() {
+  const blind = tray.filter(s => s.blind && !s.hop && s.open); if (!blind.length) { if (want) { want = null; arrows(); } return; }
+  const s = blind.sort((a, b) => b.wait - a.wait)[0], there = want && want.c === s.c && Math.abs(want.to - yaw) < .09 && Math.abs(want.tilt - tilt) < .09; if (want) want.wait = s.wait;
+  // a target is kept until it is reached; if the gift still sees nothing there, or has waited very long, it helps itself for a moment
+  if ((there && s.wait > .8) || s.wait > 9) { s.lost = T + 1.2; want = null; wantAt = T + .5; arrows(); return; }
+  if (T < wantAt || (want && want.c === s.c && T < want.until)) { arrows(); return; } wantAt = T + .4; const b = bestTurn(board, s.c, eyeAt, yaw, tilt, held); if (!b) { s.lost = T + 1.2; want = null; } else want = { ...b, c: s.c, wait: s.wait, until: T + 4 }; arrows();
+  if (want && s.wait > .5 && !said.has('_show')) { said.add('_show'); $('hint').textContent = 'Swipe to show it some cubes!'; $('hint').className = 'on'; frame.hintOff = T + 3.2; }
 }
 function frame(now) {
   requestAnimationFrame(frame); let dt = Math.min((now - (frame.p || now)) / 1000, .05); frame.p = now; if (dt > 0) fps = mix(fps, 1 / dt, .05); if (state === 'play' && T - startT > 5 && fps < 40 && !frame.low) { frame.low = true; R.setPixelRatio(Math.min(devicePixelRatio || 1, 1.4)); R.setSize(W, H, false); sun.shadow.mapSize.set(1024, 1024); sun.shadow.map?.dispose(); sun.shadow.map = null; } if (frame.warp) dt = .05; tick(dt);
@@ -266,13 +294,16 @@ function tick(real) {
   cam.position.set(sx, ty + Math.sin(pit) * d + sy, Math.cos(pit) * d); cam.lookAt(sx, ty + sy, 0); cam.setViewOffset(W, H, 0, H * (base - .5), W, H); cam.updateMatrixWorld();
   // turning
   if (state === 'finale' || state === 'title') { const goal = Math.round(yaw / 6.28319) * 6.28319 + (state === 'title' ? Math.sin(T * .5) * .55 : 0); if (!dragging) yaw = damp(yaw, goal, state === 'title' ? 2 : 4, real); }
-  else { if (!dragging) { const want = T > dragHold ? (spinUp ? 2.3 : rush ? .95 : .36) : 0; spin = damp(spin, want, 3, dt); yaw += spin * dt; } spinUp = 0; }
+  else if (intro > 0) { const k = ease(1 - intro); if (enter >= .5) intro = Math.max(0, intro - real / 1.5); yaw = -.25 + (1 - k) * 6.28319; if (taps && intro < .5) intro = 0; }
+  else if (!dragging) {                                          // rests where you leave it; helps only when a gift has waited a good while
+    const help = want && T > dragHold && tray.every(s => s.hop || s.blind || !s.open) && want.wait > 2.2; if (help) { spin = damp(spin, clamp((want.to - yaw) * 3, -1.3, 1.3), 6, dt); if (Math.abs(want.to - yaw) < .25) tiltGoal = want.tilt; } else spin = rush || state === 'lost' ? damp(spin, 2.4, 3, dt) : damp(spin, 0, 2.6, dt); yaw += spin * dt; }
+  if (state !== 'play' && state !== 'lost') tiltGoal = 0; tilt = damp(tilt, tiltGoal, 14, real); { const a = Math.abs(Math.sin(tilt)); tip.rotation.x = tilt; tip.position.y = CY + a * 9; tip.scale.setScalar(1 - a * .14); }
   const talking = talk.who === 'r' ? sound.level() : 0; kick.v += (-kick.x * 90 - kick.v * 7) * dt; kick.x += kick.v * dt; kick.sv += (-kick.s * 160 - kick.sv * 9) * dt; kick.s = clamp(kick.s + kick.sv * dt, -.12, .12);
   // arrives from the sky, hops when it hurts, laughs when you lose, and has its own way of standing there
   if (enter < .5) { enter += real; const t = Math.min(enter / .5, 1); jump.y = (1 - t * t) * 62; jump.v = 0; if (t >= 1) { jump.y = 0; thud(1); } }
   else if (jump.y > 0 || jump.v > 0) { jump.y += jump.v * dt; jump.v -= 95 * dt; if (jump.y <= 0) { jump.y = 0; jump.v = 0; kick.sv -= 2.2; } }
   if (state === 'lost') { if (jump.y <= 0) { jump.y = .01; jump.v = 13; } kick.x = mix(kick.x, Math.sin(T * 7) * 1.6, .2); }
-  rig.position.y = jump.y; metre = damp(metre, 0, 9, real); $('mPic').style.transform = `scale(${(1 + metre * .22).toFixed(3)}) rotate(${(Math.sin(T * 30) * metre * 9).toFixed(1)}deg)`;
+  rig.position.y = jump.y - CY; metre = damp(metre, 0, 9, real); $('mPic').style.transform = `scale(${(1 + metre * .22).toFixed(3)}) rotate(${(Math.sin(T * 30) * metre * 9).toFixed(1)}deg)`;
   const own = state !== 'play' || !skin.visible ? 0 : L.move === 'sway' ? Math.sin(T * 1.3) * .035 : L.move === 'smug' ? Math.sin(T * .9) * .022 : L.move === 'stuck' ? (T % 3.1 < .4 ? Math.sin(T * 42) * .016 : 0) : L.move === 'grump' ? Math.sin(T * 9) * .006 : Math.sin(T * 2.2) * .008;
   rig.rotation.set(0, yaw, own * calm + kick.x * .035 * calm + (talk.who === 'r' ? Math.sin(T * 17) * talking * .03 : 0)); skin.scale.set(1 - kick.s * .4, 1 + kick.s + talking * .05 + Math.sin(T * 2) * (L.move === 'grump' ? .012 : .005), 1 - kick.s * .4);
   if (state === 'play' || state === 'lost') {
@@ -281,7 +312,7 @@ function tick(real) {
     if (state === 'play' && T - startT > 1.6 && (!taps || idleT > 3.5) && free() && T > (frame.nudge || 0)) { frame.nudge = T + 1.1; let b = -1, m = 0; for (let j = 0; j < COLUMNS; j++) { const s = active(j); if (!s) continue; let n = 0; for (const i of board.exposed) if (board.col[i] === s.c) n++; if (n > m) { m = n; b = j; } } if (b >= 0) { active(b).sv = 6.5; active(b).y += pitch * .2; } }
   }
   if (state === 'play') {
-    aimPrep(); for (const s of tray) fire(s, dt);
+    aimPrep(); for (const s of tray) fire(s, dt); guide(); letFall(); if (frame.hintOff && T > frame.hintOff) { frame.hintOff = 0; $('hint').className = mode; setMode(mode); }
     for (let k = tray.length; k--;) if (!tray[k].n && !tray[k].hop) { const s = tray[k]; tray.splice(k, 1); hud.remove(s.g); poofAt(s); sound.empty(); buzz(12); }
     if (fly) { fly.t += dt / .5; project(fly.cell, Bv); const t = Math.min(fly.t, 1); A.set(9, -14, 46); cakeG.position.lerpVectors(A, Bv, t); cakeG.position.y += Math.sin(t * Math.PI) * 9; cakeG.rotation.set(t * 11, t * 5, t * 3); cakeG.scale.setScalar(mix(1.7, 1.25, t)); if (t >= 1) { const c = fly.cell; fly = null; cakeG.visible = false; cakeHit(c); } }
     const dead = !shots.length && !fly && tray.length >= slots && tray.every(s => !s.hop && !board.open(s.c)); stuckT = dead ? stuckT + real : 0; if (stuckT > .7) lose();
@@ -297,13 +328,13 @@ function tick(real) {
   for (const s of tray) shooterStep(s, real, false, false);
   // shots
   let n = 0; for (let k = shots.length; k--;) {
-    const b = shots[k]; b.t += dt / FLY; project(b.i, A); const [x, y] = toHud(A), t = Math.min(b.t, 1), px = mix(b.x, x, t) + Math.sin(t * Math.PI) * b.k, py = mix(b.y, y, t); if (b.t >= 1) { shots.splice(k, 1); held.delete(b.i); hit(b.i); continue; }
+    const b = shots[k]; b.t += dt / FLY; project(b.i, A); const [x, y] = toHud(A), t = Math.min(b.t, 1), px = mix(b.x, x, t) + Math.sin(t * Math.PI) * b.k, py = mix(b.y, y, t); if (b.t >= 1) { shots.splice(k, 1); held.delete(b.i); hit(b.i, 1, b.big); continue; }
     if (n < SH) { const a = Math.atan2(y - b.y, x - b.x + Math.cos(t * Math.PI) * b.k * 2), l = pitch * mix(1.15, .8, t); E3.set(0, 0, a); M.compose(A.set(px, py, 100), Q.setFromEuler(E3), S3.set(l, pitch * mix(.3, .2, t), 1)); streaks.setMatrixAt(n++, M); }
   } streaks.count = n; streaks.instanceMatrix.needsUpdate = true;
   n = 0; for (const s of tray) { s.mz = Math.max(0, (s.mz || 0) - real * 9); if (s.mz > 0 && n < 24) { const a = s.g.userData.tilt.rotation.z, q = pitch * (.35 + Math.min(1, s.mz) * .75); E3.set(0, 0, T * 40 + n); muzz.setMatrixAt(n++, M.compose(A.set(s.x - Math.sin(a) * pitch * .68, s.y + Math.cos(a) * pitch * .68, 110), Q.setFromEuler(E3), S3.set(q, q, 1))); } } muzz.count = n; muzz.instanceMatrix.needsUpdate = true;
-  // bits
-  for (let i = 0; i < BITS; i++) { const b = bit[i]; if (b.l <= 0) continue; b.l -= dt; b.v.y -= 42 * dt; b.p.addScaledVector(b.v, dt); if (b.p.y < b.s / 2 && b.v.y < 0) { b.p.y = b.s / 2; b.v.y *= -.42; b.v.x *= .7; b.v.z *= .7; } for (let k = 0; k < 3; k++) b.r[k] += b.w[k] * dt; const s = b.l <= 0 ? 0 : b.s * Math.min(1, b.l / b.L * 2.2); E3.set(...b.r); bits.setMatrixAt(i, M.compose(b.p, Q.setFromEuler(E3), S3.set(s, s, s))); } bits.instanceMatrix.needsUpdate = true;
-  for (const f of flashes) if (f.visible) { f.userData.l -= real; const k = f.userData.l / f.userData.L; if (k <= 0) f.visible = false; else { f.scale.setScalar(f.userData.s * (1.5 - k * .5)); f.material.opacity = k; } }
+  // pieces, sparks and the running count
+  smash.low = !!frame.low; smash.step(dt, real);
+  { const e = $('combo'), alive = streak >= 20 && T - streakT0 < 1.3 && (state === 'play'); comboPop = damp(comboPop, 0, 11, real); if (alive) { if (comboN !== streak) { comboN = streak; e.firstChild.textContent = streak; e.style.setProperty('--h', streak < 100 ? '#fff' : streak < 250 ? '#ffd23c' : streak < 450 ? '#ff9a2e' : '#ff5fa8'); } e.style.setProperty('--z', (1 + comboPop * .34 + Math.min(.3, streak / 1500)).toFixed(3)); } if (e.className !== (alive ? 'on' : '')) e.className = alive ? 'on' : ''; }
   let m = 0; for (let k = puffs.length; k--;) { const p = puffs[k]; p.l -= real; if (p.l <= 0) { puffs.splice(k, 1); continue; } p.vy -= pitch * 14 * real; p.x += p.vx * real; p.y += p.vy * real; if (m < 140) { const s = pitch * .2 * Math.min(1, p.l * 4); E3.set(p.l * 9, p.l * 7, 0); puffM.setMatrixAt(m, M.compose(A.set(p.x, p.y, 120), Q.setFromEuler(E3), S3.set(s, s, s))); puffM.setColorAt(m++, K.set(p.hex)); } } puffM.count = m; puffM.instanceMatrix.needsUpdate = true; puffM.instanceColor.needsUpdate = true;
   for (let i = 0; i < FLAKES; i++) { const f = flakes[i]; f.y -= f.v * real; if (f.y < 0) f.y = 78; snow.setMatrixAt(i, M.makeScale(f.s, f.s, f.s).setPosition(f.x + Math.sin(T * .7 + f.p) * 2, f.y, f.z)); } snow.instanceMatrix.needsUpdate = true;
   // tray

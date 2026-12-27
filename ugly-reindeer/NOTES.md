@@ -4,6 +4,19 @@
 Production was deployed by hand from branch `claude/eloquent-cori-zv12z1`; pushes to that branch only make previews. To update the live link, create a
 production deployment from the new commit (Vercel MCP `create_deployment`, `target: production`) or merge to `main`.
 
+## Round 4: you aim by turning him, and cubes really break
+- **The rule** (`src/sight.js`): a gift only fires at cubes that are in view. Each frame a small depth picture is drawn from the eye; the eye also leans about
+  14 degrees left, right and up, so the edge of the view counts too. One swipe across the screen is one full turn, a flick carries on, up/down tips him
+  (-20 to +54 degrees), arrow keys work on a computer. No automatic spin, apart from one showing-off turn at the start and the last five gifts.
+- **Nobody gets stuck:** a gift that sees nothing leans the way to turn, arrows in its colour show at the side (`guide`, `bestTurn`), after 2.2 s he
+  turns by himself, and a gift that still sees nothing (or whose cubes no turn can show) helps itself for a moment. Waiting to be shown cubes is never a loss.
+- **Breaking** (`src/smash.js`): white-hot swell, split along the cube's own edges, sparks, ring, a ripple of light and lift through the neighbours (worked out
+  in the shader, 16 at a time), rubble that bounces, a bigger bang for the last cube of a gift, a combo count. `loose()`: pieces of up to 80 cubes that nothing
+  holds up fall and smash; their colours are taken off the gifts that are left (`absorb`), so the numbers still add up.
+- Sounds `crunch`, `boom`, `crack`, `tick` in `src/audio.js`; one dizzy line per character (`*_spin`) after a hard flick.
+- Tests: `tools/turning.cjs` (real swipes, and every shot checked against the rule), `tools/spinbots.cjs` (turner and lazy player on all levels),
+  `tools/film.cjs` (films a page frame by frame), `tools/chain.cjs`, `tools/balance_real.cjs`. Turning yourself: 81 to 106 s a level; never turning: 119 to 161 s.
+
 ## Round 3: five levels, balance, animation
 - `src/levels.js` holds the levels: reindeer, fruitcake from 1987, melting snowman, cat in the tree, legs in a chimney. Santa is stuck inside every one.
   Sculpts are in `src/models/` (made with `kit.js`; look at one with `node tools/look.mjs <id> out.png`). Portraits: `tools/faces.mjs`.

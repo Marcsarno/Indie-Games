@@ -366,6 +366,14 @@ async function effects(sr, k, wait) {
     add(o, N(.006, 3600 + i * 350, .8, 'bp', .0012), sr, 0, .5);
     return norm(o, .8);
   });
+  // the brittle half of a break: a snap, a scatter of splinters and a short knock underneath
+  F.crunch = [0, 1, 2, 3].map(i => {
+    const o = blank(.16); add(o, N(.012, 2600 + i * 500, .7, 'bp', .0028), sr, 0, 1); add(o, N(.1, t => 5200 - 26000 * t + i * 300, 1.1, 'bp', .02, .002), sr, .004, .5); add(o, sine(sr, .07, t => 118 + i * 9 + 170 * Math.exp(-t / .006), .018, .001), sr, 0, .95);
+    for (let k = 0; k < 5; k++) add(o, N(.012, 3000 + r() * 4200, 2.4, 'bp', .0018), sr, .018 + r() * .09, .5 * (1 - k * .13)); return norm(drive(o, 1.3), .8);
+  });
+  F.boom = blank(.6); add(F.boom, sine(sr, .5, t => 46 + 130 * Math.exp(-t / .028), .11, .001), sr); add(F.boom, N(.03, 1500, .7, 'bp', .007), sr, 0, 1); add(F.boom, N(.4, t => 500 + 3600 * Math.exp(-t / .05), .7, 'lp', .07, .002), sr, 0, .8); for (let k = 0; k < 9; k++) add(F.boom, N(.014, 2500 + r() * 4500, 2.2, 'bp', .002), sr, .03 + r() * .25, .4); norm(drive(F.boom, 1.6), .85);
+  F.crack = blank(.5); for (let k = 0; k < 7; k++) add(F.crack, N(.03, 900 + r() * 1800, 1.4, 'bp', .005), sr, k * .026 + r() * .015, .9); add(F.crack, sine(sr, .4, t => 420 - 640 * t, .16, .02), sr, .12, .2); norm(F.crack, .7);
+  F.tick = norm(add(sine(sr, .05, t => 1500 + 700 * Math.exp(-t / .004), .007, .0008), N(.008, 4200, 1.5, 'bp', .0014), sr, 0, .5), .5);
   F.shot = norm(N(.06, t => 900 + 1500 * Math.exp(-t / .015), 1.2, 'bp', .014, .003), .6);
   F.hop = norm(add(sine(sr, .16, t => 230 + 420 * (t / .16) ** .7, .06, .004), sine(sr, .1, t => 460 + 840 * (t / .16) ** .7, .025, .004), sr, 0, .25), .6);
   F.land = norm(add(add(sine(sr, .16, t => 82 + 130 * Math.exp(-t / .014), .038), N(.07, 900, .8, 'bp', .016), sr, 0, .6), k.wood2, sr, .004, .22), .75);
@@ -548,7 +556,7 @@ export class Sound {
   // ---- effects
   play(name, { g = 1, rate = 1, pan = 0, at = 0, gap = .03, i = 0 } = {}) {
     const c = this.ctx; if (!c || !this.F || (!this.unlocked && c.state !== 'running')) return;
-    const now = c.currentTime; if (name !== 'pops') { if (now - (this.lastPlay[name] ?? -9) < gap) return; this.lastPlay[name] = now; }
+    const now = c.currentTime; if (name !== 'pops' && name !== 'crunch') { if (now - (this.lastPlay[name] ?? -9) < gap) return; this.lastPlay[name] = now; }
     const s = c.createBufferSource(), a = gain(c, g); s.buffer = this.F[name][i]; s.playbackRate.value = rate; chain(s, a, this.pan(pan), this.fx); s.start(Math.max(now, at)); this.active++; s.onended = () => { this.active--; s.disconnect(); a.disconnect(); };
   }
   pop(streak = 0, pan = 0) {
@@ -562,6 +570,11 @@ export class Sound {
     const m = 72 + 12 * Math.floor(d / n) + sc[d % n], loud = 1 / Math.sqrt(1 + this.heat * .16);
     this.play('pops', { i: (Math.random() * 4) | 0, rate: hz(m) / 698.46 * (1 + (Math.random() - .5) * .008), g: 1.35 * loud * (streak % 4 ? .7 + Math.random() * .2 : 1) * (m > 88 ? .72 : 1), pan: pan * .7 + (Math.random() - .5) * .25, at });
   }
+  crunch(pan = 0, big = false) { const c = this.ctx; if (!c || !this.F) return; const now = c.currentTime; if (!big && now - (this.crAt || 0) < .036) return; this.crAt = now; this.play('crunch', { i: (Math.random() * 4) | 0, rate: big ? .7 : .86 + Math.random() * .34, g: (big ? .8 : .5) / Math.sqrt(1 + this.heat * .07), pan: pan * .7 }); }
+  boom(pan = 0) { this.play('boom', { g: .62, rate: .92 + Math.random() * .16, pan: pan * .4, gap: .12 }); }
+  crack() { this.play('crack', { g: .7, rate: .9 + Math.random() * .2, gap: .15 }); }
+  crash() { this.play('boom', { g: .5, rate: 1.15 + Math.random() * .25, gap: .07 }); }
+  tick(k = 1, pan = 0) { this.play('tick', { g: .13 * k, rate: .7 + Math.random() * .9, pan: Math.max(-1, Math.min(1, pan)), gap: .03 }); }
   shot() { this.play('shot', { g: .11, rate: .9 + Math.random() * .25, pan: (Math.random() - .5) * .3, gap: .045 }); }
   hop() { this.play('hop', { g: .65, rate: .94 + Math.random() * .12 }); }
   land() { this.play('land', { g: .8, rate: .94 + Math.random() * .12 }); }
