@@ -1,5 +1,24 @@
 # Ugly Christmas Cube Attack
 
+**Play:** https://ugly-christmas-cube-attack.vercel.app (Vercel project `ugly-christmas-cube-attack`, root `ugly-reindeer`, GitHub repo linked).
+Production was deployed by hand from branch `claude/eloquent-cori-zv12z1`; pushes to that branch only make previews. To update the live link, create a
+production deployment from the new commit (Vercel MCP `create_deployment`, `target: production`) or merge to `main`.
+
+## Round 3: five levels, balance, animation
+- `src/levels.js` holds the levels: reindeer, fruitcake from 1987, melting snowman, cat in the tree, legs in a chimney. Santa is stuck inside every one.
+  Sculpts are in `src/models/` (made with `kit.js`; look at one with `node tools/look.mjs <id> out.png`). Portraits: `tools/faces.mjs`.
+- **Balance.** Before: every loss came in the first 12 to 18 s, then nobody could lose. Now gifts finish the outside before digging into Santa's box
+  (`Board.inner`), and gifts for the sealed layer turn up early at a chosen point (`peaks`). Targets: careful play always wins, casual about 90%, careless
+  60 to 75%, no loss in the opening, 70 to 100 s a level. `node tools/balance.mjs all` measures, `tune <level>` searches; `tools/balance_real.cjs` plays the real page.
+  Dead air on level 1 fell from 79 s to 7 s (gifts wait half a second for a cube to turn into view, then take any).
+- Sources: Pixel Flow averages 71 s for normal and 143 s for hard levels (Gamigion data in `research_notes/`); SayGames on "close wins" and tension peaks
+  (blog.say.games); medium and high "juice" beat both none and extreme (survey arXiv 2011.09201), so reactions are short and tied to events.
+- Animation: drop from the sky, hop when a key part goes, own idle motion per character, laughing when you lose, the most useful gift hops if you hesitate.
+- **Credits screen** (between title and first level): its text and pictures are in `private/`, which is NOT in git because the repository is public.
+  `credits.enc` is the encrypted copy; the key is `CREDITS_KEY` in Vercel. `tools/vercel.mjs` puts it back in at build time. `private/` exists only in
+  the container that made it, so to change the credits, make a new `private/thanks.json`, pictures and `private/key`, build, and update the variable.
+- `node tools/chain.cjs <out>` plays all five levels through the real buttons.
+
 (First called That Is One Ugly Reindeer; the folder keeps that name.)
 
 A one-level holiday gag game for a presentation. Portrait only (a wide screen shows a centred portrait stage).
