@@ -1,3 +1,6 @@
 node_modules/
 art/raw/
 .work/
+private/
+dist/show.html
+public/

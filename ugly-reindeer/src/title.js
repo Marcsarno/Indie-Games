@@ -11,7 +11,7 @@ export class Title {
     this.shots = []; this.bits = []; this.flash = []; this.guns = [0, 1, 2, 3, 4].map(k => ({ el: $('tGift' + k), k: 0 }));
     this.snow = Array.from({ length: 70 }, (_, i) => ({ x: Math.random(), y: Math.random(), z: .3 + Math.random() ** 3 * 2.2, p: i }));
   }
-  size(W, H) { const d = Math.min(devicePixelRatio || 1, 2); this.W = W; this.H = H; this.cv.width = W * d; this.cv.height = H * d; this.d = d; const dw = Math.min(W * 1.04, H * .485); this.dw = dw; this.gy = H * .755; this.cy = H * .6; }
+  size(W, H) { const d = Math.min(devicePixelRatio || 1, 2); this.W = W; this.H = H; this.cv.width = W * d; this.cv.height = H * d; this.d = d; const dw = Math.min(W * 1.04, H * .485); this.dw = dw; this.gy = H * .685; this.cy = H * .6; }
   fire(k) {
     const g = this.guns[k], W = this.W; g.k = 1; const x = W * (.1 + k * .2), y = this.gy, tx = W / 2 + (Math.random() - .5) * this.dw * .5, ty = this.cy + (Math.random() - .6) * this.H * .13;
     this.shots.push({ x, y, tx, ty, t: 0 }); this.flash.push({ x, y, l: .13, s: W * .2 });

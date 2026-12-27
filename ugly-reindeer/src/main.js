@@ -5,12 +5,13 @@ import { pillow, shooterMesh, moodTexture, trayMesh, fruitcake, santaMesh, cubeM
 import { SANTA } from './santa.js';
 import { Sound } from './audio.js';
 import { LINES } from './lines.js';
+import { LEVELS } from './levels.js';
 import { Title } from './title.js';
 
 const $ = i => document.getElementById(i), V = (x, y, z) => new THREE.Vector3(x, y, z);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t, ease = t => 1 - (1 - t) ** 3;
 const back = t => 1 + 2.4 * (t - 1) ** 3 + 1.4 * (t - 1) ** 2, damp = (a, b, k, dt) => mix(b, a, Math.exp(-k * dt));
-const SEED = +(new URLSearchParams(location.search).get('seed') || 2), RATE = 27, FLY = .2;
+const query = new URLSearchParams(location.search), RATE = 27, FLY = .2;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches ? .25 : 1;
 const sound = new Sound(), buzz = n => { try { navigator.vibrate?.(n); } catch { } };
 
@@ -37,23 +38,22 @@ const FLAKES = 230, snow = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.5, 
 
 // ---------------------------------------------------------------- the reindeer
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E3 = new THREE.Euler(), A = V(0, 0, 0), Bv = V(0, 0, 0), S3 = V(1, 1, 1), K = new THREE.Color();
-const model = buildModel(), CY = 17, rig = new THREE.Group(), skin = new THREE.Group(); rig.add(skin); world.add(rig);
+let lev = 0, L = LEVELS[0], model = null; const models = [], CY = 17, MAX = 4800, HEX0 = [...HEX], P = k => L.id + '_' + k, rig = new THREE.Group(), skin = new THREE.Group(); rig.add(skin); world.add(rig);
 const colorOf = i => { const n = ((i * 7919) % 97) / 97 - .5; return K.set(HEX[model.col[i]]).multiplyScalar(1 + n * .1); };
 let board, mesh, at, where, shown;
-const total0 = model.col.reduce((a, c) => a + (c >= 0), 0);
-const skinGeo = cube.clone(), aoA = new THREE.InstancedBufferAttribute(new Float32Array(total0 * 4), 4), aoB = new THREE.InstancedBufferAttribute(new Float32Array(total0 * 4), 4); aoA.setUsage(THREE.DynamicDrawUsage); aoB.setUsage(THREE.DynamicDrawUsage); skinGeo.setAttribute('aoA', aoA); skinGeo.setAttribute('aoB', aoB);
+const skinGeo = cube.clone(), aoA = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4), aoB = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4); aoA.setUsage(THREE.DynamicDrawUsage); aoB.setUsage(THREE.DynamicDrawUsage); skinGeo.setAttribute('aoA', aoA); skinGeo.setAttribute('aoB', aoB);
 const isOpen = i => board.out[i], NK = 125, wide = []; for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) for (let c = -3; c <= 3; c++) if (Math.hypot(a, b, c) <= 3.2 && Math.hypot(a, b, c) > 1.8) wide.push([a, b, c]);
 function shade(k) {                                              // corner darkness from the open cells that touch each corner, plus a wider look around
   const i = at[k], [x, y, z] = pos(i); let w = 0; for (const [a, b, c] of wide) { const Y = y + b; if (Y < 0) continue; if (Y >= NY || Math.abs(x + a) > 23 || z + c < -14 || z + c > 17 || isOpen(id(x + a, Y, z + c))) w++; } const far = clamp(.1 + w / wide.length * 2.1, .16, 1);
   for (let q = 0; q < 8; q++) { const sx = q & 1 ? 1 : -1, sy = q & 2 ? NX : -NX, sz = q & 4 ? NX * NY : -NX * NY; let o = 0; if (y === 0 && sy < 0) o = 2; else o = isOpen(i + sx) + isOpen(i + sy) + isOpen(i + sz) + isOpen(i + sx + sy) + isOpen(i + sx + sz) + isOpen(i + sy + sz) + isOpen(i + sx + sy + sz); (q < 4 ? aoA : aoB).array[k * 4 + (q & 3)] = far * (o >= 4 ? 1 : .25 + o * .19); }
 }
 let scan = 0; const reshade = n => { for (let q = 0; q < n && shown; q++) { scan = (scan + 1) % shown; shade(scan); } aoA.needsUpdate = aoB.needsUpdate = true; };
-mesh = new THREE.InstancedMesh(skinGeo, cubeMat({ roughness: .27, envMapIntensity: 1.15 }, true), total0); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; skin.add(mesh);
+mesh = new THREE.InstancedMesh(skinGeo, cubeMat({ roughness: .27, envMapIntensity: 1.15 }, true), MAX); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; skin.add(mesh);
 const put = i => { const [x, y, z] = pos(i); mesh.setMatrixAt(shown, M.makeTranslation(x, y + .5, z)); mesh.setColorAt(shown, board.exposed.has(i) ? colorOf(i) : K.set(0x0a0604)); at[shown] = i; shade(shown); where.set(i, shown++); };
 const drop = i => { const k = where.get(i); if (k === undefined) return; where.delete(i); const l = --shown; if (k !== l) { mesh.getMatrixAt(l, M); mesh.setMatrixAt(k, M); mesh.getColorAt(l, K); mesh.setColorAt(k, K); at[k] = at[l]; for (const q of [aoA, aoB]) q.array.copyWithin(k * 4, l * 4, l * 4 + 4); where.set(at[k], k); } mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true; };
 const showFresh = () => { for (const i of board.fresh) if (board.col[i] >= 0) { const k = where.get(i); if (k === undefined) put(i); else { mesh.setColorAt(k, colorOf(i)); shade(k); } } board.fresh.length = 0; mesh.count = shown; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; };
 const santa = santaMesh(big, SANTA), sp = santa.userData.parts, SMALL = .37; santa.scale.setScalar(SMALL); rig.add(santa);
-const partTotal = {}, partLeft = {}; for (const k in model.part) partTotal[model.part[k]] = (partTotal[model.part[k]] || 0) + 1;
+const partTotal = {}, partLeft = {};
 
 // ---------------------------------------------------------------- flying bits
 const BITS = 620, bits = new THREE.InstancedMesh(cube, cubeMat({ roughness: .3 }), BITS), bit = Array.from({ length: BITS }, () => ({ l: 0 })); bits.frustumCulled = false; bits.castShadow = false; world.add(bits); let bi = 0;
@@ -61,7 +61,14 @@ for (let i = 0; i < BITS; i++) { bits.setMatrixAt(i, M.makeScale(0, 0, 0)); bits
 function spawn(p, v, s, hex, life) { const b = bit[bi]; b.p = b.p || V(0, 0, 0); b.v = b.v || V(0, 0, 0); b.p.copy(p); b.v.copy(v); b.s = s; b.l = b.L = life; b.r = [Math.random() * 6, Math.random() * 6, 0]; b.w = [Math.random() * 16 - 8, Math.random() * 16 - 8, Math.random() * 8 - 4]; bits.setColorAt(bi, K.set(hex)); bits.instanceColor.needsUpdate = true; bi = (bi + 1) % BITS; }
 const radial = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), l = g.createRadialGradient(32, 32, 0, 32, 32, 32); l.addColorStop(0, 'rgba(255,255,255,1)'); l.addColorStop(.25, 'rgba(255,240,200,.85)'); l.addColorStop(1, 'rgba(255,220,160,0)'); g.fillStyle = l; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
 const star = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.translate(64, 64); const l = g.createRadialGradient(0, 0, 0, 0, 0, 40); l.addColorStop(0, 'rgba(255,255,240,1)'); l.addColorStop(.3, 'rgba(255,214,110,.85)'); l.addColorStop(1, 'rgba(255,130,20,0)'); g.fillStyle = l; g.fillRect(-64, -64, 128, 128); for (let k = 0; k < 8; k++) { const n = k % 2 ? 34 : 62; g.rotate(Math.PI / 4); const m = g.createLinearGradient(0, 0, n, 0); m.addColorStop(0, 'rgba(255,255,235,.95)'); m.addColorStop(1, 'rgba(255,190,70,0)'); g.fillStyle = m; g.beginPath(); g.moveTo(0, -6); g.lineTo(n, 0); g.lineTo(0, 6); g.fill(); } return new THREE.CanvasTexture(c); })();
-const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: radial, color: 0xff2a1a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false })); skin.add(glow); { let n = 0; glow.position.set(0, 0, 0); let zm = -99; for (const k in model.part) if (model.part[k] === 'nose') { const p = pos(+k); glow.position.x += p[0]; glow.position.y += p[1] + .5; zm = Math.max(zm, p[2]); n++; } glow.position.divideScalar(n || 1); glow.position.z = zm + 1.2; }
+const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: radial, color: 0xff2a1a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false })); skin.add(glow);
+function setLevel(n) {
+  lev = n; L = LEVELS[n]; HEX.forEach((_, i) => { HEX[i] = L.hex[i] ?? HEX0[i]; }); model = models[n] ??= buildModel(L.build, L.tissue);
+  for (const k in partTotal) { delete partTotal[k]; delete partLeft[k]; } let g = 0, zm = -99; glow.position.set(0, 0, 0);
+  for (const k in model.part) { const t = model.part[k]; partTotal[t] = (partTotal[t] || 0) + 1; if (t === 'nose') { const p = pos(+k); glow.position.x += p[0]; glow.position.y += p[1] + .5; zm = Math.max(zm, p[2]); g++; } } glow.position.divideScalar(g || 1); glow.position.z = zm + 1.2;
+  $('mName').textContent = L.meter; $('mPic').src = $('f' + n).src; $('lostPic').src = pics['smug_' + L.pic]; $('lost').querySelector('h2').textContent = L.lost[0]; $('lost').querySelector('p').textContent = L.lost[1]; $('end').querySelector('h2').textContent = L.out[0]; $('end').querySelector('p').textContent = L.out[1];
+  $('bribe').textContent = n ? 'Bribe with a cookie' : 'Bribe him with a cookie'; $('again').textContent = n < LEVELS.length - 1 ? 'Next victim' : 'Do it all again';
+}
 const FL = 70, flashes = Array.from({ length: FL }, () => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: star, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false })); s.visible = false; s.userData.l = 0; world.add(s); return s; }); let fi = 0;
 const flash = (p, s = 2.6, l = .11) => { const f = flashes[fi = (fi + 1) % FL]; f.position.copy(p); f.userData.l = f.userData.L = l; f.userData.s = s; f.material.rotation = Math.random() * 6; f.visible = true; };
 // shots: a bright round head with a soft tail, drawn over everything in screen space
@@ -74,12 +81,14 @@ let W = 1, H = 1, X0 = 0, pitch = 60, trayY = 0, rowY = 0, upp = .1, state = 'ti
 let cols = [], tray = [], slots = SLOTS, trayG = null, shots = [], held = new Set(), streak = 0, streakT0 = 0, taps = 0, mode = '', cakes = 2, hooks = 2, cookies = 1, stuckT = 0, idleT = 0, spinUp = 0, removed = 0, startT = 0, breached = false, fly = null, lost = 0, rush = false, rushT = 0;
 let yaw = -.12, spin = 0, dragging = null, dragHold = 0, hudOut = 1, hudGoal = 1, zoom = 1, zoomGoal = 1, look = 0, lookGoal = 0;
 const title = new Title(calm); let titleT = -1, drawn = 0;
+const jump = { y: 0, v: 0 }, hurt = new Set(); let enter = 9, metre = 0;   // little hops when something important goes, and the drop from the sky at the start
 const kick = { x: 0, v: 0, s: 0, sv: 0 };                         // springs: sideways wobble and squash
 const said = new Set(), fin = { t: -1, step: 0 };
 window.__auto = f => { if (!f.length) return; const g = f.filter(j => board.open(active(j).c, held)); tapColumn((g.length ? g : f)[Math.floor(Math.random() * (g.length || f.length))]); };
 window.__cut = p => { while (board.left > board.total * (1 - p)) { const n = [...board.exposed].filter(i => !held.has(i)).slice(0, 40); if (!n.length) break; for (const i of n) { const c = board.col[i]; hit(i, 0); absorb(c, 1); } } };
 window.__shout = shout; window.__pink = () => { for (const q of cols) for (const s of q) if (s.c === 7 && free()) { launch(s); return; } };
-window.__g = () => ({ state, left: board.left, total: board.total, tray: tray.map(s => [s.c, s.n]), queue: cols.map(q => q.map(s => [s.c, s.n])), fps, shots: shots.length, W, H, pitch, trayY, rowY, calls: R.info.render.calls, tri: R.info.render.triangles });
+window.__open = () => { const n = COL0(); for (const i of board.exposed) if (!held.has(i)) n[board.col[i]]++; return n; }; window.__tapc = tapColumn;
+window.__lev = n => { setLevel(n); begin(); }; window.__g = () => ({ lev, breached, state, left: board.left, total: board.total, tray: tray.map(s => [s.c, s.n]), queue: cols.map(q => q.map(s => [s.c, s.n])), fps, shots: shots.length, W, H, pitch, trayY, rowY, calls: R.info.render.calls, tri: R.info.render.triangles });
 
 function layout() {
   H = innerHeight; W = Math.min(innerWidth, Math.round(H * .62)); X0 = Math.round((innerWidth - W) / 2); $('stage').style.cssText = `left:${X0}px;width:${W}px`; R.setPixelRatio(Math.min(devicePixelRatio || 1, frame.low ? 1.4 : 2)); R.setSize(W, H, false);
@@ -93,9 +102,9 @@ function makeTray() { if (trayG) hud.remove(trayG); trayG = trayMesh(slots, tray
 
 // ---------------------------------------------------------------- talking
 const talk = { q: [], until: 0, who: '', gap: 0 }, bubble = $('bubble');
-function say(k, { once = true, urgent = false } = {}) { if (once && said.has(k)) return; said.add(k); if (urgent) { talk.q = [k]; talk.until = Math.min(talk.until, T); talk.gap = 0; } else if (talk.q.length < 2) talk.q.push(k); }
-const small = ['r_rudolph', () => breached && 's_sleigh', 'r_hr', () => breached && 's_cocoa', () => breached && 's_knock'];
-function chatter() { for (const c of small) { const k = typeof c === 'function' ? c() : c; if (k && !said.has(k)) { say(k); return; } } talk.gap = T + 4; }
+const santaSays = k => k[0] === 's' || !!L.santa || /_(peek|out|end)$/.test(k);
+function say(k, { once = true, urgent = false } = {}) { if (!LINES[k]) return; if (once && said.has(k)) return; said.add(k); if (urgent) { talk.q = [k]; talk.until = Math.min(talk.until, T); talk.gap = 0; } else if (talk.q.length < 2) talk.q.push(k); }
+function chatter() { for (const k of L.small) { if (!said.has(k) && (k[0] !== 's' || breached)) { say(k); return; } } talk.gap = T + 4; }
 // big words across the screen, with the arcade announcer when nobody else is talking
 let shoutAt = -99; const SHOUTS = [['a_naughty', 'NAUGHTY!'], ['a_merry', 'MERRY MESS!'], ['a_sleigh', 'YOU SLEIGHED IT!'], ['a_jingle', 'JINGLE ALL THE SLAY!']]; let shoutN = 0;
 function shout(k, text, loud) { shoutAt = T; const e = $('shout'); e.textContent = text; e.className = ''; void e.offsetWidth; e.className = 'on'; if (!talk.who || loud) { if (loud && talk.who) { talk.who = ''; bubble.className = ''; } talk.gap = T + sound.say(k) + .3; } }
@@ -103,7 +112,7 @@ function talkStep() {
   if (T < talk.until + (talk.who ? .25 : 0)) return;
   if (talk.who) { talk.who = ''; bubble.className = bubble.className.replace(' on', ''); talk.gap = T + 1.1; return; }
   if (T < talk.gap) return; if (!talk.q.length) { if (state === 'play' && taps && T > talk.gap + 5) chatter(); return; }
-  const k = talk.q.shift(), len = sound.say(k) || 1 + LINES[k].length * .06; talk.who = k[0]; talk.until = T + Math.max(1.5, len + .25); bubble.textContent = LINES[k]; bubble.className = (k[0] === 's' ? 'santa' : 'deer') + ' on';
+  const k = talk.q.shift(), len = sound.say(k) || 1 + LINES[k].length * .06; talk.who = santaSays(k) && (breached || !L.santa) ? 's' : 'r'; talk.until = T + Math.max(1.5, len + .25); bubble.textContent = LINES[k]; bubble.className = (santaSays(k) ? 'santa' : 'deer') + ' on';
 }
 
 // ---------------------------------------------------------------- shooters
@@ -111,7 +120,7 @@ function newShooter(s, j, k) { const g = shooterMesh(s.c), o = { ...s, g, x: col
 function reset() {
   for (const q of cols) for (const s of q) hud.remove(s.g); for (const s of tray) hud.remove(s.g);
   board = new Board(model); at = []; where = new Map(); shown = 0; for (let i = 0; i < board.col.length; i++) if (board.col[i] >= 0) put(i); showFresh(); reshade(shown);
-  const { cols: qc } = buildQueue(model, SEED); cols = qc.map((q, j) => q.map((s, k) => newShooter(s, j, k)));
+  const { cols: qc } = buildQueue(model, +(query.get('seed') || 0) || L.seed || 2, L); cols = qc.map((q, j) => q.map((s, k) => newShooter(s, j, k)));
   tray = []; slots = SLOTS; shots = []; held.clear(); streak = 0; taps = 0; setMode(''); cakes = 2; hooks = 2; cookies = 1; stuckT = 0; idleT = 0; removed = 0; breached = false; fly = null; said.clear(); fin.t = -1; fin.step = 0; lost = 0; rush = false; speed = 1;
   Object.assign(partLeft, partTotal); talk.q = []; talk.until = 0; bubble.className = ''; skin.visible = true; santa.visible = false; santa.scale.setScalar(SMALL); santa.position.set(0, 2, 0); santa.rotation.set(0, 0, 0); for (const g of crew) world.remove(g); crew.length = 0;
   zoomGoal = 1; lookGoal = 0; makeTray(); badges();
@@ -120,7 +129,7 @@ const active = j => cols[j][0], free = () => tray.length < slots;
 function launch(s) {
   if (!free()) { sound.bad(); for (const t of tray) t.sv += 3; trayG.userData.jolt = 1; buzz(20); return false; }
   for (const q of cols) { const k = q.indexOf(s); if (k >= 0) q.splice(k, 1); }
-  s.hidden = false; tray.push(s); s.hop = { t: 0, x: s.x, y: s.y, d: .23 }; s.wait = 0; sound.hop(); buzz(8); taps++; idleT = 0; if (taps === 1) { $('hint').className = ''; say(plays > 1 ? 'r_again' : 'r_intro'); }
+  s.hidden = false; tray.push(s); s.hop = { t: 0, x: s.x, y: s.y, d: .23 }; s.wait = 0; sound.hop(); buzz(8); taps++; idleT = 0; if (taps === 1) { $('hint').className = ''; say(plays > 1 && !lev ? 'r_again' : P('intro')); }
   return true;
 }
 function tapColumn(j) { const s = active(j); if (s) launch(s); }
@@ -133,9 +142,9 @@ function aimPrep() { rig.updateMatrixWorld(); eye.copy(cam.position); rig.worldT
 function clear(i) { const [x, y, z] = pos(i); A.set(eye.x - x, eye.y - y - .5, eye.z - z).normalize(); for (let t = 1.05; t < 46; t += .5) { const a = Math.round(x + A.x * t), b = Math.round(y + A.y * t), c = Math.round(z + A.z * t); if (b < 0 || b >= NY || Math.abs(a) > 23 || c < -14 || c > 17) return true; const j = id(a, b, c); if (j !== i && board.col[j] >= 0 && !held.has(j)) return false; } return true; }
 const cand = [];
 function aim(s, any) {
-  cand.length = 0; const t = s.tip;
+  cand.length = 0; const t = s.tip; let skinOnly = false; if (board.outer[s.c]) for (const i of board.exposed) if (board.col[i] === s.c && !board.inner[i] && !held.has(i)) { skinOnly = true; break; }
   for (const i of board.exposed) {
-    if (board.col[i] !== s.c || held.has(i)) continue; const [x, y, z] = pos(i); A.set(eye.x - x, eye.y - y, eye.z - z).normalize(); let f = -1;
+    if (board.col[i] !== s.c || held.has(i) || (skinOnly && board.inner[i])) continue; const [x, y, z] = pos(i); A.set(eye.x - x, eye.y - y, eye.z - z).normalize(); let f = -1;
     for (let k = 0; k < 6; k++) if (board.out[i + step6[k]]) { const d = dirs[k].dot(A); if (d > f) f = d; }
     if (!any && f < .12) continue; cand.push([i, (t ? Math.hypot(x - t[0], y - t[1], z - t[2]) : y * .12) - f * 1.6 + Math.random() * .9]);
   }
@@ -151,17 +160,19 @@ function hit(i, power = 1) {
   board.remove(i); drop(i); showFresh(); removed++; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let d = -1; d <= 1; d++) { const k = where.get(i + a + b * NX + d * NX * NY); if (k !== undefined) shade(k); }
   const hex = HEX[c]; if (Math.random() < .5 * power + .12) spawn(p, V(out.x * 13 + Math.random() * 8 - 4, 9 + Math.random() * 10, out.z * 13 + Math.random() * 8 + 3), .92, hex, .85 + Math.random() * .4);
   for (let k = 0; k < 2; k++) spawn(p, V(out.x * 9 + Math.random() * 16 - 8, Math.random() * 14, out.z * 9 + Math.random() * 14 - 3), .28 + Math.random() * .22, hex, .4 + Math.random() * .35);
-  flash(p, 4 + Math.random() * 3.4, .13); if (T - streakT0 > .5) streak = 0; streakT0 = T; streak++; if (state === 'play' && T - shoutAt > 11 && [80, 170, 280, 400].includes(streak)) shout(...SHOUTS[shoutN++ % 4]); sound.pop(streak, clamp(p.x / 18, -1, 1)); kick.v += (Math.random() - .5) * .5; kick.sv -= .16; shake = Math.min(shake + .028, .3);
+  flash(p, 4 + Math.random() * 3.4, .13); if (T - streakT0 > .5) streak = 0; streakT0 = T; streak++; if (state === 'play' && T - shoutAt > 11 && [80, 170, 280, 400].includes(streak)) shout(...SHOUTS[shoutN++ % 4]); metre = Math.min(1, metre + .12); sound.pop(streak, clamp(p.x / 18, -1, 1)); kick.v += (Math.random() - .5) * .5; kick.sv -= .16; shake = Math.min(shake + .028, .3);
   const tag = model.part[i]; partLeft[tag]--; tell(tag);
 }
+// landing: a ring of snow and a good squash
+function thud(k) { sound.step(); shake = Math.max(shake, .9 * k); kick.sv -= 9 * k; buzz(30); for (let i = 0; i < 46 * k; i++) { const a = i / 46 / k * 6.283, r = 11 + Math.random() * 5; spawn(V(Math.cos(a) * r, .6, Math.sin(a) * r * .8), V(Math.cos(a) * (12 + Math.random() * 14), 6 + Math.random() * 15, Math.sin(a) * (10 + Math.random() * 10)), .5 + Math.random() * .7, 0xf4f6ff, .6 + Math.random() * .5); } }
+const burst = (n, y) => { for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, u = 8 + Math.random() * 20; spawn(V(Math.cos(a) * 3, y + Math.random() * 8, Math.sin(a) * 3 + 4), V(Math.cos(a) * u, 12 + Math.random() * 26, Math.sin(a) * u * .6 + 6), .5 + Math.random() * .6, HEX0[[2, 3, 4, 5, 7][i % 5]], 1.1 + Math.random() * .9); } };
 const gone = k => partTotal[k] ? 1 - partLeft[k] / partTotal[k] : 0;
 function tell(tag) {
-  const p = removed / board.total; if (removed === 14) say('r_first');
-  if (tag === 'antler' && gone('antler') > .35) say('r_antler'); if (tag === 'nose' && gone('nose') > .5) say('r_nose'); if (tag === 'teeth' && gone('teeth') > .6) say('r_teeth'); if (tag === 'eyes' && gone('eyes') > .6) say('r_eyes');
-  if (tag === 'sweater' && gone('sweater') > .45) say('r_sweater'); if (tag === 'ears' && gone('ears') > .5) say('r_ears'); if (tag === 'zipper' && gone('zipper') > .12) say('r_zipper'); if (tag === 'body' && gone('body') > .6) say('r_legs'); if (tag === 'bell') { if (!said.has('bell')) { said.add('bell'); sound.clang(); } say('r_brain'); }
-  if (tag === 'lining' && gone('lining') > .04 && !breached) say('r_inside');
-  if (p > .5) say('r_half'); if (breached && p > .8) say('s_breeze'); if (p > .95) say('r_last');
-  if (!breached && board.out[id(0, 9, 0)]) { breached = true; santa.visible = true; sound.breach(); say('s_peek', { urgent: true }); hitstop = .1; }
+  const p = removed / board.total; if (removed === 14) say(P('first'));
+  const tl = L.tells[tag]; if (tl && gone(tag) > tl[0] && !hurt.has(tag)) { hurt.add(tag); say(tl[1]); jump.v = 15; kick.v += Math.random() < .5 ? 6 : -6; zoom += .035; } if (tag === 'bell') { if (!said.has('bell')) { said.add('bell'); sound.clang(); } say('r_brain'); }
+  if (tag === 'lining' && gone('lining') > .04 && !breached && !lev) say('r_inside');
+  if (p > .5) say(P('half')); if (breached && p > .8 && !L.santa) say('s_breeze'); if (p > .95) say(P('last'));
+  if (!breached && board.out[id(0, 9, 0)]) { breached = true; santa.visible = true; sound.breach(); say(lev ? P('peek') : 's_peek', { urgent: true }); hitstop = .1; }
   sound.progress(p); $('ugly').style.width = 100 * (1 - p) + '%'; $('pct').textContent = Math.ceil(100 * (1 - p)) + '%';
 }
 function absorb(c, k) {                                          // keep ammo equal to the cubes that are left
@@ -174,7 +185,7 @@ const puffM = new THREE.InstancedMesh(cube, cubeMat({ roughness: .3 }), 140); pu
 
 // ---------------------------------------------------------------- fruitcake
 const cakeG = fruitcake(big); cakeG.visible = false; world.add(cakeG);
-function throwCake(cell) { cakes--; badges(); setMode(''); fly = { t: 0, cell }; cakeG.visible = true; sound.hook(); say('r_cake', { urgent: true }); idleT = 0; }
+function throwCake(cell) { cakes--; badges(); setMode(''); fly = { t: 0, cell }; cakeG.visible = true; sound.hook(); say(P('cake'), { urgent: true }); idleT = 0; }
 function cakeHit(cell) {
   const [x, y, z] = pos(cell), eaten = COL0(); let n = 0; for (let i = 0; i < board.col.length; i++) if (board.col[i] >= 0 && !held.has(i)) { const [a, b, c] = pos(i), d = Math.hypot(a - x, b - y, c - z); if (d < 4.7 + ((i * 31) % 7) * .1) { eaten[board.col[i]]++; n++; hit(i, n < 60 ? 1 : .1); } }
   eaten.forEach((k, c) => k && absorb(c, k)); sound.cake(); shout('a_holy', 'HO HO HOLY COW!', true); hitstop = .09; shake = 1.5; kick.v += 5; kick.sv -= 9; buzz([30, 30, 60]); project(cell, Bv); flash(Bv, 26, .22);
@@ -182,22 +193,22 @@ function cakeHit(cell) {
 const COL0 = () => [0, 0, 0, 0, 0, 0, 0, 0];
 
 // ---------------------------------------------------------------- losing, bribing, winning
-function lose() { state = 'lost'; lost++; sound.scene('tense'); sound.lose(); say('r_win', { once: false, urgent: true }); $('lost').className = 'panel on'; buzz([60, 60, 120]); }
+function lose() { state = 'lost'; lost++; sound.scene('tense'); sound.lose(); say(P('win'), { once: false, urgent: true }); $('lost').className = 'panel on'; buzz([60, 60, 120]); }
 function bribe() {                                               // the stuck gifts go back, useful ones come to the front
   $('lost').className = 'panel'; const back = tray.splice(0); back.forEach((s, k) => { cols[k % COLUMNS].unshift(s); s.acc = 0; });
-  const all = cols.flat(), open = all.filter(s => board.open(s.c)), rest = all.filter(s => !open.includes(s)); cols = Array.from({ length: COLUMNS }, () => []); [...open, ...rest].forEach((s, k) => { s.hidden = false; cols[k % COLUMNS].push(s); }); hooks++; badges(); state = 'play'; sound.scene('play'); sound.select(); stuckT = 0; say('r_bribe', { urgent: true });
+  const all = cols.flat(), open = all.filter(s => board.open(s.c)), rest = all.filter(s => !open.includes(s)); cols = Array.from({ length: COLUMNS }, () => []); [...open, ...rest].forEach((s, k) => { s.hidden = false; cols[k % COLUMNS].push(s); }); hooks++; badges(); state = 'play'; sound.scene('play'); sound.select(); stuckT = 0; say(P('bribe'), { urgent: true });
 }
 const crew = [];
 function finale(dt) {
   fin.t += dt; const t = fin.t, on = (k, at, f) => { if (fin.step === k && t > at) { fin.step++; f(); } };
   on(0, 0, () => { sound.scene('stop'); sound.scratch(); hudGoal = 1; speed = 1; });
-  on(1, 1.5, () => { say('s_out', { urgent: true }); });
-  on(2, 2.1, () => { sound.step(); fin.g = 1; fin.gt = t; });
-  on(3, 3.3, () => { sound.step(); fin.g = 2; fin.gt = t; });
-  on(4, 9, () => { say('s_zip', { urgent: true }); });
-  on(5, 12.2, () => { sound.scene('finale'); sound.tada(); $('end').className = 'on'; party(); });
-  on(6, 18.5, () => { say('s_end', { urgent: true }); });
-  on(7, 24, () => { $('again').className = 'btn on'; });
+  on(1, 1.5, () => { say(lev ? P('out') : 's_out', { urgent: true }); });
+  on(2, 2.1, () => { sound.step(); burst(50, 6); fin.g = 1; fin.gt = t; });
+  on(3, 3.3, () => { sound.step(); thud(1); burst(90, 12); fin.g = 2; fin.gt = t; });
+  on(4, lev ? 8 : 9, () => { if (!lev) say('s_zip', { urgent: true }); });
+  on(5, lev ? 9 : 12.2, () => { sound.scene('finale'); sound.tada(); $('end').className = 'on'; party(); });
+  on(6, lev ? 11 : 16, () => { say(lev ? P('end') : 's_end', { urgent: true }); });
+  on(7, lev ? 12.5 : 18, () => { $('again').className = 'btn on'; });
   const sizes = [SMALL, .66, .98], g = fin.g || 0, a = g ? sizes[g - 1] : SMALL, k = g ? back(clamp((t - fin.gt) / .55, 0, 1)) : 1; santa.scale.setScalar(mix(a, sizes[g], k));
   if (fin.step >= 6) { zoomGoal = 1.12; for (let n = 0; n < 2; n++) if (Math.random() < .55) spawn(V(Math.random() * 44 - 22, 44, Math.random() * 20 - 8), V(0, -4, 0), .4 + Math.random() * .5, HEX[[2, 3, 4, 5, 7][Math.floor(Math.random() * 5)]], 2.4); } else zoomGoal = .92;
 }
@@ -208,7 +219,7 @@ const ray = new THREE.Raycaster(), pt = new THREE.Vector2();
 function hitShooter(x, y) { let best = null, bd = pitch * .62; cols.forEach((q, j) => q.slice(0, 3).forEach((s, k) => { const d = Math.max(Math.abs(s.x - x) * .92, Math.abs(s.y - y)); if (d < bd) { bd = d; best = { s, j, k }; } })); return best; }
 $('c').addEventListener('pointerdown', e => {
   const x = e.clientX - X0, y = H - e.clientY; if (state !== 'play') { dragging = { x, y, id: e.pointerId, m: 0 }; return; }
-  if (y < trayY + pitch * .7) { const h = hitShooter(x, y); if (!h) return; if (mode === 'hook') { if (free()) { hooks--; badges(); setMode(''); sound.hook(); say('r_hook'); launch(h.s); } else launch(h.s); } else tapColumn(h.j); return; }
+  if (y < trayY + pitch * .7) { const h = hitShooter(x, y); if (!h) return; if (mode === 'hook') { if (free()) { hooks--; badges(); setMode(''); sound.hook(); say(P('hook')); launch(h.s); } else launch(h.s); } else tapColumn(h.j); return; }
   dragging = { x, y, id: e.pointerId, m: 0 }; try { $('c').setPointerCapture(e.pointerId); } catch { }
 });
 addEventListener('pointermove', e => { if (!dragging || e.pointerId !== dragging.id) return; const d = e.clientX - dragging.x; dragging.x = e.clientX; dragging.m += Math.abs(d); yaw += d * .011; spin = d * .011 * 60; dragHold = T + 1.4; });
@@ -218,11 +229,12 @@ $('cake').onclick = () => { if (state !== 'play' || fly) return; sound.select();
 $('hook').onclick = () => { if (state !== 'play') return; sound.select(); setMode(mode === 'hook' ? '' : 'hook'); };
 $('cookie').onclick = () => { if (state !== 'play' || !cookies) return; cookies--; slots++; badges(); makeTray(); trayG.userData.jolt = 1; sound.tada(); };
 $('bribe').onclick = bribe; $('retry').onclick = () => { $('lost').className = 'panel'; begin(); };
-$('again').onclick = () => { $('again').className = 'btn'; $('end').className = ''; begin(); };
+$('again').onclick = () => { $('again').className = 'btn'; $('end').className = ''; const w = $('white'); w.className = ''; void w.offsetWidth; w.className = 'on'; setLevel((lev + 1) % LEVELS.length); setTimeout(() => { w.className = ''; }, 90); begin(); };
+LEVELS.forEach((_, n) => { $('p' + n).onclick = () => { if (titleT >= 0 || $('go').disabled) return; setLevel(n); $('go').onclick(); }; });
 $('mute').onclick = () => { const m = $('mute').classList.toggle('off'); sound.mute(m); $('mute').setAttribute('aria-pressed', m); };
-$('go').onclick = () => { if (titleT >= 0) return; sound.unlock(); sound.say('a_title'); titleT = 0; title.wild = .02; $('go').classList.add('hit'); };
+$('go').onclick = () => { if (titleT >= 0) return; sound.unlock(); sound.say(lev ? 'a_' + L.id : 'a_title'); titleT = 0; title.wild = .02; $('go').classList.add('hit'); };
 let plays = 0;
-function begin() { plays++; reset(); state = 'play'; hudGoal = 0; hudOut = 1; startT = T; sound.scene('play'); sound.progress(0); sound.land(); $('top').className = 'on'; $('boost').className = 'on'; $('ugly').style.width = '100%'; $('pct').textContent = '100%'; setTimeout(() => setMode(''), 500); }
+function begin() { plays++; reset(); state = 'play'; hudGoal = 0; hudOut = 1; startT = T; enter = 0; jump.y = 62; hurt.clear(); yaw = -.25; spin = 0; dragHold = T + 1.6; sound.scene('play'); sound.progress(0); $('top').className = 'on'; $('boost').className = 'on'; $('ugly').style.width = '100%'; $('pct').textContent = '100%'; setTimeout(() => setMode(''), 500); if (plays > 1 || lev) { const e = $('card'); e.querySelector('b').textContent = `Level ${lev + 1} of ${LEVELS.length}`; e.querySelector('span').textContent = L.name; e.className = ''; void e.offsetWidth; e.className = 'on'; if (plays > 1) talk.gap = T + sound.say(lev ? 'a_' + L.id : 'a_title') + .3; } }
 
 // ---------------------------------------------------------------- frame
 let fps = 60;
@@ -236,8 +248,8 @@ function fire(s, dt) {
   if (s.hop || !s.n) return; const any = board.open(s.c, held); s.open = any; if (!any) { s.trot = Math.sin(T * 3 + s.wob) * .05; s.wait = 0; return; }
   s.acc = Math.min(s.acc + dt * RATE, 3);
   while (s.acc >= 1 && s.n) {
-    const i = aim(s, s.wait > 1.6); if (i < 0) { s.wait += dt; s.acc = 1; spinUp = 1; return; }
-    s.wait = 0; s.acc--; s.n--; held.add(i); s.tip = pos(i); project(i, A); const [hx, hy] = toHud(A), a = clamp(-Math.atan2(hx - s.x, hy - s.y), -.55, .55); s.trot = a; s.sv -= 2.3; if (s.sq < -.1) s.sv *= .5;
+    let i = aim(s, false); if (i >= 0) s.wait = 0; else { spinUp = 1; if (s.wait > .5) i = aim(s, true); if (i < 0) { s.wait += dt; s.acc = 1; return; } }
+    s.acc--; s.n--; held.add(i); s.tip = pos(i); project(i, A); const [hx, hy] = toHud(A), a = clamp(-Math.atan2(hx - s.x, hy - s.y), -.55, .55); s.trot = a; s.sv -= 2.3; if (s.sq < -.1) s.sv *= .5;
     shots.push({ i, x: s.x - Math.sin(a) * pitch * .62, y: s.y + Math.cos(a) * pitch * .62, t: 0, k: (Math.random() - .5) * 26 }); sound.shot(); s.mz = 1.6; idleT = 0;
   }
 }
@@ -245,7 +257,8 @@ function frame(now) {
   requestAnimationFrame(frame); let dt = Math.min((now - (frame.p || now)) / 1000, .05); frame.p = now; if (dt > 0) fps = mix(fps, 1 / dt, .05); if (state === 'play' && T - startT > 5 && fps < 40 && !frame.low) { frame.low = true; R.setPixelRatio(Math.min(devicePixelRatio || 1, 1.4)); R.setSize(W, H, false); sun.shadow.mapSize.set(1024, 1024); sun.shadow.map?.dispose(); sun.shadow.map = null; } if (frame.warp) dt = .05; tick(dt);
 }
 function tick(real) {
-  if (state === 'title') { title.step(real); if (titleT >= 0) { titleT += real; if (titleT > 1.75 && titleT < 9) { titleT = 9; $('white').className = 'on'; } if (titleT > 9.16) { titleT = -1; title.on = false; $('title').className = 'gone'; $('white').className = ''; begin(); talk.gap = T + 2.4; } } if (drawn > 2) return; drawn++; }
+  if (state === 'thanks') return;
+  if (state === 'title') { title.step(real); if (titleT >= 0) { titleT += real; if (titleT > 1.75 && titleT < 9) { titleT = 9; $('white').className = 'on'; } if (titleT > 9.16) { titleT = -1; title.on = false; $('title').className = 'gone'; $('white').className = ''; const go = () => { begin(); talk.gap = T + 2.4; }, th = $('thanks'); if (th && !plays) { state = 'thanks'; th.className = 'on'; sound.tada(); sound.say('a_thanks'); let done = false; const next = () => { if (done || state !== 'thanks') return; done = true; th.className = ''; go(); }; const t0 = performance.now(); th.onclick = () => performance.now() - t0 > 700 && next(); setTimeout(next, 6500); } else go(); } } if (drawn > 2) return; drawn++; }
   T += real; let dt = real * speed; if (hitstop > 0) { hitstop -= real; dt = 0; }
   // camera
   hudOut = damp(hudOut, hudGoal, 5, real); zoom = damp(zoom, zoomGoal, 3, real); const base = mix(.69, .5, hudOut), d = upp * mix(1, .82, state === 'title' ? 0 : hudOut) * H / (2 * Math.tan(cam.fov * Math.PI / 360)) / zoom, pit = .15;
@@ -255,23 +268,30 @@ function tick(real) {
   if (state === 'finale' || state === 'title') { const goal = Math.round(yaw / 6.28319) * 6.28319 + (state === 'title' ? Math.sin(T * .5) * .55 : 0); if (!dragging) yaw = damp(yaw, goal, state === 'title' ? 2 : 4, real); }
   else { if (!dragging) { const want = T > dragHold ? (spinUp ? 2.3 : rush ? .95 : .36) : 0; spin = damp(spin, want, 3, dt); yaw += spin * dt; } spinUp = 0; }
   const talking = talk.who === 'r' ? sound.level() : 0; kick.v += (-kick.x * 90 - kick.v * 7) * dt; kick.x += kick.v * dt; kick.sv += (-kick.s * 160 - kick.sv * 9) * dt; kick.s = clamp(kick.s + kick.sv * dt, -.12, .12);
-  rig.rotation.set(0, yaw, kick.x * .035 * calm + (talk.who === 'r' ? Math.sin(T * 17) * talking * .03 : 0)); skin.scale.set(1 - kick.s * .4, 1 + kick.s + talking * .05 + Math.sin(T * 2) * .004, 1 - kick.s * .4);
+  // arrives from the sky, hops when it hurts, laughs when you lose, and has its own way of standing there
+  if (enter < .5) { enter += real; const t = Math.min(enter / .5, 1); jump.y = (1 - t * t) * 62; jump.v = 0; if (t >= 1) { jump.y = 0; thud(1); } }
+  else if (jump.y > 0 || jump.v > 0) { jump.y += jump.v * dt; jump.v -= 95 * dt; if (jump.y <= 0) { jump.y = 0; jump.v = 0; kick.sv -= 2.2; } }
+  if (state === 'lost') { if (jump.y <= 0) { jump.y = .01; jump.v = 13; } kick.x = mix(kick.x, Math.sin(T * 7) * 1.6, .2); }
+  rig.position.y = jump.y; metre = damp(metre, 0, 9, real); $('mPic').style.transform = `scale(${(1 + metre * .22).toFixed(3)}) rotate(${(Math.sin(T * 30) * metre * 9).toFixed(1)}deg)`;
+  const own = state !== 'play' || !skin.visible ? 0 : L.move === 'sway' ? Math.sin(T * 1.3) * .035 : L.move === 'smug' ? Math.sin(T * .9) * .022 : L.move === 'stuck' ? (T % 3.1 < .4 ? Math.sin(T * 42) * .016 : 0) : L.move === 'grump' ? Math.sin(T * 9) * .006 : Math.sin(T * 2.2) * .008;
+  rig.rotation.set(0, yaw, own * calm + kick.x * .035 * calm + (talk.who === 'r' ? Math.sin(T * 17) * talking * .03 : 0)); skin.scale.set(1 - kick.s * .4, 1 + kick.s + talking * .05 + Math.sin(T * 2) * (L.move === 'grump' ? .012 : .005), 1 - kick.s * .4);
   if (state === 'play' || state === 'lost') {
     cols.forEach((q, j) => q.forEach((s, k) => { s.tx = colX(j); s.row = k; s.ty = rowY - k * pitch * 1.07; if (k > 2) { s.g.visible = false; s.x = s.tx; s.y = s.ty; return; } if (k === 0 && s.hidden) { s.hidden = false; s.sv = 7; sound.select(); } shooterStep(s, real, k > 0, s.hidden); }));
-    tray.forEach((s, i) => { s.tx = slotX(i); s.ty = trayY; });
+    tray.forEach((s, i) => { s.tx = slotX(i) + (frame.tense && !s.open && !s.hop ? Math.sin(T * 34 + i * 2) * pitch * .018 : 0); s.ty = trayY; });
+    if (state === 'play' && T - startT > 1.6 && (!taps || idleT > 3.5) && free() && T > (frame.nudge || 0)) { frame.nudge = T + 1.1; let b = -1, m = 0; for (let j = 0; j < COLUMNS; j++) { const s = active(j); if (!s) continue; let n = 0; for (const i of board.exposed) if (board.col[i] === s.c) n++; if (n > m) { m = n; b = j; } } if (b >= 0) { active(b).sv = 6.5; active(b).y += pitch * .2; } }
   }
   if (state === 'play') {
     aimPrep(); for (const s of tray) fire(s, dt);
     for (let k = tray.length; k--;) if (!tray[k].n && !tray[k].hop) { const s = tray[k]; tray.splice(k, 1); hud.remove(s.g); poofAt(s); sound.empty(); buzz(12); }
     if (fly) { fly.t += dt / .5; project(fly.cell, Bv); const t = Math.min(fly.t, 1); A.set(9, -14, 46); cakeG.position.lerpVectors(A, Bv, t); cakeG.position.y += Math.sin(t * Math.PI) * 9; cakeG.rotation.set(t * 11, t * 5, t * 3); cakeG.scale.setScalar(mix(1.7, 1.25, t)); if (t >= 1) { const c = fly.cell; fly = null; cakeG.visible = false; cakeHit(c); } }
     const dead = !shots.length && !fly && tray.length >= slots && tray.every(s => !s.hop && !board.open(s.c)); stuckT = dead ? stuckT + real : 0; if (stuckT > .7) lose();
-    idleT += real; if (idleT > 11 && taps) { idleT = 0; say('r_idle'); }
-    const tense = tray.length >= slots - 1 && tray.filter(s => !s.open && !s.hop).length >= slots - 2; if (tense !== frame.tense) { frame.tense = tense; sound.scene(tense ? 'tense' : 'play'); if (tense) say('r_tense'); }
+    idleT += real; if (idleT > 11 && taps) { idleT = 0; say(P('idle')); }
+    const tense = tray.length >= slots - 1 && tray.filter(s => !s.open && !s.hop).length >= slots - 2; if (tense !== frame.tense) { frame.tense = tense; sound.scene(tense ? 'tense' : 'play'); if (tense) say(P('tense')); }
     const rest = cols.reduce((a, q) => a + q.length, 0); if (!rush && rest && rest <= 5 && taps > 6 && !tense) { rush = true; rushT = T + 1.1; shout('a_rush', 'FULL SLEIGH AHEAD!', true); }
     if (rush && rest && T > rushT && free() && mode !== 'hook') { const f = [0, 1, 2, 3].filter(active), g = f.find(j => board.open(active(j).c, held)); launch(active(g ?? f[0])); rushT = T + .32; }
     if (board.left <= 4) { speed = .28; zoomGoal = 1.1; }
     trayG.userData.rim.material.emissive.setHex(0xff2010); trayG.userData.rim.material.emissiveIntensity = tense ? .35 + .35 * Math.sin(T * 9) : 0;
-    if (!board.left && !shots.length) { state = 'finale'; fin.t = 0; fin.step = 0; fin.g = 0; talk.q = talk.q.filter(k => k !== 'r_last'); skin.visible = false; santa.visible = true; $('boost').className = ''; $('top').className = ''; }
+    if (!board.left && !shots.length) { state = 'finale'; fin.t = 0; fin.step = 0; fin.g = 0; talk.q = talk.q.filter(k => k !== P('last')); skin.visible = false; santa.visible = true; $('boost').className = ''; $('top').className = ''; }
   }
   if (state === 'finale') finale(real);
   for (const s of tray) shooterStep(s, real, false, false);
@@ -289,8 +309,8 @@ function tick(real) {
   // tray
   const j = trayG.userData.jolt = Math.max(0, (trayG.userData.jolt || 0) - real * 2.5); for (const b of trayG.userData.bells) b.rotation.z = b.userData.s * .35 + Math.sin(T * 5 + b.userData.s) * (.08 + (tray.some(s => s.mz > 0) ? .16 : 0) + j * .5); trayG.position.set(W / 2 + Math.sin(T * 60) * j * 7, trayY - pitch * .02 - hudOut * H * .55, -100);
   santaStep(real); talkStep();
-  { const on = 1 - gone('nose') * 1.6, b = .55 + .45 * Math.sin(T * 5); glow.visible = on > 0 && skin.visible; glow.material.opacity = on * b * .5; glow.scale.setScalar(13 + b * 3); }
-  { const f = skin.visible ? Math.sqrt(board.left / board.total) : 0, q = Math.max(f * 44, santa.visible ? santa.scale.x * 34 : 0); contact.scale.set(q, 1, q * .82); contact.material.opacity = .75; }
+  { const on = 1 - gone('nose') * 1.6, b = .55 + .45 * Math.sin(T * 5); glow.visible = !lev && on > 0 && skin.visible; glow.material.opacity = on * b * .5; glow.scale.setScalar(13 + b * 3); }
+  { const f = skin.visible ? Math.sqrt(board.left / board.total) : 0, q = Math.max(f * 44, santa.visible ? santa.scale.x * 34 : 0); const hi = 1 - Math.min(.6, jump.y * .012); contact.scale.set(q * hi, 1, q * .82 * hi); contact.material.opacity = .75; }
   if (state !== 'title') reshade(60);
   if (window.__skip) return;
   placeBack(-Math.sin(yaw) * .8 - shake * (Math.random() - .5)); R.clear(); R.render(backS, ortho); R.clearDepth(); R.render(world, cam); R.clearDepth(); R.render(hud, ortho);
@@ -309,7 +329,7 @@ function santaStep(dt) {
 addEventListener('resize', layout);
 (async () => {
   try { $('behind').style.backgroundImage = `url(${pics.bg_tall})`; await loadPics(); await Promise.all([document.fonts.load('40px "Titan One"'), document.fonts.load('800 20px "Nunito"')]); } catch { }
-  layout(); reset(); requestAnimationFrame(frame); window.__tick = tick; window.__warp = v => { frame.warp = v; }; window.__sound = sound; window.__title = title;
+  setLevel(clamp((+query.get('level') || 1) - 1, 0, LEVELS.length - 1)); layout(); reset(); requestAnimationFrame(frame); window.__tick = tick; window.__warp = v => { frame.warp = v; }; window.__sound = sound; window.__title = title;
   try { await sound.prepare(window.VOICES || {}); } catch (e) { console.warn('sound', e); }
   $('go').disabled = false; $('go').textContent = 'Attack!'; for (const m of ['calm', 'blink', 'glee', 'fire', 'stuck']) R.initTexture(moodTexture(m));
 })();
