@@ -3,9 +3,30 @@ import fs from 'fs'; import {execFileSync} from 'child_process';
 const G='A goofy cartoon reindeer: nasal, whiny, dramatic, vain, a little congested, fast comic timing. Animated-film side character.';
 const T=G+' He has just lost his front teeth, so he lisps heavily and is outraged about it.';
 const S='A cool, warm, deep-voiced Santa Claus, smooth like a late-night radio host, relaxed and amused, dry comic timing. Natural, not a caricature.';
+const A='An over-the-top monster truck rally and arcade game announcer: huge, gravelly, ecstatic, echoing, comically serious about something very silly.';
+const M=S+' Calling out from inside a box, slightly strained, still polite.';
 const L={
+ a_title:['ash',A,"UGLY! CHRISTMAS! CUBE! ATTAAAAACK!"],
+ a_merry:['ash',A,"MERRY MESS!"],
+ a_naughty:['ash',A,"NAUGHTY!"],
+ a_sleigh:['ash',A+' Every single word crisp and separate, very clear diction.',"You SLEIGHED it!"],
+ a_holy:['ash',A,"HO! HO! HOLY COW!"],
+ a_jingle:['ash',A,"JINGLE ALL THE SLAY!"],
+ a_rush:['ash',A+' Every single word crisp and separate, very clear diction.',"FULL... SLEIGH... AHEAD!"],
+ r_hr:['ballad',G+' Threatening. Pause, then the last two words slow and very clearly pronounced, proud of the pun.',"HR is going to hear about this. ... Hoof. Resources."],
+ r_rudolph:['ballad',G+' Bitter muttering.',"Rudolph never has to put up with this."],
+ r_legs:['ballad',G+' Rising panic, then flat realisation.',"I can't feel my legs! ... Oh. That's why."],
+ r_ears:['ballad',G+' Shouting, as if deaf.',"What? You'll have to speak up! SOMEBODY TOOK MY EARS!"],
+ r_zipper:['ballad',G+' Suspiciously quick and nervous.',"Don't touch the zipper! It's, uh... decorative."],
+ r_tense:['ballad',G+' Smug sing-song.',"Ooh. Running out of room? How awkward for you."],
+ r_hook:['ballad',G+' Indignant.',"Hey! No cutting in line!"],
+ r_bribe:['ballad',G+' Suspicious, chewing, then grudgingly pleased.',"Is this oatmeal raisin? ... Fine. Continue."],
+ r_again:['ballad',G+' Utterly unimpressed.',"Oh good. You again."],
+ s_sleigh:['cedar',M,"Hello? I've got a sleigh double parked out there."],
+ s_cocoa:['cedar',M,"Could somebody pass me a napkin? I spilled my cocoa."],
+ s_knock:['cedar',M,"I would knock, but... it's my face you're shooting at."],
  r_intro:['ballad',G,"What are YOU looking at? My mother says I'm handsome."],
- r_first:['ballad',G,"Ow! Hey! That was my good side!"],
+ r_first:['ballad',G+' Every single word crisp and separate, very clear diction.',"Ow! Hey! That was my good side!"],
  r_antler:['ballad',G,"Not the antler! I get radio on that antler!"],
  r_sweater:['ballad',G,"My sweater! Grandma knitted that for me! ... She was very angry at the time."],
  r_nose:['ballad',G,"My nose! Do you know what those bulbs cost?"],

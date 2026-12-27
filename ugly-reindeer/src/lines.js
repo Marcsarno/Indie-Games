@@ -1,5 +1,17 @@
 // Everything they say, for the speech bubbles. The recordings are in voice/, made by tools/voices.mjs.
 export const LINES = {
+  r_hr: 'HR is going to hear about this. Hoof Resources!',
+  r_rudolph: 'Rudolph never has to put up with this.',
+  r_legs: "I can't feel my legs! Oh. That's why.",
+  r_ears: "What? You'll have to speak up! SOMEBODY TOOK MY EARS!",
+  r_zipper: "Don't touch the zipper! It's, uh... decorative.",
+  r_tense: 'Ooh. Running out of room? How awkward for you.',
+  r_hook: 'Hey! No cutting in line!',
+  r_bribe: 'Is this oatmeal raisin? Fine. Continue.',
+  r_again: 'Oh good. You again.',
+  s_sleigh: "Hello? I've got a sleigh double parked out there.",
+  s_cocoa: 'Could somebody pass me a napkin? I spilled my cocoa.',
+  s_knock: "I would knock, but it's my face you're shooting at.",
   r_intro: "What are YOU looking at? My mother says I'm handsome.",
   r_first: 'Ow! Hey! That was my good side!',
   r_antler: 'Not the antler! I get radio on that antler!',
