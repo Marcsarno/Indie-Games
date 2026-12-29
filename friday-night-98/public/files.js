@@ -79,17 +79,9 @@ window.hubFiles = {
   "game.webp",
   445088
  ],
- "hall.jpg": [
-  "hall.webp",
-  34354
- ],
  "illum.bin": [
   "illum.bin.gz",
   527111
- ],
- "kitten.jpg": [
-  "kitten.webp",
-  60128
  ],
  "mantle-fit.json": [
   "mantle-fit.json.gz",
@@ -103,13 +95,9 @@ window.hubFiles = {
   "mantle.webp",
   402904
  ],
- "peaks.jpg": [
-  "peaks.webp",
-  53582
- ],
- "race.jpg": [
-  "race.webp",
-  49220
+ "posters.jpg": [
+  "posters.webp",
+  622804
  ],
  "ribbed_corduroy.jpg": [
   "ribbed_corduroy.webp",
@@ -117,7 +105,7 @@ window.hubFiles = {
  ],
  "room.jpg": [
   "room.webp",
-  110864
+  23360
  ],
  "splash.jpg": [
   "splash.webp",
@@ -134,10 +122,6 @@ window.hubFiles = {
  "vertical.webp": [
   "vertical.webp",
   408812
- ],
- "village.jpg": [
-  "village.webp",
-  70672
  ],
  "wood_table_worn_Diffuse.jpg": [
   "wood_table_worn_Diffuse.webp",

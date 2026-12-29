@@ -6,6 +6,9 @@
   async function boot() {
     const names = { ...window.hubFiles }
     for (const c of window.hubCovers) names[c + '.jpg'] = [c + '.webp', 32000]
+    // These twelve pictures only show while Splash Force is one of the games on the TV.
+    if (!window.hubGames.some((g) => g.id === 'park'))
+      for (const k of Object.keys(names)) if (/^(splash|duck\d+)\.jpg$/.test(k)) delete names[k]
     const all = Object.entries(names),
       total = all.reduce((n, [, f]) => n + f[1], 0)
     let done = 0
